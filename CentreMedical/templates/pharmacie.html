@@ -1,0 +1,703 @@
+{% extends 'main.html' %}
+{% load static %}
+
+
+{% block style %}
+
+            {% comment %} <link href="{% static 'assets/vendor_components/select2/dist/css/select2.min.css' %}" rel="stylesheet">
+            <link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet">
+ {% endcomment %}
+ <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+ 
+    <style>
+
+     .do-scroll{
+        width: 100%;
+        height: 300px;
+        display:-moz-grid;
+        overflow-y: scroll;
+    }
+    /* POSOLOGIE (tâche 148) : l'instruction de prise est l'information que le
+       pharmacien lit au patient. Elle n'est jamais tronquée. */
+    #posologieTable td.posologie { white-space: normal; word-break: break-word;
+        background: #fff8e1; font-weight: 600; }
+    #posologieTable td { vertical-align: top; white-space: normal; word-break: break-word; }
+    #posologieTable thead th { white-space: nowrap; }
+</style>
+        {% endblock %}
+ {% block title %}
+
+<button style="display:none;" id="btnmodal" type="button" class="btn btn-rounded btn-info" data-toggle="modal" data-target="#modal-right">
+
+				  </button>
+      <!-- Modal -->
+  <div class="modal modal-left fade" id="modal-right" tabindex="-1">
+	  <div class="modal-dialog">
+		<div class="modal-content">
+		  <div class="modal-header">
+			<h5 class="modal-title" id="titre">Nouveau Client</h5>
+			<button type="button" class="close" data-dismiss="modal">
+			  <span aria-hidden="true">&times;</span>
+			</button>
+		  </div>
+		  <div class="modal-body">
+            <p>Noms <input type="text" name="nom" id="nom" class="form-control" ></p>
+            <p>Adresse<input type="text" name="adresse" id="adresse" class="form-control" ></p>
+            <p>Catégorie<select style="background: black" name="categorie"  id="categorie" class="form-control">
+                                    <option value="1" >Client</option>
+{#                                    <option value="2" >Client non Aérien</option>#}
+            </select></p>
+
+            <p><button id="ajoutfournisseur" type="button" class="btn btn-outline btn-info mb-5">Ajouter</button></p>
+		  </div>
+
+		</div>
+	  </div>
+	</div>
+  <!-- /.modal -->
+
+         
+          
+        <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item" aria-current="page">Centre Medical</li>
+            <li class="breadcrumb-item active">Pharmacie</li>
+        </ol>
+
+          {% endblock %}
+
+{% block content %}
+
+
+
+	<div class="col-12 container-fluid">
+
+    <h3>
+      Pharmacie
+      </h3>
+			  <div class="box">
+
+				<div class="box-body">
+                <form action="#" id="fprm2" method="post" >
+                                {% csrf_token %}
+				  <!-- Color Picker -->
+				  <div class="form-group row">
+<!--                  <div class="col-sm-2">-->
+<!--                <label>Date Opération</label>-->
+<!--                <input type="date"  id="dateop" required name="dateop" value="{% now 'Y-m-d' %}" class="form-control" >-->
+<!--                  </div>-->
+
+
+                   <div class="col-sm-12">
+								
+								<select name="besoins" id="besoins" required class="form-control select2" >
+                                    <option value="" ></option>
+									{% for i in besoins  %}
+										<option value={{i.code}} >{{ i.patient__nom|default:i.location__designation }} - {{ i.user__first_name|default:i.user__username }} - {{ i.dateop }}-{{i.code}}</option>
+									{% endfor %}
+
+								</select>
+					</div>
+<!--                  <div class="col-sm-4">-->
+<!--								<label>Client</label><a href="#" id="addclient"> <span style="Color:red">(Ajouter)</span></a>-->
+<!--								<select name="client" id="client" required class="form-control select2" >-->
+<!--{% for i in fournisseur  %}-->
+<!--										<option value="{{i.tiers}}" >{{ i.nompostnom}}</option>-->
+<!--									{% endfor %}-->
+<!--								</select>-->
+<!--					</div>-->
+
+
+					
+				  </div>
+				  <!-- /.form group -->
+
+				  <!-- Color Picker -->
+				  <div class="form-group row">
+
+
+                  <div class="col-sm-12 d-flex flex-wrap align-items-center" style="margin-top:5px; gap:8px;">
+								<button id="ajoutarticle" type="submit" class="btn btn-outline btn-info mb-5"><span id="btnv" role="status"></span> Valider</button>
+								{% comment %}TÂCHE 148 — CONSULTATION SEULE. Ce bouton
+                n'enregistre rien, ne valide rien et ne sort aucun stock : il
+                lit l'ordonnance SÉLECTIONNÉE dans `#besoins`.{% endcomment %}
+								<button type="button" id="btnPosologie" class="btn btn-outline-primary mb-5">
+									<i class="fas fa-eye"></i> Voir la posologie
+								</button>
+								<a href="{% url 'centremedical:ordonnances_validees_page' %}"
+								   class="btn btn-outline-primary mb-5">
+									<i class="fas fa-check-circle"></i> Ordonnances validées
+								</a>
+								<a href="{% url 'centremedical:consommations_accessoires_page' %}"
+								   class="btn btn-outline-dark mb-5">
+									<i class="fas fa-medkit"></i> Consommations Prise en charge
+								</a>
+								{% comment %}TÂCHE 157 — transferts aux services.{% endcomment %}
+								<a href="{% url 'centremedical:transferts_pharmacie_page' %}"
+								   class="btn btn-outline-primary mb-5">
+									<i class="fas fa-exchange-alt"></i> Transferts aux services
+								</a>
+<!--								<button id="supprimerarticle" onclick="supprimerretour()" type="button" class="btn btn-outline btn-danger mb-5">Supprimer</button>-->
+					</div>
+<!--                   <div class="col-sm-2" style="margin-top:22px">-->
+<!--								<button id="newajoutarticle"  type="button" class="btn btn-outline btn-primary mb-5">Nouveau</button>-->
+<!--					</div>-->
+					
+					<!-- /.input group -->
+				  </div>
+               
+				  <!-- /.form group -->
+
+				  <!-- time Picker -->
+				  
+					<div class="form-group row">
+					  <div class="col-sm-12">
+
+					    <div class="box">
+
+					<!-- /.box-header -->
+          <div class="card shadow  mt-1">
+            <div class="card-header py-3">
+                <h6 class="m-0 font-weight-bold text-primary">Liste Produits</h6>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-bordered table-striped" id="dataTable" width="100%" cellspacing="0">
+                        <thead  class="bg-primary">
+                            <tr class="text-white">
+                              <th>#</th>
+                              <th>Produit Id</th>
+                              <th>Produit</th>
+                              <th>Emb</th>
+                              <th>Qte Stock</th>
+                              <th>Qte cmd</th>
+                              <th width="100">Qte Liv</th>
+                              <th>Reste</th>
+                              <th>Date</th>
+                                                <th>Patient</th>
+                                                <th>Location fournis.</th>
+                                                <th>Médecin prescripteur</th>
+        
+
+                                {% comment %} <th>Emb.2</th> {% endcomment %}
+{#									<th>Pcs(Emb3)</th>#}
+{#									<th>PA</th>#}
+{#									<th>PV</th>#}
+{##}
+{#                                    #{<th>Emb.3</th>#}
+{#									<th>Pcs</th>#}
+{#									<th>PA</th>#}
+{#									<th>PV</th>#}
+
+                                
+                            </tr>
+                        </thead>
+                        <tfoot  class="bg-primary"> 
+                            <tr class="text-white">
+                              <th>#</th>
+                              <th>Produit Id</th>
+                              <th>Produit</th>
+                              <th>Emb</th>
+                              <th>Qte Stock</th>
+                              <th>Qte cmd</th>
+                              <th width="100">Qte Liv</th>
+                              <th>Reste</th>
+                              <th>Date</th>
+                                                <th>Patient</th>
+                                                <th>Location fournis.</th>
+                                                <th>Médecin prescripteur</th>
+
+                                {% comment %} <th>Emb.2</th> {% endcomment %}
+{#									<th>Pcs(Emb3)</th>#}
+{#									<th>PA</th>#}
+{#									<th>PV</th>#}
+{##}
+{#                                    #{<th>Emb.3</th>#}
+{#									<th>Pcs</th>#}
+{#									<th>PA</th>#}
+{#									<th>PV</th>#}
+
+                                
+                            </tr>
+                        </tfoot>
+                        <tbody>
+                           
+                            
+                          </tr>
+                           
+                         </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+      </form>
+					<div class="box-body">
+<!--						<span style="color:red;font-size: 20px;" >Total :</span>-->
+<!--                        <span style="color:red;font-size: 20px;" id="txtotal">0</span>-->
+						{% comment %} <div class="table-responsive">
+						  <table id="example1" class="table table-bordered table-striped">
+							<thead style="background:gray">
+								<tr>
+									<th>#</th>
+									<th>Produit Id</th>
+									<th>Produit</th>
+									<th>Emb</th>
+									<th>Qte Stock</th>
+									<th>Qte cmd</th>
+									<th width="100">Qte Liv</th>
+									<th>Date</th>
+                                    <th>Patient</th>
+                                    <th>Location fournis.</th>
+								</tr>
+							</thead>
+							<tbody>
+
+								
+							</tbody>
+							<tfoot style="background:gray">
+								<tr>
+									<th>#</th>
+									<th>Produit Id</th>
+									<th>Produit</th>
+									<th>Emb</th>
+									<th>Qte Stock</th>
+									<th>Qte Cmd</th>
+									<th width="100">Qte Liv</th>
+									<th>Date</th>
+									<th>Patient</th>
+									<th>Location fournis.</th>
+								</tr>
+							</tfoot>
+						  </table>
+						</div> {% endcomment %}
+					</div>
+					<!-- /.box-body -->
+				  </div>
+					</div>
+					<!-- /.form group -->
+			 
+				</div>
+				<!-- /.box-body -->
+			  </div>
+			  </div>
+
+			</div>
+
+{% comment %}MODAL « VOIR LA POSOLOGIE » (tâche 148) — LECTURE SEULE.
+Toutes les valeurs sont relues sur l'ordonnance sélectionnée au moment du clic.
+Aucun bouton de validation : la consultation ne modifie ni la prescription ni
+le stock.{% endcomment %}
+<div class="modal fade" id="modalPosologie" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="fas fa-eye"></i> Posologie de l'ordonnance</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"
+                        data-bs-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="row mb-3" id="posologieEntete">
+                    <div class="col-12 col-md-6 mb-1"><strong>Référence :</strong> <span id="posRef">—</span></div>
+                    <div class="col-12 col-md-6 mb-1"><strong>Patient :</strong> <span id="posPatient">—</span></div>
+                    <div class="col-12 col-md-6 mb-1"><strong>Prescripteur :</strong> <span id="posMedecin">—</span></div>
+                    <div class="col-12 col-md-6 mb-1"><strong>Date :</strong> <span id="posDate">—</span></div>
+                    <div class="col-12 col-md-6 mb-1"><strong>Succursale :</strong> <span id="posSuccursale">—</span></div>
+                    <div class="col-12 col-md-6 mb-1"><strong>Statut :</strong> <span id="posStatut">—</span></div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-bordered table-sm" id="posologieTable" style="width:100%">
+                        <thead class="bg-primary text-white">
+                            <tr>
+                                <th>Médicament</th>
+                                <th class="text-right">Quantité demandée</th>
+                                <th>Posologie</th>
+                                <th>Durée</th>
+                                <th>Fréquence</th>
+                                <th>Voie d'administration</th>
+                            </tr>
+                        </thead>
+                        <tbody id="posologieLignes">
+                            <tr><td colspan="6" class="text-center text-muted">Sélectionnez une ordonnance.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal"
+                        data-bs-dismiss="modal">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+ {% endblock %}
+
+ {% block script %}
+
+            {% comment %} <script src="{% static 'assets/vendor_components/bootstrap-select/dist/js/bootstrap-select.js' %}"></script>
+            <script src="{% static 'assets/vendor_components/select2/dist/js/select2.full.js' %}"></script>
+            <script src="{% static 'assets/vendor_components/datatable/datatables.min.js' %}"></script> {% endcomment %}
+            <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+
+  <script>
+  var idpro=0;
+	$(document).ready(function () {
+
+    // Initialisation plugins
+    initSelect2();
+
+    // ── VOIR LA POSOLOGIE (tâche 148) — LECTURE SEULE ────────────────────
+    // Le code vient du sélecteur d'ordonnance RÉELLEMENT choisi. Aucun état
+    // n'est modifié : un GET, un remplissage, une fermeture.
+    function posologieTexte(valeur) {
+        return (valeur === null || valeur === undefined || valeur === '')
+            ? '—' : String(valeur);
+    }
+    function posologieDate(iso) {
+        if (!iso) { return '—'; }
+        var p = String(iso).slice(0, 10).split('-');
+        return p.length === 3 ? (p[2] + '/' + p[1] + '/' + p[0]) : iso;
+    }
+    function posologieDuree(ligne) {
+        if (ligne.duree_jours === null || ligne.duree_jours === undefined
+                || ligne.duree_jours === '') { return '—'; }
+        var n = parseInt(ligne.duree_jours, 10) || 0;
+        var texte = n + ' jour' + (n > 1 ? 's' : '');
+        var intervalle = parseInt(ligne.intervalle_jours, 10) || 1;
+        if (intervalle > 1) { texte += ' (1 jour sur ' + intervalle + ')'; }
+        return texte;
+    }
+    function posologieFrequence(ligne) {
+        var moment = (ligne.moment || '').trim();
+        if (!moment) {
+            // Uniquement « nombre de prises » si aucun moment n'est renseigné :
+            // on ne déduit rien d'autre.
+            return '—';
+        }
+        return moment.split(',').map(function (m) {
+            return m.trim();
+        }).filter(Boolean).join(', ');
+    }
+    function echapper(valeur) {
+        return $('<div>').text(valeur === null || valeur === undefined ? '' : valeur).html();
+    }
+
+    $('#btnPosologie').on('click', function () {
+        var code = $('#besoins').val();
+        if (!code) {
+            swal('Information', "Sélectionnez d'abord une ordonnance dans la liste.",
+                 'info');
+            return;
+        }
+        $('#posologieLignes').html(
+            '<tr><td colspan="6" class="text-center text-muted">Chargement…</td></tr>');
+        $.getJSON('{% url "centremedical:ordonnance_validee_detail" %}',
+                  {code: code})
+        .done(function (d) {
+            if (!d || d.error) {
+                $('#posologieLignes').html(
+                    '<tr><td colspan="6" class="text-center text-danger">'
+                    + echapper((d && d.error) || 'Ordonnance introuvable.')
+                    + '</td></tr>');
+                return;
+            }
+            $('#posRef').text(d.code || '—');
+            $('#posPatient').text(d.patient || '—');
+            $('#posMedecin').text(d.medecin || '—');
+            $('#posDate').text(posologieDate(d.date));
+            $('#posSuccursale').text(d.succursale || '—');
+            $('#posStatut').text(d.statut_libelle || '—');
+            var lignes = d.lignes || [];
+            if (!lignes.length) {
+                $('#posologieLignes').html(
+                    '<tr><td colspan="6" class="text-center text-muted">Aucune ligne.</td></tr>');
+            } else {
+                var html = '';
+                lignes.forEach(function (l) {
+                    var posologie = echapper(posologieTexte(l.pslg));
+                    if (l.remarques) {
+                        posologie += '<br><small class="text-muted">Remarques : '
+                                   + echapper(l.remarques) + '</small>';
+                    }
+                    var quantite = echapper(posologieTexte(l.qte));
+                    if (l.emballage && l.emballage !== '—') {
+                        quantite += ' <small class="text-muted">('
+                                  + echapper(l.emballage) + ')</small>';
+                    }
+                    html += '<tr>'
+                         + '<td>' + echapper(posologieTexte(l.article)) + '</td>'
+                         + '<td class="text-right">' + quantite + '</td>'
+                         + '<td class="posologie">' + posologie + '</td>'
+                         + '<td>' + echapper(posologieDuree(l)) + '</td>'
+                         + '<td>' + echapper(posologieFrequence(l)) + '</td>'
+                         + '<td>' + echapper(posologieTexte(l.voie)) + '</td>'
+                         + '</tr>';
+                });
+                $('#posologieLignes').html(html);
+            }
+            $('#modalPosologie').modal('show');
+        })
+        .fail(function (xhr) {
+            var message = (xhr.responseJSON && xhr.responseJSON.error)
+                || "Impossible de lire l'ordonnance sélectionnée.";
+            $('#posologieLignes').html(
+                '<tr><td colspan="6" class="text-center text-danger">'
+                + echapper(message) + '</td></tr>');
+            swal('Erreur', message, 'error');
+        });
+    });
+
+    $('#example1').DataTable();
+    //alert('hello')
+    // Événements besoins
+    $('#besoins').on('click change', function () {
+            affiche();
+        });
+
+    // Soumission formulaire
+    $('#fprm2').on('submit', function (e) {
+        e.preventDefault();
+
+        let postData = $(this).serializeArray();
+
+        swal({
+            title: "Confirmation ?",
+            text: "Voulez-vous vraiment valider ?",
+            type: "warning",
+            showCancelButton: true,
+            confirmButtonColor: "#DD6B55",
+            confirmButtonText: "Valider",
+            cancelButtonText: "Annuler",
+            closeOnConfirm: false
+        }, function (isConfirm) {
+
+            if (!isConfirm) return;
+
+            $.ajax({
+                url: "{% url 'centremedical:pharmatie' %}",
+                type: "POST",
+                data: postData,
+                success: function (data) {
+
+                    $('#msx').show();
+
+                    if (data.id !== "0") {
+
+                        $('#tabbody').empty();
+                        $('#code').val(data.code);
+                        swal.close();
+
+                        $.toast({
+                            heading: 'Centre Medical',
+                            text: "L'opération effectuée avec succès",
+                            position: 'top-right',
+                            loaderBg: '#ff6849',
+                            icon: 'success',
+                            hideAfter: 3500,
+                            stack: 6
+                        });
+
+                        // DÉLIVRANCE PARTIELLE (tâche 125, §3) : l'ordonnance
+                        // reste dans la liste, avec son reste à servir. Elle
+                        // n'est retirée que lorsque plus rien ne manque.
+                        impresson($('#besoins').val(), data.reste > 0);
+                        if (data.reste > 0) {
+                            affiche();
+                        }
+                    }
+                },
+                error: function (xhr, status, err) {
+                    let errorMessage = "Une erreur est survenue";
+                    
+                    // Essayer de récupérer le message d'erreur du backend
+                    if (xhr.responseJSON && xhr.responseJSON.error) {
+                        errorMessage = xhr.responseJSON.error;
+                    } else if (xhr.responseText) {
+                        try {
+                            let response = JSON.parse(xhr.responseText);
+                            if (response.error) {
+                                errorMessage = response.error;
+                            }
+                        } catch (e) {
+                            // Si ce n'est pas du JSON, utiliser le texte brut
+                            errorMessage = xhr.responseText;
+                        }
+                    }
+                    
+                    swal("Erreur", errorMessage, "error");
+                }
+            });
+        });
+    });
+});
+
+// `affiche()` est GLOBALE, alors que `echapper` vit dans le `$(function(){})`
+// ci-dessus : un render de colonne qui l'appelait levait « echapper is not
+// defined » et la DataTable restait vide. Ce helper global est le seul que
+// les colonnes utilisent.
+function echapperPharm(valeur) {
+    return $('<div>').text(valeur === null || valeur === undefined ? '' : valeur).html();
+}
+
+function affiche() {
+
+    $('#dataTable').DataTable({
+        bProcessing: true,
+        bDestroy: true,
+        sAjaxSource: "{% url 'centremedical:getfacture' %}?besoins=" + $('#besoins').val(),
+
+        drawCallback: function () {},
+
+        initComplete: function () {
+
+            $('#dataTable').on('input', '.qte', function () {
+
+                let $input = $(this);
+                let qteLivree = parseFloat($input.val());
+                let stock = parseFloat($input.closest('tr').find('td').eq(4).text());
+                let qcm = parseFloat($input.closest('tr').find('td').eq(5).text());
+                let $reste = $input.closest('tr').find('td').eq(7);
+                let initialValue = $input.data('initial-value');
+                let $row = $input.closest('tr');
+
+                $row.removeClass('table-danger');
+
+                // La quantité livrée est CUMULATIVE : elle ne peut pas reculer.
+                // EXCEPTION : 0 signifie « ne rien livrer maintenant » — une
+                // ligne laissée à 0 ne doit pas bloquer les autres produits de
+                // la prescription ni faire reculer le cumul déjà remis.
+                if (!isNaN(qteLivree) && qteLivree !== 0
+                        && qteLivree < parseFloat(initialValue || 0)) {
+                    resetInput($input, $row, initialValue,
+                        "La quantité livrée ne peut pas être inférieure à ce qui a déjà été remis");
+                    return;
+                }
+
+                if (!isNaN(qteLivree) && !isNaN(stock) && qteLivree > stock) {
+                    resetInput($input, $row, initialValue,
+                        "La quantité insérée est supérieure au stock disponible");
+                    return;
+                }
+
+                // TÂCHE 157, ÉTAPE 2 — LA QUANTITÉ PRESCRITE N'EST PLUS UN
+                // PLAFOND. Le pharmacien peut délivrer davantage ; seul le
+                // stock disponible limite la saisie (contrôle ci-dessus) et le
+                // serveur le vérifie de nouveau au moment de la validation.
+
+                if (!isNaN(qteLivree) && !isNaN(qcm)) {
+                    $reste.text(Math.max(0, qcm - qteLivree));
+                }
+            });
+        },
+
+        columns: [
+            {
+                data: 'id',
+                // L'IDENTIFIANT EST AUSSI TRANSMIS (tâche 125) : le serveur
+                // apparie ainsi chaque quantité à SA ligne, même si la
+                // DataTable a retrié ou paginé le tableau.
+                render: (data, type, row) =>
+                    `<span class="idcode">${data}</span>`
+                    + `<input type="hidden" name="ligne_id" value="${row.id}">`
+            },
+            { data: 'article_id' },
+            {
+                data: 'article__designation',
+                render: (data, type, row) =>
+                    echapperPharm(data || '-')
+                    + (row.proposition
+                        ? ' <span class="badge badge-warning">Proposé — hors catalogue</span>'
+                        : '')
+            },
+            { data: 'emb1' },
+            { data: 'stock' },
+            { data: 'qte' },
+            {
+                data: 'qteliv',
+                render: (data, type, row) =>
+                    row.proposition
+                        ? '<span class="text-muted">0 — non délivrable</span>'
+                        : `<input type="text"
+                            class="form-control qte"
+                            style="background-color:white;color:red"
+                            name="qteliv"
+                            value="${data}"
+                            data-initial-value="${data}"
+                            required>`
+            },
+            { data: 'reste' },
+            { data: 'dateop' },
+            {
+                data: 'patient__nom',
+                render: (data, type, row) =>
+                    data || row.location__designation || '-'
+            },
+            { data: 'locationfour__designation' },
+            { data: 'medecin_prescripteur' }
+        ]
+    });
+}
+
+
+function resetInput(input, row, value, message) {
+    input.val(value);
+    row.addClass('table-danger');
+
+    setTimeout(() => {
+        row.removeClass('table-danger');
+    }, 5000);
+
+    swal("Info", message, "info");
+}
+
+
+function impresson(bon, garder) {
+
+    // `garder` : une délivrance PARTIELLE laisse l'ordonnance dans la liste,
+    // puisque le reste est encore à servir. Seule une ordonnance soldée est
+    // retirée du sélecteur.
+    if (!garder) {
+        $('#besoins').find(`[value="${bon}"]`).remove();
+        $('#besoins').val("").trigger('change');
+    }
+
+    $('#btnv').addClass('spinner-border spinner-border-sm mr-2');
+
+    $.ajax({
+        url: "{% url 'centremedical:fac' %}",
+        type: "POST",
+        data: {
+            csrfmiddlewaretoken: "{{ csrf_token }}",
+            bon: bon
+        },
+        success: function (d) {
+
+            $('#btnv').removeClass('spinner-border spinner-border-sm mr-2');
+
+            if (d === "true") {
+
+                let iframe = document.createElement('iframe');
+                iframe.style.display = 'none';
+                iframe.src = "{{ MEDIA_URL }}facture.pdf";
+
+                iframe.onload = function () {
+                    setTimeout(() => {
+                        iframe.contentWindow.print();
+                    }, 500);
+                };
+
+                document.body.appendChild(iframe);
+            }
+        },
+        error: function () {
+            $('#btnv').removeClass('spinner-border spinner-border-sm mr-2');
+            alert("Erreur lors de l'impression");
+        }
+    });
+}
+
+ </script>
+
+ {% endblock %}

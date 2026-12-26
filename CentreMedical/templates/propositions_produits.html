@@ -1,0 +1,140 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block title %}
+<h3><i class="fas fa-lightbulb text-warning"></i> Propositions de produits manquants</h3>
+<ol class="breadcrumb" style="background: transparent">
+    <li class="breadcrumb-item"><a href="{% url 'gestionstock:home' %}"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+    <li class="breadcrumb-item">Produit</li>
+    <li class="breadcrumb-item active">Propositions de produits manquants</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+        <div>
+            <h4 class="m-0"><i class="fas fa-lightbulb text-warning"></i>
+                Propositions de produits manquants</h4>
+            <small class="text-muted">Produits proposés par les médecins et absents du catalogue de la société.</small>
+        </div>
+        <div>
+            <a href="{% url 'centremedical:createproduit' %}" class="btn btn-outline-secondary btn-sm">
+                <i class="fa fa-arrow-left"></i> Création de produit
+            </a>
+            <a href="{% url 'centremedical:propositions_produits_pdf' %}{% if request.GET.urlencode %}?{{ request.GET.urlencode }}{% endif %}"
+               class="btn btn-danger btn-sm" target="_blank">
+                <i class="fa fa-print"></i> Imprimer
+            </a>
+        </div>
+    </div>
+
+    <div class="card shadow mb-3">
+        <div class="card-header py-2"><strong><i class="fa fa-filter"></i> Filtres</strong></div>
+        <div class="card-body">
+            <form method="get" class="form-row align-items-end">
+                <div class="form-group col-md-3 mb-2">
+                    <label class="small">Produit proposé</label>
+                    <input type="search" name="q" class="form-control form-control-sm"
+                           value="{{ filtres.q }}" placeholder="Nom du produit…">
+                </div>
+                <div class="form-group col-md-3 mb-2">
+                    <label class="small">Médecin demandeur</label>
+                    <select name="medecin" class="form-control form-control-sm select2">
+                        <option value="">Tous</option>
+                        {% for m in medecins %}
+                        <option value="{{ m.id }}" {% if filtres.medecin == m.id|stringformat:'s' %}selected{% endif %}>
+                            Dr {{ m.Nom }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group col-md-3 mb-2">
+                    <label class="small">Service</label>
+                    <select name="service" class="form-control form-control-sm select2">
+                        <option value="">Tous</option>
+                        {% for s in services %}
+                        <option value="{{ s.id }}" {% if filtres.service == s.id|stringformat:'s' %}selected{% endif %}>
+                            {{ s.designation }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group col-md-3 mb-2">
+                    <label class="small">Date de début</label>
+                    <input type="date" name="date_debut" class="form-control form-control-sm"
+                           value="{{ filtres.date_debut }}">
+                </div>
+                <div class="form-group col-md-3 mb-2">
+                    <label class="small">Date de fin</label>
+                    <input type="date" name="date_fin" class="form-control form-control-sm"
+                           value="{{ filtres.date_fin }}">
+                </div>
+                <div class="form-group col-md-3 mb-2">
+                    <button type="submit" class="btn btn-primary btn-sm">
+                        <i class="fa fa-filter"></i> Appliquer
+                    </button>
+                    <a href="{% url 'centremedical:propositions_produits' %}"
+                       class="btn btn-outline-secondary btn-sm">Réinitialiser</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered table-striped" id="propositionsTable" style="width:100%">
+                    <thead class="bg-warning">
+                        <tr>
+                            <th>Produit proposé</th>
+                            <th>Dosage / forme</th>
+                            <th class="text-center">Demandes</th>
+                            <th>Médecins demandeurs</th>
+                            <th>Services</th>
+                            <th>Patients</th>
+                            <th>Dernière demande</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in propositions %}
+                        <tr>
+                            <td>{{ p.produit }}</td>
+                            <td>{{ p.dosage }}{% if p.dosage and p.forme %} — {% endif %}{{ p.forme }}{% if p.forme and p.presentation %} — {% endif %}{{ p.presentation }}</td>
+                            <td class="text-center"><strong>{{ p.demandes }}</strong></td>
+                            <td>{{ p.medecins|default:'—' }}</td>
+                            <td>{{ p.services|default:'—' }}</td>
+                            <td>{{ p.patients|default:'—' }}</td>
+                            <td>{{ p.derniere|default:'—' }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="7" class="text-center text-muted">Aucune proposition de produit manquant.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+$(function () {
+    if (window.jQuery && $.fn.DataTable && $('#propositionsTable').length) {
+        $('#propositionsTable').DataTable({
+            pageLength: 10,
+            lengthMenu: [[10, 25, 50, -1], [10, 25, 50, 'Tous']],
+            order: [[2, 'desc']],
+            language: {
+                emptyTable: 'Aucune proposition.',
+                search: 'Rechercher :',
+                lengthMenu: 'Afficher _MENU_ lignes',
+                info: 'Affichage _START_ à _END_ sur _TOTAL_ propositions',
+                paginate: {previous: 'Précédent', next: 'Suivant'}
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

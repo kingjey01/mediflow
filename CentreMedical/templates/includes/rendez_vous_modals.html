@@ -1,0 +1,463 @@
+{% csrf_token %}
+{% comment %}MODALES DU SYSTÈME DE RENDEZ-VOUS — création, modification et
+affectation. Elles écrivent toutes sur le MÊME modèle `RendezVous` ; la venue
+créée par l'affectation est un `Passage` ordinaire.{% endcomment %}
+
+<div class="modal fade" id="rdvModalCreer" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fa fa-calendar-plus"></i> Donner rendez-vous</h5>
+                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <form id="rdvFormCreer">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label>Patient</label>
+                        <select class="form-control" name="patient_id" id="rdvCreatePatient">
+                            <option value="">— Aucun patient —</option>
+                            {% for p in patients_rdv %}
+                            <option value="{{ p.id }}">{{ p.nom }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Consultation (facultative)</label>
+                        <select class="form-control" name="consultation_id" id="rdvCreateConsultation">
+                            <option value="">— Aucune consultation —</option>
+                            {% for c in consultations_rdv %}
+                            <option value="{{ c.id }}" data-patient-id="{{ c.patient_id|default:'' }}">
+                                #{{ c.id }} — {{ c.patient.nom|default:'Sans patient' }}
+                                {% if c.medecin %} (Dr {{ c.medecin.Nom }}){% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        <small class="text-muted">Choisir une consultation renseigne son patient.</small>
+                    </div>
+                    <div class="form-group">
+                        <label>Motif du rendez-vous</label>
+                        <textarea class="form-control" name="motif" rows="2"></textarea>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label>Date du rendez-vous *</label>
+                            <input type="date" class="form-control" name="date_rdv" required>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label>Heure (facultative)</label>
+                            <input type="time" class="form-control" name="heure_rdv">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Médecin ayant donné le rendez-vous</label>
+                        <select class="form-control" name="medecin_id" id="rdvCreateMedecin"
+                                {% if not peut_choisir_medecin_rdv %}disabled{% endif %}>
+                            <option value="">— Non précisé —</option>
+                            {% for m in medecins_rdv %}
+                            <option value="{{ m.id }}" {% if medecin_connecte_rdv and medecin_connecte_rdv.id == m.id %}selected{% endif %}>Dr {{ m.Nom }}</option>
+                            {% endfor %}
+                        </select>
+                        {% if not peut_choisir_medecin_rdv %}
+                        <small class="text-muted">Le rendez-vous est attribué au médecin connecté.</small>
+                        {% endif %}
+                    </div>
+                    <div id="rdvCreateMsg" class="small"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> Enregistrer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="rdvModalModifier" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fa fa-pencil"></i> Modifier le rendez-vous</h5>
+                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <form id="rdvFormModifier">
+                <input type="hidden" name="id" id="rdvEditId">
+                <div class="modal-body">
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label>Date du rendez-vous *</label>
+                            <input type="date" class="form-control" name="date_rdv" id="rdvEditDate" required>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label>Heure</label>
+                            <input type="time" class="form-control" name="heure_rdv" id="rdvEditHeure">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>Motif</label>
+                        <textarea class="form-control" name="motif" id="rdvEditMotif" rows="2"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>Médecin</label>
+                        <select class="form-control" name="medecin_id" id="rdvEditMedecin"
+                                {% if not peut_choisir_medecin_rdv %}disabled{% endif %}>
+                            <option value="">— Non précisé —</option>
+                            {% for m in medecins_rdv %}
+                            <option value="{{ m.id }}">Dr {{ m.Nom }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div id="rdvEditMsg" class="small"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> Enregistrer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% if peut_affecter_rdv %}
+<div class="modal fade" id="rdvModalAffecter" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fa fa-user-md"></i> Affecter le rendez-vous</h5>
+                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <form id="rdvFormAffecter">
+                <input type="hidden" name="id" id="rdvAffId">
+                <div class="modal-body">
+                    <p class="mb-2"><strong>Patient :</strong> <span id="rdvAffPatientNom">—</span></p>
+                    <div class="form-group d-none" id="rdvAffPatientBloc">
+                        <label>Sélectionner le patient *</label>
+                        <select class="form-control" name="patient_id" id="rdvAffPatient">
+                            <option value="">— Choisir —</option>
+                            {% for p in patients_rdv %}
+                            <option value="{{ p.id }}">{{ p.nom }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Médecin destinataire *</label>
+                        <select class="form-control" name="medecin_id" id="rdvAffMedecin" required>
+                            <option value="">— Choisir —</option>
+                            {% for m in medecins_rdv %}
+                            <option value="{{ m.id }}">Dr {{ m.Nom }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Motif du passage *</label>
+                        <select class="form-control" name="motif_id" id="rdvAffMotif" required>
+                            <option value="">— Aucun —</option>
+                            {% for m in motifs_rdv %}
+                            <option value="{{ m.id }}">{{ m.designation|default:m.code }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Service de soins *</label>
+                        <select class="form-control select2" name="service_soin" id="rdvAffService" required>
+                            <option value="">— Service de la consultation —</option>
+                            {% for s in services_rdv %}
+                            <option value="{{ s.id }}">{{ s.designation }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Plainte principale</label>
+                        <textarea class="form-control" name="plainte" id="rdvAffPlainte" rows="2" maxlength="2000"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>Précision du motif</label>
+                        <input class="form-control" name="motif_precision" id="rdvAffMotifPrecision" maxlength="250">
+                    </div>
+                    <div class="row">
+                        <div class="col-6 col-md-3 form-group"><label>Température (°C)</label>
+                            <input class="form-control" name="temperature" id="rdvAffTemperature" inputmode="decimal"></div>
+                        <div class="col-6 col-md-3 form-group"><label>Tension</label>
+                            <input class="form-control" name="tention" id="rdvAffTention" inputmode="decimal"></div>
+                        <div class="col-6 col-md-3 form-group"><label>Pouls (bpm)</label>
+                            <input class="form-control" name="pouls" id="rdvAffPouls" inputmode="decimal"></div>
+                        <div class="col-6 col-md-3 form-group"><label>Saturation (%)</label>
+                            <input class="form-control" name="saturation" id="rdvAffSaturation" inputmode="decimal"></div>
+                    </div>
+                    <div class="row">
+                        <div class="col-12 col-md-4 form-group"><label>Fréquence respiratoire</label>
+                            <input class="form-control" name="frequence_respiratoire" id="rdvAffFR" inputmode="decimal"></div>
+                        <div class="col-12 col-md-4 form-group"><label>Poids (kg)</label>
+                            <input class="form-control" name="poids" id="rdvAffPoids" inputmode="decimal"></div>
+                        <div class="col-12 col-md-4 form-group"><label>Taille (cm)</label>
+                            <input class="form-control" name="taille" id="rdvAffTaille" inputmode="decimal"></div>
+                    </div>
+                    <div class="row">
+                        <div class="col-12 col-md-6 form-group"><label>Niveau d'urgence</label>
+                            <select class="form-control" name="niveau_urgence" id="rdvAffUrgence">
+                                <option value="FAIBLE" selected>Faible</option>
+                                <option value="MOYEN">Moyen</option>
+                                <option value="ELEVE">Élevé</option>
+                            </select></div>
+                        <div class="col-12 col-md-6 form-group"><label>Niveau de douleur (0-10)</label>
+                            <select class="form-control" name="niveau_douleur" id="rdvAffDouleur">
+                                <option value="">— Sélectionner —</option>
+                                <option value="0">0 - Aucune douleur</option>
+                                <option value="1">1</option><option value="2">2</option>
+                                <option value="3">3</option><option value="4">4</option>
+                                <option value="5">5</option><option value="6">6</option>
+                                <option value="7">7</option><option value="8">8</option>
+                                <option value="9">9</option><option value="10">10 - Douleur maximale</option>
+                            </select></div>
+                    </div>
+                    <div class="form-group mb-0"><label>État général</label>
+                        <textarea class="form-control" name="etat_general" id="rdvAffEtatGeneral" rows="2"></textarea></div>
+                    <small class="text-muted">L'affectation crée la venue (passage) et la
+                        rattache au rendez-vous : aucun second circuit n'est utilisé.</small>
+                    <div id="rdvAffMsg" class="small mt-2"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn btn-success"><i class="fa fa-check"></i> Affecter</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<script>
+// Le contenu est inséré AVANT les scripts de pied de page : on attend
+// DOMContentLoaded, sinon jQuery/DataTables ne sont pas encore chargés.
+document.addEventListener('DOMContentLoaded', function () {
+    function csrf() {
+        return $('input[name=csrfmiddlewaretoken]').first().val();
+    }
+    function message(selecteur, texte, erreur) {
+        $(selecteur).removeClass('text-danger text-success')
+            .addClass(erreur ? 'text-danger' : 'text-success').text(texte || '');
+    }
+    function poster(url, donnees, $msg, apres) {
+        $.ajax({
+            url: url,
+            type: 'POST',
+            headers: {'X-CSRFToken': csrf(), 'X-Requested-With': 'XMLHttpRequest'},
+            contentType: 'application/json',
+            data: JSON.stringify(donnees),
+            success: function (d) {
+                if (!d || !d.ok) { message($msg, (d && d.error) || 'Échec.', true); return; }
+                apres(d);
+            },
+            error: function (xhr) {
+                message($msg, (xhr.responseJSON && xhr.responseJSON.error)
+                    || "L'opération a échoué.", true);
+            }
+        });
+    }
+
+    // ── TABLEAU SERVEUR ──────────────────────────────────────────────────
+    function initRdvTable() {
+        if (!$.fn.DataTable || $.fn.DataTable.isDataTable('#rdvTable')) { return; }
+        $('#rdvTable').DataTable({
+            processing: true,
+            serverSide: true,
+            pageLength: 25,
+            lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'Tous']],
+            language: {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'},
+            autoWidth: false,
+            ajax: {
+                url: '{% url "centremedical:rendez_vous_data" %}' + (window.location.search || ''),
+                type: 'GET'
+            },
+            order: [],
+            columnDefs: [{targets: -1, orderable: false, searchable: false}],
+            columns: [
+                {data: 'patient'},
+                {data: 'consultation', render: function (d) { return d ? ('#' + d) : '—'; }},
+                {data: 'motif', render: function (d) { return d || '—'; }},
+                {data: 'date_rdv', render: function (d, t, r) {
+                    return d + (r.heure_rdv ? (' ' + r.heure_rdv) : '');
+                }},
+                {data: 'medecin'},
+                {data: 'etape'},
+                {data: 'affecte_a'},
+                {data: 'statut', render: function (d, t, r) {
+                    var cls = r.statut_code === 'ANNULE' ? 'badge-secondary'
+                        : r.statut_code === 'HONORE' ? 'badge-success'
+                        : r.statut_code === 'NON_HONORE' ? 'badge-danger' : 'badge-info';
+                    return '<span class="badge ' + cls + '">' + d + '</span>';
+                }},
+                {data: 'cree_le'},
+                {data: null, render: function (d, t, r) {
+                    var h = '';
+                    if (r.peut_modifier) {
+                        h += '<button type="button" class="btn btn-sm btn-outline-primary rdv-edit mr-1"'
+                           + ' data-row="' + encodeURIComponent(JSON.stringify(r)) + '">'
+                           + '<i class="fa fa-pencil"></i></button>';
+                    }
+                    if (r.peut_voir_consultation) {
+                        h += '<button type="button" class="btn btn-sm btn-outline-info rdv-voir-consult mr-1"'
+                           + ' data-row="' + encodeURIComponent(JSON.stringify(r)) + '">'
+                           + '<i class="fa fa-stethoscope"></i> Voir la consultation</button>';
+                    }
+                    if (r.peut_affecter) {
+                        h += '<button type="button" class="btn btn-sm btn-success rdv-affect mr-1"'
+                           + ' data-row="' + encodeURIComponent(JSON.stringify(r)) + '">'
+                           + '<i class="fa fa-user-md"></i> Affecter</button>';
+                    }
+                    if (r.peut_annuler) {
+                        h += '<button type="button" class="btn btn-sm btn-outline-danger rdv-cancel"'
+                           + ' data-id="' + r.id + '"><i class="fa fa-times"></i></button>';
+                    }
+                    return h || '<span class="text-muted">—</span>';
+                }}
+            ]
+        });
+    }
+
+    function initPetitesTables() {
+        if (!$.fn.DataTable) { return; }
+        var langue = {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'};
+        if ($('#rdvQuotasTable').length && !$.fn.DataTable.isDataTable('#rdvQuotasTable')) {
+            $('#rdvQuotasTable').DataTable({pageLength: 10, paging: true,
+                lengthMenu: [[10, 25, 50, -1], [10, 25, 50, 'Tous']],
+                language: langue, autoWidth: false, order: []});
+        }
+        if ($('#rdvParMedecin').length && !$.fn.DataTable.isDataTable('#rdvParMedecin')) {
+            $('#rdvParMedecin').DataTable({pageLength: 10, paging: true,
+                lengthMenu: [[10, 25, 50, -1], [10, 25, 50, 'Tous']],
+                language: langue, autoWidth: false, order: [[1, 'desc']]});
+        }
+    }
+
+    $(function () {
+        initRdvTable();
+        initPetitesTables();
+        // Un tableau construit dans un onglet masqué a des colonnes écrasées.
+        $('a[data-toggle="tab"]').on('shown.bs.tab', function () {
+            if ($('#rdvTable').length && $.fn.DataTable.isDataTable('#rdvTable')) {
+                $('#rdvTable').DataTable().columns.adjust();
+            }
+        });
+    });
+
+    $(document).on('click', '#rdvBtnCreer', function () {
+        $('#rdvFormCreer')[0].reset();
+        $('#rdvCreateMsg').text('');
+        $('#rdvModalCreer').modal('show');
+    });
+
+    // Une consultation choisie renseigne son patient.
+    $(document).on('change', '#rdvCreateConsultation', function () {
+        var pid = $(this).find('option:selected').data('patient-id');
+        if (pid) { $('#rdvCreatePatient').val(String(pid)); }
+    });
+
+    $(document).on('submit', '#rdvFormCreer', function (e) {
+        e.preventDefault();
+        var d = {};
+        $(this).serializeArray().forEach(function (x) { d[x.name] = x.value; });
+        poster('{% url "centremedical:rendez_vous_creer" %}', d, '#rdvCreateMsg',
+            function () { window.location.reload(); });
+    });
+
+    $(document).on('click', '.rdv-edit', function () {
+        var r = JSON.parse(decodeURIComponent($(this).attr('data-row')));
+        $('#rdvEditId').val(r.id);
+        $('#rdvEditDate').val(r.date_iso);
+        $('#rdvEditHeure').val(r.heure_rdv || '');
+        $('#rdvEditMotif').val(r.motif || '');
+        $('#rdvEditMedecin').val(String(r.medecin_id || ''));
+        $('#rdvEditMsg').text('');
+        $('#rdvModalModifier').modal('show');
+    });
+
+    $(document).on('submit', '#rdvFormModifier', function (e) {
+        e.preventDefault();
+        var d = {};
+        $(this).serializeArray().forEach(function (x) { d[x.name] = x.value; });
+        poster('{% url "centremedical:rendez_vous_modifier" %}', d, '#rdvEditMsg',
+            function () { window.location.reload(); });
+    });
+
+    $(document).on('click', '.rdv-voir-consult', function () {
+        var r = JSON.parse(decodeURIComponent($(this).attr('data-row')));
+        if (!r.consultation_liee_id) { return; }
+        var id = encodeURIComponent(r.consultation_liee_id);
+        var url;
+        if (r.consultation_module === 'TRAVAIL') {
+            url = '{% url "centremedical:aptitude_physique" %}?consultation_id=' + id + '&parcours=travail';
+        } else if (r.consultation_module === 'APTITUDE') {
+            url = '{% url "centremedical:aptitude_physique" %}?consultation_id=' + id + '&parcours=aptitude';
+        } else {
+            url = '{% url "centremedical:consultation" %}?consultation_id=' + id;
+        }
+        window.location.href = url;
+    });
+
+    $(document).on('click', '.rdv-affect', function () {
+        var r = JSON.parse(decodeURIComponent($(this).attr('data-row')));
+        $('#rdvAffId').val(r.id);
+        $('#rdvAffPatientNom').text(r.patient);
+        var sansPatient = (!r.patient || r.patient === '—');
+        $('#rdvAffPatientBloc').toggleClass('d-none', !sansPatient);
+        $('#rdvAffPatient').val('');
+        $('#rdvAffMedecin').val('');
+        ['#rdvAffMotif', '#rdvAffService', '#rdvAffPlainte',
+         '#rdvAffMotifPrecision', '#rdvAffTemperature', '#rdvAffTention',
+         '#rdvAffPouls', '#rdvAffSaturation', '#rdvAffFR', '#rdvAffPoids',
+         '#rdvAffTaille', '#rdvAffDouleur', '#rdvAffEtatGeneral'].forEach(
+            function (id) { $(id).val(''); });
+        $('#rdvAffUrgence').val('FAIBLE');
+        $('#rdvAffMsg').text('');
+        $('#rdvModalAffecter').modal('show');
+    });
+
+    $(document).on('submit', '#rdvFormAffecter', function (e) {
+        e.preventDefault();
+        var d = {};
+        $(this).serializeArray().forEach(function (x) { d[x.name] = x.value; });
+        if (!$('#rdvAffService').val()) {
+            message('#rdvAffMsg', 'Choisissez le service de soins.', true);
+            return;
+        }
+        if (!$('#rdvAffMedecin').val()) {
+            message('#rdvAffMsg', 'Choisissez le médecin destinataire.', true);
+            return;
+        }
+        if (!$('#rdvAffMotif').val()) {
+            message('#rdvAffMsg', 'Choisissez le motif du passage.', true);
+            return;
+        }
+        poster('{% url "centremedical:rendez_vous_affecter" %}', d, '#rdvAffMsg',
+            function (d) {
+                swal('Rendez-vous affecté', d.message, 'success');
+                setTimeout(function () { window.location.reload(); }, 700);
+            });
+    });
+
+    $(document).on('click', '.rdv-cancel', function () {
+        var id = $(this).data('id');
+        var motif = prompt("Motif de l'annulation du rendez-vous :");
+        if (!motif) { return; }
+        $.ajax({
+            url: '{% url "centremedical:rendez_vous_annuler" %}',
+            type: 'POST',
+            headers: {'X-CSRFToken': csrf(), 'X-Requested-With': 'XMLHttpRequest'},
+            contentType: 'application/json',
+            data: JSON.stringify({id: id, motif: motif}),
+            success: function (d) {
+                if (!d || !d.ok) {
+                    swal('Annulation refusée', (d && d.error) || 'Échec.', 'error');
+                    return;
+                }
+                window.location.reload();
+            },
+            error: function (xhr) {
+                swal('Annulation refusée',
+                     (xhr.responseJSON && xhr.responseJSON.error) || 'Échec.',
+                     'error');
+            }
+        });
+    });
+});
+</script>

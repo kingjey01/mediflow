@@ -1,0 +1,427 @@
+ {% extends 'main.html' %}
+{% load static %}
+
+
+{% block style %}
+            <link href="{% static 'assets/vendor_components/select2/dist/css/select2.min.css' %}" rel="stylesheet">
+            {% comment %} <link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet"> {% endcomment %}
+
+        {% endblock %}
+ {% block title %}
+
+
+         
+            <h3>
+        Mise à Jour Produits
+        </h3>
+        <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item" aria-current="page">Produit</li>
+       
+        </ol>
+
+          {% endblock %}
+
+{% block content %}
+
+<div class="col-4" style="float: right">
+
+			  <div class="box" style="background-color: white;color:black;font-weight: bold">
+
+    {% comment %} <div class="box-body">
+        <div class="row">
+            <div class="col-sm-4">
+                <label>Stock <span id="stn1"></span></label>
+                <input type="text" id="st1" readonly class="form-control" >
+            </div>
+            <div class="col-sm-4">
+                <label>Stock <span id="stn2"></span></label>
+                <input type="text" id="st2" readonly class="form-control" >
+            </div>
+            <div class="col-sm-4">
+                <label>Stock <span id="stn3"></span></label>
+                <input type="text" id="st3" readonly class="form-control" >
+            </div>
+        </div>
+    </div> {% endcomment %}
+    </div>
+    </div>
+
+	<div class="col-12 container-fluid">
+        {% block page %}
+        <h1 class="h3 mb-2 text-gray-800">Transfert Externe</h1>
+        
+        {% if error %}
+        <div class="alert alert-warning alert-dismissible fade show" role="alert">
+            <i class="fa fa-exclamation-triangle"></i>
+            {{ error }}
+            <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                <span aria-hidden="true">&times;</span>
+            </button>
+        </div>
+        {% endif %}
+        
+        {% if can_create_transfer %}
+        <div class="card shadow mb-4">
+            <div class="card-header py-3">
+                <h6 class="m-0 font-weight-bold text-primary">Créer un nouveau transfert externe</h6>
+            </div>
+            <div class="card-body">
+                <form method="post" class="row text-dark">
+                    {% csrf_token %}
+                    
+                    <!-- Champ Consultation -->
+                    <div class="col-sm-3">
+                        <label for="patient" class="form-label">Patient :</label>
+                        <select class="form-select select2" id="patient" name="patient" required>
+                            <option value="">Sélectionnez un patient</option>
+                            {% for t in consult %}
+                                <option value="{{ t.id }}">{{ t.patient.nom }}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="invalid-feedback">
+                            Veuillez sélectionner un Patient.
+                        </div>
+                    </div>
+                    
+                    <div class="col-sm-3">
+                        <label for="medecin" class="form-label">Destination Hôpital :</label>
+                        <select class="form-select select2" id="medecin" name="hopital" required>
+                            <option value="">Sélectionnez une destination</option>
+                            {% for t in hopital %}
+                                <option value="{{ t.id }}">{{ t.Nom }}</option>
+                            {% endfor %}
+                            <option value="AUTRE">Autre</option>
+                        </select>
+                        <div class="invalid-feedback">
+                            Veuillez sélectionner une destination.
+                        </div>
+                    </div>
+
+                    <div class="col-sm-3 d-none" id="blocHopitalAutre">
+                        <label for="hopital_autre" class="form-label">Nom de l'hôpital <span class="text-danger">*</span> :</label>
+                        <input type="text" class="form-control" id="hopital_autre" name="hopital_autre"
+                               maxlength="150" placeholder="Nom de l'établissement">
+                        <div class="invalid-feedback">
+                            Veuillez saisir le nom de l'hôpital.
+                        </div>
+                    </div>
+
+                    <div class="col-sm-3">
+                        <label for="motif" class="form-label">Motif :</label>
+                        <input type="text" class="form-control" id="motif" name="motif" required>
+                        <div class="invalid-feedback">
+                            Veuillez saisir un motif.
+                        </div>
+                    </div>
+
+                    <!-- Champ Commentaire -->
+                    <div class="col-sm-3">
+                        <label for="comment" class="form-label">Commentaire :</label>
+                        <textarea class="form-control" id="comment" name="comment" rows="1" required></textarea>
+                        <div class="invalid-feedback">
+                            Veuillez saisir un commentaire.
+                        </div>
+                    </div>
+
+                    <!-- Bouton de soumission -->
+                    <div class="col-12 mt-3">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="fa fa-save"></i> Enregistrer le transfert
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        {% endif %}
+        {% endblock page %}
+
+        <div class="card shadow  mt-5">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-primary">Liste de Transfert Externe</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-striped" id="dataTable" width="100%" cellspacing="0">
+                                <thead class="bg-primary">
+                                    <tr class="text-white">
+                                        <th>#</th>
+                                        <th>Date</th>
+                                        <th>Patient</th>
+                                        <th>Destination Hôpital</th>
+                                        <th>Motif</th>
+                                      {% comment %}   <th>Commentaire</th> {% endcomment %}
+                                        <th>Actions</th>
+                                        
+                                    </tr>
+                                </thead>
+                                <tfoot class="bg-primary">
+                                    <tr class="text-white">
+                                       <th>#</th>
+                                        <th>Date</th>
+                                        <th>Patient</th>
+                                        <th>Destination Hôpital</th>
+                                        <th>Motif</th>
+                                       {% comment %}  <th>Commentaire</th> {% endcomment %}
+                                         <th>Actions</th>
+    
+                                        
+                                    </tr>
+                                </tfoot>
+                                <tbody>
+                                   {% for i in transf  %}
+                                    <tr>
+                                        <td>{{ i.id }}</td>
+                                        <td>{{ i.created_at|date:"d/m/Y" }}</td>
+                                     <td>{{ i.consult.patient.nom }}</td>
+                                     <td>{% if i.hopital_externe %}{{ i.hopital_externe }}{% else %}{{ i.medecin.Nom }}{% endif %}</td>
+                                      <td>{{ i.motif }}</td>
+                                       {% comment %} <td>{{ i.comment }}</td> {% endcomment %}
+                                        <td>
+                                            <button type="button" class="btn btn-success detail impression" id="{{ i.id }}">
+                                                <i class="fa fa-print"></i>  Imprimer dossier
+                                            </button>
+                                            {% if can_create_transfer %}
+                                            <button type="button" class="btn btn-info bon-sortie ml-1" id="{{ i.id }}">
+                                                <i class="fa fa-file-text-o"></i> Bon de transfert
+                                            </button>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                    
+                                   
+                                 </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+					
+
+<!-- Modal après soumission -->
+<div class="modal fade" id="modalPrintOptions" tabindex="-1" role="dialog" aria-labelledby="modalPrintOptionsLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title" id="modalPrintOptionsLabel">
+                    <i class="fa fa-check-circle mr-2"></i>Transfert enregistré avec succès
+                </h5>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body text-center py-4">
+                <p class="mb-4">Le transfert a été enregistré. Que souhaitez-vous imprimer ?</p>
+                <div class="row">
+                    <div class="col-6">
+                        <button type="button" class="btn btn-success btn-lg btn-block" id="btnPrintDossier">
+                            <i class="fa fa-file-pdf-o fa-2x mb-2 d-block"></i>
+                            Dossier Patient
+                        </button>
+                    </div>
+                    <div class="col-6">
+                        <button type="button" class="btn btn-info btn-lg btn-block" id="btnPrintBonTransfert">
+                            <i class="fa fa-file-text-o fa-2x mb-2 d-block"></i>
+                            Bon de Transfert
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer justify-content-center">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">
+                    <i class="fa fa-times mr-1"></i>Fermer sans imprimer
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+ {% endblock %}
+
+ {% block script %}
+
+           {% comment %} <script  src="{% static 'assets/vendor_components/bootstrap-select/dist/js/bootstrap-select.js' %}"></script> {% endcomment %}
+            <script src="{% static 'assets/vendor_components/select2/dist/js/select2.full.js' %}"></script>
+           {% comment %}  <script src="{% static 'assets/vendor_components/datatable/datatables.min.js' %}"></script> {% endcomment %}
+
+<script>
+$(document).ready(function() {
+    $('#dataTable').DataTable();
+    initSelect2();
+    function majHopitalAutre() {
+        var autre = $('#medecin').val() === 'AUTRE';
+        $('#blocHopitalAutre').toggleClass('d-none', !autre);
+        $('#hopital_autre').prop('required', autre);
+        if (!autre) { $('#hopital_autre').val(''); }
+    }
+    $('#medecin').on('change', majHopitalAutre);
+    majHopitalAutre();
+    
+    var lastTransfertId = null;
+    var lastPatientId = null;
+    
+    // Soumission du formulaire avec AJAX
+    $("form").submit(function(e) {
+        e.preventDefault();
+        
+        var formData = $(this).serialize();
+        var $form = $(this);
+        var $submitBtn = $form.find('button[type="submit"]');
+        
+        // Désactiver le bouton
+        $submitBtn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Enregistrement...');
+        
+        $.ajax({
+            url: window.location.href,
+            type: 'POST',
+            data: formData,
+            success: function(response) {
+                $.toast({
+                    heading: 'Centre Medical',
+                    text: "Transfert enregistré avec succès",
+                    position: 'top-right',
+                    loaderBg: '#28a745',
+                    icon: 'success',
+                    hideAfter: 3500,
+                    stack: 6
+                });
+                
+                // Récupérer l'ID du patient sélectionné pour l'impression
+                var selectedPatientOption = $('#patient option:selected');
+                lastPatientId = selectedPatientOption.val();
+                
+                // Afficher le modal de choix d'impression
+                setTimeout(function() {
+                    $('#modalPrintOptions').modal('show');
+                }, 500);
+                
+                // Réactiver le bouton
+                $submitBtn.prop('disabled', false).html('Enregistrer');
+            },
+            error: function() {
+                $.toast({
+                    heading: 'Erreur',
+                    text: "Une erreur est survenue",
+                    position: 'top-right',
+                    icon: 'error',
+                    hideAfter: 3500
+                });
+                $submitBtn.prop('disabled', false).html('Enregistrer');
+            }
+        });
+    });
+    
+    // Bouton imprimer dossier patient depuis le modal
+    $('#btnPrintDossier').click(function() {
+        if (lastPatientId) {
+            // lastPatientId contient l'ID de la consultation, pas du patient
+            // Récupérer l'ID du patient depuis la consultation
+            $.ajax({
+                url: '{% url "centremedical:get_patient_from_consultation" %}',
+                type: 'GET',
+                data: { consultation_id: lastPatientId },
+                success: function(data) {
+                    if (data && data.patient_id) {
+                        window.open('/centre/rapport/dossier-patient/print/' + data.patient_id + '/', '_blank');
+                    } else {
+                        $.toast({
+                            heading: 'Erreur',
+                            text: "Patient non trouvé pour cette consultation",
+                            position: 'top-right',
+                            icon: 'error',
+                            hideAfter: 3500
+                        });
+                    }
+                },
+                error: function() {
+                    $.toast({
+                        heading: 'Erreur',
+                        text: "Erreur lors de la récupération du patient",
+                        position: 'top-right',
+                        icon: 'error',
+                        hideAfter: 3500
+                    });
+                }
+            });
+        }
+        $('#modalPrintOptions').modal('hide');
+        setTimeout(function() { location.reload(); }, 1500);
+    });
+    
+    // Bouton imprimer bon de transfert depuis le modal
+    $('#btnPrintBonTransfert').click(function() {
+        $('#modalPrintOptions').modal('hide');
+        $.toast({
+            heading: 'Info',
+            text: "Le bon de transfert sera disponible dans la liste ci-dessous après rechargement",
+            position: 'top-right',
+            icon: 'info',
+            hideAfter: 3500
+        });
+        setTimeout(function() { location.reload(); }, 1000);
+    });
+    
+    // Fermeture du modal
+    $('#modalPrintOptions').on('hidden.bs.modal', function() {
+        location.reload();
+    });
+});
+
+// Gestionnaire pour le bouton Imprimer dossier patient (dans la liste)
+$(document).on('click', '.impression', function() {
+    var transfertId = $(this).attr('id');
+    var $btn = $(this);
+    
+    // Modifier le bouton pour afficher le spinner
+    $btn.html('<div class="spinner-border spinner-border-sm" role="status"></div> Chargement...').prop('disabled', true);
+    
+    // Récupérer l'ID du patient via le transfert
+    $.ajax({
+        url: '{% url "centremedical:get_patient_from_transfert" %}',
+        type: 'GET',
+        data: { transfert_id: transfertId },
+        success: function(data) {
+            if (data && data.patient_id) {
+                window.open('/centre/rapport/dossier-patient/print/' + data.patient_id + '/', '_blank');
+            } else {
+                $.toast({
+                    heading: 'Erreur',
+                    text: "Impossible de récupérer les informations du patient",
+                    position: 'top-right',
+                    icon: 'error',
+                    hideAfter: 3500
+                });
+            }
+            $btn.html('<i class="fa fa-print"></i> Imprimer dossier').prop('disabled', false);
+        },
+        error: function() {
+            $.toast({
+                heading: 'Erreur',
+                text: "Erreur lors de la récupération du patient",
+                position: 'top-right',
+                icon: 'error',
+                hideAfter: 3500
+            });
+            $btn.html('<i class="fa fa-print"></i> Imprimer dossier').prop('disabled', false);
+        }
+    });
+});
+
+// Gestionnaire pour le bouton Bon de transfert (dans la liste)
+$(document).on('click', '.bon-sortie', function() {
+    var transfertId = $(this).attr('id');
+    var $btn = $(this);
+    
+    // Modifier le bouton pour afficher le spinner
+    $btn.html('<div class="spinner-border spinner-border-sm" role="status"></div> Génération...').prop('disabled', true);
+    
+    // Ouvrir directement le nouveau rapport PDF
+    window.open('/centre/rapport/bon-transfert/' + transfertId + '/', '_blank');
+    
+    setTimeout(function() {
+        $btn.html('<i class="fa fa-file-text-o"></i> Bon de transfert').prop('disabled', false);
+    }, 1500);
+});
+</script>
+
+ {% endblock %}

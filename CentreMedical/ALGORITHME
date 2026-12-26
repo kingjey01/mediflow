@@ -1,0 +1,15 @@
+
+
+ALGORITHME
+1. DANS L'APPLICATION CENTRE MEDICAL PRECISEMENT SUR LA VU LISTE PATIENT ET CREATE OU CREATION PATIENT 
+SUR LA LOCATION RECEPTION
+a) ajouter la possibilité de transferer le patient vers un hopital externe, 
+un hopital est dite externe si dans la table medecin le user est = à null est si le surcu est = à null ou 
+ different du surcu de l'utilisateur connecté, experience UI:
+  - lorqu'on click sur signevitaux et qu'on selection un Hopital externe, 
+  apparition d'une boite modal avec des champs pour rensegner les informations qu'il faut expliquant sont transfert à certaine orientation
+
+2. DANS LA LOCATION MEDECIN DANS L'ONGLET CONSULTATION:
+a) un patient diagnostiquer enregitrer dans la table diagnostique doit disparaître sur cette page cad:
+ - dans l'onglet consultation on n'affichera que les patients qui n'ont pas été diagnostiquer ce jour actuel,
+  donc leur ID se retrouve pas dans la table diagnostique avec cette date courante

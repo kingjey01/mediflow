@@ -1,0 +1,598 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% comment %}CONSULTATION MÉDECINE DU TRAVAIL — parcours distinct de l'aptitude
+physique. Même fiche, même mécanisme d'examens et même validation ; les deux
+premières étapes sont lues dans le triage, les étapes 3 à 7 sont saisies ici.{% endcomment %}
+
+{% block title %}
+<h3><i class="fas fa-user-md text-primary"></i> Consultation médecine du travail {% if rendez_vous_honore %}<span class="badge badge-success align-middle">Rendez-vous honoré</span>{% endif %}</h3>
+<ol class="breadcrumb" style="background: transparent">
+    <li class="breadcrumb-item"><a href="{% url 'gestionstock:home' %}"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+    <li class="breadcrumb-item"><a href="{% url 'centremedical:medecine_travail' %}{% if retour_parcours %}?parcours={{ retour_parcours }}{% endif %}">Médecine du travail</a></li>
+    <li class="breadcrumb-item active">Consultation médecine du travail</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+{% url 'gestionstock:home' as retour_parent %}
+<div class="mb-2">{% include 'includes/bouton_retour.html' with retour_url=retour_parent %}</div>
+
+<a class="btn btn-sm btn-outline-secondary mb-2"
+   href="{% url 'centremedical:medecine_travail' %}{% if retour_parcours %}?parcours={{ retour_parcours }}{% endif %}">
+    <i class="fa fa-arrow-left"></i> Retour à la liste
+</a>
+<button type="button" class="btn btn-sm btn-primary mb-2 ml-1" id="btnDonnerRdvConsultation"
+        data-patient-id="{{ patient.id|default:'' }}"
+        data-patient-nom="{{ patient.nom|default:'' }}"
+        data-consultation-id="{{ consultation.id }}"
+        data-etape-libelle="Consultation médecine du travail">
+    <i class="fa fa-calendar-plus"></i> Donner rendez-vous
+</button>
+<div class="container-fluid" id="ctFiche">
+    <input type="hidden" id="ctCsrf" value="{{ csrf_token }}">
+    <input type="hidden" id="ctConsultation" value="{{ consultation.id }}">
+    <div id="ctMessage" class="mb-2"></div>
+
+    <div class="card shadow mb-3">
+        <div class="card-header py-2"><h6 class="m-0 font-weight-bold text-primary">1. Accueil et identification</h6></div>
+        <div class="card-body small">
+            <div class="row">
+                <div class="col-md-6"><strong>Patient :</strong> {{ patient.nom|default:'—' }}</div>
+                <div class="col-md-6"><strong>N° identification :</strong> {{ numero_identification|default:'—' }}</div>
+                <div class="col-md-6"><strong>Sexe :</strong> {{ patient.get_sexe_display|default:'—' }}{% if age %} — {{ age }}{% endif %}</div>
+                <div class="col-md-6"><strong>Téléphone :</strong> {{ patient.telephone|default:'—' }}</div>
+                <div class="col-md-6"><strong>Dossier :</strong> {{ consultation.id }}</div>
+                <div class="col-md-6"><strong>Passage :</strong> {{ passage.date_arrivee|date:'d/m/Y'|default:'—' }}</div>
+                <div class="col-md-6"><strong>Service de provenance :</strong> {{ passage.service_soin.designation|default:'—' }}</div>
+                <div class="col-md-6"><strong>Médecin référent :</strong> {{ medecin_responsable.Nom|default:'—' }}</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow mb-3">
+        <div class="card-header py-2"><h6 class="m-0 font-weight-bold text-primary">2. Motif de la consultation</h6></div>
+        <div class="card-body small">
+            <p class="mb-1"><strong>Motif :</strong> {{ motif.designation|default:'—' }}{% if motif_precision %} — {{ motif_precision }}{% endif %}</p>
+            <p class="mb-0"><strong>Plainte du passage :</strong> {{ passage.plainte|default:'—' }}</p>
+        </div>
+    </div>
+
+    <div class="card shadow mb-3" id="ctSection3">
+        <div class="card-header py-2"><h6 class="m-0 font-weight-bold text-primary">3. Anamnèse médicale</h6></div>
+        <div class="card-body">
+            <div class="form-group"><label>Histoire de la maladie / situation</label>
+                <textarea class="form-control" rows="3" data-champ="anamnese_histoire">{{ fiche.anamnese_histoire|default:'' }}</textarea></div>
+            <div class="form-group"><label>Évolution des symptômes</label>
+                <textarea class="form-control" rows="2" data-champ="anamnese_evolution">{{ fiche.anamnese_evolution|default:'' }}</textarea></div>
+            <div class="form-group"><label>Compléments</label>
+                <textarea class="form-control" rows="2" data-champ="anamnese_complementaire">{{ fiche.anamnese_complementaire|default:'' }}</textarea></div>
+            <div class="form-group"><label>Traitements en cours</label>
+                <textarea class="form-control" rows="2" data-champ="traitements_en_cours">{{ fiche.traitements_en_cours|default:'' }}</textarea></div>
+            <div class="form-group"><label>Antécédents professionnels</label>
+                <textarea class="form-control" rows="2" data-champ="antecedents_professionnels">{{ fiche.antecedents_professionnels|default:'' }}</textarea></div>
+            {% if antecedents_patient %}
+            <div class="alert alert-light border small"><strong>Antécédents du dossier :</strong>
+                {% for a in antecedents_patient %}{{ a.libelle }}{% if not forloop.last %}, {% endif %}{% endfor %}
+            </div>
+            {% endif %}
+            <button type="button" class="btn btn-primary btn-sm ct-save" data-section="3">Enregistrer l'anamnèse</button>
+        </div>
+    </div>
+
+    <div class="card shadow mb-3" id="ctSection2">
+        <div class="card-header py-2"><h6 class="m-0 font-weight-bold text-primary">4. Évaluation du poste de travail</h6></div>
+        <div class="card-body">
+            <div class="form-row">
+                <div class="form-group col-md-4"><label>Employeur</label>
+                    <input class="form-control" data-champ="employeur" value="{{ fiche.employeur|default:defauts.employeur|default:'' }}"></div>
+                <div class="form-group col-md-4"><label>Service / département</label>
+                    <input class="form-control" data-champ="departement" value="{{ fiche.departement|default:defauts.departement|default:'' }}"></div>
+                <div class="form-group col-md-4"><label>Poste / fonction</label>
+                    <input class="form-control" data-champ="poste" value="{{ fiche.poste|default:defauts.poste|default:'' }}"></div>
+            </div>
+            <div class="form-group"><label>Tâches habituelles</label>
+                <textarea class="form-control" rows="2" data-champ="taches_principales">{{ fiche.taches_principales|default:'' }}</textarea></div>
+            <div class="form-row">
+                <div class="form-group col-md-6"><label>Contraintes physiques</label>
+                    <textarea class="form-control" rows="2" data-champ="contraintes_physiques">{{ fiche.contraintes_physiques|default:'' }}</textarea></div>
+                <div class="form-group col-md-6"><label>Contraintes posturales</label>
+                    <textarea class="form-control" rows="2" data-champ="contraintes_posturales">{{ fiche.contraintes_posturales|default:'' }}</textarea></div>
+                <div class="form-group col-md-6"><label>Exposition aux risques</label>
+                    <textarea class="form-control" rows="2" data-champ="expositions_risques">{{ fiche.expositions_risques|default:'' }}</textarea></div>
+                <div class="form-group col-md-6"><label>Contraintes environnementales</label>
+                    <textarea class="form-control" rows="2" data-champ="contraintes_environnementales">{{ fiche.contraintes_environnementales|default:'' }}</textarea></div>
+                <div class="form-group col-md-6"><label>Difficultés rencontrées</label>
+                    <textarea class="form-control" rows="2" data-champ="difficultes_travail">{{ fiche.difficultes_travail|default:'' }}</textarea></div>
+                <div class="form-group col-md-6"><label>Observations du poste</label>
+                    <textarea class="form-control" rows="2" data-champ="poste_observations">{{ fiche.poste_observations|default:'' }}</textarea></div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm ct-save" data-section="2">Enregistrer le poste</button>
+        </div>
+    </div>
+
+    <div class="card shadow mb-3" id="ctSection4">
+        <div class="card-header py-2"><h6 class="m-0 font-weight-bold text-primary">5. Examen clinique et évaluation fonctionnelle</h6></div>
+        <div class="card-body">
+            <p class="small mb-2">
+                Poids {{ constantes.poids|default:'—' }}, taille {{ constantes.taille|default:'—' }},
+                IMC {{ imc|default:'—' }}, tension {{ constantes.tention|default:'—' }},
+                pouls {{ constantes.pouls|default:'—' }}, SpO₂ {{ constantes.saturation|default:'—' }},
+                FR {{ constantes.frequence_respiratoire|default:'—' }}, température {{ constantes.temperature|default:'—' }}.
+            </p>
+            <div class="form-row">
+                <div class="form-group col-md-4"><label>État général</label>
+                    <select class="form-control" data-champ="etat_general_normal">
+                        <option value="">— Non renseigné —</option>
+                        <option value="1" {% if fiche.etat_general_normal == True %}selected{% endif %}>Normal</option>
+                        <option value="0" {% if fiche.etat_general_normal == False %}selected{% endif %}>Anormal</option>
+                    </select></div>
+                <div class="form-group col-md-4"><label>Vision OD</label>
+                    <input class="form-control" data-champ="vision_od" value="{{ fiche.vision_od|default:'' }}"></div>
+                <div class="form-group col-md-4"><label>Vision OG</label>
+                    <input class="form-control" data-champ="vision_og" value="{{ fiche.vision_og|default:'' }}"></div>
+            </div>
+            <div class="form-group"><label>Observations cliniques</label>
+                <textarea class="form-control" rows="2" data-champ="observations_cliniques">{{ fiche.observations_cliniques|default:'' }}</textarea></div>
+            <div class="form-group"><label>Évaluation fonctionnelle (capacités, limitations, reprise/maintien)</label>
+                <textarea class="form-control" rows="4" data-champ="evaluation_fonctionnelle">{{ fiche.evaluation_fonctionnelle|default:'' }}</textarea></div>
+            <button type="button" class="btn btn-primary btn-sm ct-save" data-section="4">Enregistrer l'évaluation clinique</button>
+            <hr>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <strong>Examens complémentaires</strong>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="ctOuvrirExamens">Demander des examens</button>
+            </div>
+            <div id="ctDemandesResume" class="mb-2"></div>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered">
+                    <thead class="thead-light"><tr><th>Examen</th><th>Type</th><th>Statut</th><th>Résultat</th><th>Référence</th><th>Interprétation</th><th style="width:90px">Actions</th></tr></thead>
+                    <tbody>
+                    {% for e in examens %}
+                    <tr data-code="{{ e.code }}"><td>{{ e.nom_examen|default:'—' }}</td><td>{{ e.type_libelle|default:e.famille|default:'—' }}</td>
+                        <td>{{ e.statut_libelle|default:e.statut|default:'—' }}</td><td>{{ e.resultat|default:'—' }}{% if e.resultat_en_attente_validation %}<div class="small text-warning font-weight-bold">Résultats en attente de validation</div>{% endif %}</td>
+                        <td>{{ e.val_normal|default:'—' }}</td><td>{{ e.interpretation|default:'—' }}</td>
+                        <td class="text-nowrap">
+                            {% if e.est_groupe_sanguin %}
+                                {% if e.groupe_sanguin_applique %}
+                                <span class="badge badge-success d-block mb-1">Groupe sanguin déjà appliqué au dossier patient</span>
+                                {% else %}
+                                <button type="button" class="btn btn-sm btn-outline-success ct-appliquer-groupe"
+                                        data-id="{{ e.id }}">Appliquer au dossier patient</button>
+                                {% endif %}
+                            {% endif %}
+                            <div class="dropdown d-inline-block">
+                                <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle"
+                                        data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">Actions</button>
+                                <div class="dropdown-menu dropdown-menu-right">
+                                    <button type="button" class="dropdown-item ct-voir-examen"
+                                            data-index="{{ forloop.counter0 }}">Voir</button>
+                                    {% if e.rapport_imagerie_url %}
+                                    <a class="dropdown-item" href="{{ e.rapport_imagerie_url }}"
+                                       target="_blank" rel="noopener"><i class="fa fa-print"></i> Imprimer le protocole</a>
+                                    {% endif %}
+                                    {% if e.statut == 'DEMANDE' %}
+                                    <button type="button" class="dropdown-item ct-exam-details-db"
+                                            data-id="{{ e.id }}" data-code="{{ e.code }}"
+                                            data-comment="{{ e.comment }}" data-but="{{ e.but }}" data-etablissement="{{ e.etablissement|default:'INTERNE' }}">Motif clinique et but</button>
+                                    <button type="button" class="dropdown-item text-danger ct-retirer-examen"
+                                            data-id="{{ e.id }}" data-code="{{ e.code }}">Retirer cet examen</button>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </td></tr>
+                    {% empty %}<tr><td colspan="7" class="text-muted">Aucun examen demandé.</td></tr>{% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {{ examens|json_script:"ctExamensData" }}
+            <div class="form-group"><label>Résultats / interprétation</label>
+                <textarea class="form-control" rows="2" data-champ="resultats_interpretation">{{ fiche.resultats_interpretation|default:'' }}</textarea></div>
+            <button type="button" class="btn btn-primary btn-sm ct-save" data-section="5">Enregistrer les résultats</button>
+        </div>
+    </div>
+
+    <div class="card shadow mb-3" id="ctSection6">
+        <div class="card-header py-2"><h6 class="m-0 font-weight-bold text-primary">6. Conclusion et décision médicale</h6></div>
+        <div class="card-body">
+            <div class="form-group"><label>Décision de médecine du travail</label>
+                <textarea class="form-control" rows="3" data-champ="decision_travail">{{ fiche.decision_travail|default:'' }}</textarea></div>
+            <div class="form-row">
+                <div class="form-group col-md-4"><label>Début du repos</label>
+                    <input type="date" class="form-control" data-champ="date_debut_repos" value="{{ fiche.date_debut_repos|date:'Y-m-d' }}"></div>
+                <div class="form-group col-md-4"><label>Fin du repos</label>
+                    <input type="date" class="form-control" data-champ="date_fin_repos" value="{{ fiche.date_fin_repos|date:'Y-m-d' }}"></div>
+                <div class="form-group col-md-4"><label>Date de reprise</label>
+                    <input type="date" class="form-control" data-champ="date_reprise" value="{{ fiche.date_reprise|date:'Y-m-d' }}"></div>
+            </div>
+            <div class="form-group"><label>Conclusion médicale</label>
+                <textarea class="form-control" rows="2" data-champ="conclusion_medicale">{{ fiche.conclusion_medicale|default:'' }}</textarea></div>
+            <div class="form-group"><label>Restrictions / recommandations professionnelles</label>
+                <textarea class="form-control" rows="2" data-champ="recommandations_professionnelles">{{ fiche.recommandations_professionnelles|default:'' }}</textarea></div>
+            <button type="button" class="btn btn-primary btn-sm ct-save" data-section="6">Enregistrer la conclusion</button>
+        </div>
+    </div>
+
+    <div class="card shadow mb-3" id="ctSection7">
+        <div class="card-header py-2"><h6 class="m-0 font-weight-bold text-primary">7. Documentation et suivi</h6></div>
+        <div class="card-body">
+            <div class="form-group"><label>Documents médicaux produits</label>
+                <textarea class="form-control" rows="2" data-champ="documents_produits">{{ fiche.documents_produits|default:'' }}</textarea></div>
+            <div class="form-group"><label>Consignes de suivi</label>
+                <textarea class="form-control" rows="2" data-champ="consignes_suivi">{{ fiche.consignes_suivi|default:'' }}</textarea></div>
+            <div class="form-row">
+                <div class="form-group col-md-4"><label>Prochain contrôle</label>
+                    <input type="date" class="form-control" data-champ="date_prochain_controle" value="{{ fiche.date_prochain_controle|date:'Y-m-d' }}"></div>
+                <div class="form-group col-md-4"><label>Orientation éventuelle</label>
+                    <input class="form-control" data-champ="orientation_suivi" value="{{ fiche.orientation_suivi|default:'' }}"></div>
+            </div>
+            <div class="form-group"><label>Observations de suivi</label>
+                <textarea class="form-control" rows="2" data-champ="suivi_observations">{{ fiche.suivi_observations|default:'' }}</textarea></div>
+            <button type="button" class="btn btn-primary btn-sm ct-save" data-section="7">Enregistrer le suivi</button>
+        </div>
+    </div>
+</div>
+
+<div class="card shadow mb-3">
+    <div class="card-body d-flex flex-wrap justify-content-between align-items-center">
+        <div class="small text-muted mb-2 mb-md-0">
+            {% if fiche.date_validation %}Fiche validée le {{ fiche.date_validation|date:'d/m/Y H:i' }}.
+            {% else %}La validation atteste la conclusion ; la clôture termine l'épisode.{% endif %}
+        </div>
+        <div>
+            {% if not fiche.date_validation %}
+            <button type="button" class="btn btn-outline-success mr-2" id="ctValiderFiche">
+                <i class="fa fa-check"></i> Valider la fiche
+            </button>
+            {% endif %}
+            <button type="button" class="btn btn-outline-danger" id="ctCloturer">
+                <i class="fa fa-lock"></i> Clôturer la consultation
+            </button>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="ctModalExamens" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document"><div class="modal-content">
+        <div class="modal-header bg-primary text-white"><h5 class="modal-title">Demander des examens</h5>
+            <button type="button" class="close text-white" data-dismiss="modal" data-bs-dismiss="modal"><span>&times;</span></button></div>
+        <div class="modal-body">
+            <input type="text" class="form-control mb-2" id="ctRechercheExamen" placeholder="Rechercher un examen…">
+            <div id="ctListeExamens" style="max-height:32vh;overflow-y:auto;"></div>
+            <hr class="my-2">
+            <strong class="small">Examens sélectionnés</strong>
+            <div id="ctExamSelectionnes" class="mt-1" style="max-height:18vh;overflow-y:auto;">
+                <div class="text-muted small">Aucun examen sélectionné.</div>
+            </div>
+            <div id="ctExamMsg" class="small text-danger mt-2"></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal" data-bs-dismiss="modal">Annuler</button>
+            <button type="button" class="btn btn-primary" id="ctValiderExamens">Demander les examens cochés</button></div>
+    </div></div>
+</div>
+<div class="modal fade" id="ctExamDetailModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document"><div class="modal-content">
+        <div class="modal-header bg-primary text-white"><h5 class="modal-title">Motif clinique et but de l'examen</h5>
+            <button type="button" class="close text-white" data-dismiss="modal" data-bs-dismiss="modal"><span>&times;</span></button></div>
+        <div class="modal-body">
+            <input type="hidden" id="ctExamDetailMode">
+            <input type="hidden" id="ctExamDetailIndex">
+            <input type="hidden" id="ctExamDetailId">
+            <input type="hidden" id="ctExamDetailCode">
+            <div class="form-group"><label for="ctExamDetailEtablissement">Établissement</label>
+                <select class="form-control" id="ctExamDetailEtablissement">
+                    <option value="INTERNE">Interne</option>
+                    <option value="EXTERNE">Externe</option>
+                </select></div>
+            <div class="form-group"><label for="ctExamDetailComment">Motif clinique</label>
+                <textarea class="form-control" id="ctExamDetailComment" rows="3" maxlength="100"></textarea></div>
+            <div class="form-group mb-0"><label for="ctExamDetailBut">But de l'examen</label>
+                <textarea class="form-control" id="ctExamDetailBut" rows="3" maxlength="250"></textarea></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal" data-bs-dismiss="modal">Annuler</button>
+            <button type="button" class="btn btn-primary" id="ctExamDetailSave"><i class="fa fa-check"></i> Enregistrer</button></div>
+    </div></div>
+</div>
+{% include 'includes/rendez_vous_modal_consultation.html' %}
+{% endblock %}
+
+{% block script %}
+<script>
+$(function () {
+    var csrf = $('#ctCsrf').val();
+    var consultId = $('#ctConsultation').val();
+    var CT_EXAMENS = [];
+    var CT_SELECTION = [];
+    var noeudExamens = document.getElementById('ctExamensData');
+    if (noeudExamens) {
+        try { CT_EXAMENS = JSON.parse(noeudExamens.textContent) || []; }
+        catch (e) { CT_EXAMENS = []; }
+    }
+    (function rendreResume() {
+        var $zone = $('#ctDemandesResume').empty();
+        var groupes = {};
+        $.each(CT_EXAMENS, function (_, x) {
+            var cle = x.code || '';
+            if (!groupes[cle]) { groupes[cle] = {date: x.demande_le || '', lignes: []}; }
+            groupes[cle].lignes.push(x);
+        });
+        $.each(groupes, function (code, g) {
+            var toutes = g.lignes.every(function (l) { return l.statut === 'DEMANDE'; });
+            var $l = $('<div>').addClass('d-flex flex-wrap justify-content-between align-items-center border rounded px-2 py-1 mb-1 small');
+            $l.append($('<span>').html('<strong>Demande ' + $('<div>').text(code || '—').html() + '</strong>'
+                + (g.date ? ' <span class="text-muted">du ' + $('<div>').text(g.date).html() + '</span>' : '')
+                + ' — ' + g.lignes.length + ' examen(s)'));
+            $l.append($('<button>').attr({type: 'button', 'data-code': code})
+                .addClass('btn btn-sm btn-outline-info ml-1 ct-voir-demande')
+                .html('<i class="fa fa-eye"></i> Voir la demande'));
+            if (g.lignes.some(function (l) { return l.statut !== 'REALISE' || (l.validation_statut !== 'VALIDE' && !l.valide_le); })) {
+                $l.append($('<button>').attr({type: 'button', 'data-code': code})
+                    .addClass('btn btn-sm btn-outline-primary ml-1 ct-ajouter-demande')
+                    .html('<i class="fa fa-plus"></i> Ajouter un examen'));
+            }
+            if (toutes) {
+                $l.append($('<button>').attr({type: 'button', 'data-code': code})
+                    .addClass('btn btn-sm btn-outline-warning ml-1 ct-annuler-demande')
+                    .html('<i class="fa fa-ban"></i> Annuler la demande'));
+            } else {
+                $l.append($('<span>').addClass('badge badge-light').text('Contient un examen réalisé ou validé'));
+            }
+            $zone.append($l);
+        });
+    })();
+    $(document).on('click', '.ct-voir-demande', function () {
+        var code = String($(this).data('code'));
+        var $lignes = $('table tbody tr').filter(function () {
+            return String($(this).data('code')) === code;
+        });
+        $lignes.addClass('table-info');
+        setTimeout(function () { $lignes.removeClass('table-info'); }, 1600);
+    });
+    $(document).on('click', '.ct-voir-examen', function () {
+        var x = CT_EXAMENS[$(this).data('index')];
+        if (!x) { return; }
+        message('Examen : ' + (x.nom_examen || '—') + '\nStatut : ' + (x.statut_libelle || x.statut || '—')
+                + '\nRésultat : ' + (x.resultat || '—')
+                + '\nInterprétation : ' + (x.interpretation || '—'), true);
+    });
+    function message(texte, ok) {
+        swal({title: ok ? 'Succès' : 'Erreur', text: texte, type: ok ? 'success' : 'error'});
+    }
+    $(document).on('click', '.ct-save', function () {
+        var $btn = $(this);
+        var $card = $btn.closest('.card');
+        var charge = {consultation_id: consultId, section: String($btn.data('section'))};
+        $card.find('[data-champ]').each(function () {
+            var nom = $(this).data('champ');
+            if ($(this).is(':checkbox')) { charge[nom] = $(this).is(':checked'); }
+            else { charge[nom] = $(this).val(); }
+        });
+        $btn.prop('disabled', true);
+        $.ajax({url: '{% url "centremedical:aptitude_physique_enregistrer" %}',
+                type: 'POST', contentType: 'application/json',
+                headers: {'X-CSRFToken': csrf}, data: JSON.stringify(charge)})
+        .done(function (d) {
+            if (d && d.error) { message(d.error, false); return; }
+            message(d.message || 'Section enregistrée.', true);
+        }).fail(function (xhr) {
+            message((xhr.responseJSON && xhr.responseJSON.error) || "L'enregistrement a échoué.", false);
+        }).always(function () { $btn.prop('disabled', false); });
+    });
+
+    var catalogue = null;
+    function afficherExamens(terme) {
+        terme = (terme || '').toLowerCase();
+        var choisis = {};
+        $.each(CT_SELECTION, function (_, e) { choisis[String(e.id)] = true; });
+        var h = '';
+        $.each(catalogue || [], function (_, e) {
+            if (choisis[String(e.id)]) { return; }
+            var nom = e.nom || '';
+            if (terme && nom.toLowerCase().indexOf(terme) === -1) { return; }
+            h += '<div class="custom-control custom-checkbox mb-1"><input class="custom-control-input ct-examen"'
+               + ' type="checkbox" id="ctEx' + e.id + '" value="' + e.id + '">'
+               + '<label class="custom-control-label" for="ctEx' + e.id + '">'
+               + $('<div>').text(nom || '—').html() + '</label></div>';
+        });
+        $('#ctListeExamens').html(h || '<div class="text-muted">Aucun examen.</div>');
+        rendreSelection();
+    }
+    function rendreSelection() {
+        var $zone = $('#ctExamSelectionnes').empty();
+        if (!CT_SELECTION.length) {
+            $zone.html('<div class="text-muted small">Aucun examen sélectionné.</div>');
+            return;
+        }
+        $.each(CT_SELECTION, function (i, e) {
+            var $l = $('<div>').addClass('d-flex justify-content-between align-items-center border-bottom py-1 small');
+            $l.append($('<span>').text((e.nom || '') + ' — ' + (e.etablissement === 'EXTERNE' ? 'Externe' : 'Interne')));
+            $l.append($('<span>').addClass('text-nowrap').append(
+                $('<button>').attr({type: 'button', 'data-index': i})
+                    .addClass('btn btn-sm btn-outline-primary mr-1 ct-exam-details-selection')
+                    .html('<i class="fa fa-stethoscope"></i>'),
+                $('<button>').attr({type: 'button', 'data-index': i})
+                    .addClass('btn btn-sm btn-outline-danger ct-exam-selection-retirer')
+                    .html('<i class="fa fa-times"></i>')));
+            $zone.append($l);
+        });
+    }
+    $(document).on('change', '.ct-examen', function () {
+        var id = String($(this).val());
+        var choisi = null;
+        $.each(catalogue || [], function (_, e) { if (String(e.id) === id) { choisi = e; return false; } });
+        if (choisi) { CT_SELECTION.push($.extend({}, choisi, {comment: '', but: '', etablissement: 'INTERNE'})); }
+        afficherExamens($('#ctRechercheExamen').val());
+    });
+    $(document).on('click', '.ct-exam-selection-retirer', function () {
+        CT_SELECTION.splice($(this).data('index'), 1);
+        afficherExamens($('#ctRechercheExamen').val());
+    });
+    function ouvrirDetailLigne(mode, index, id, code, valeurs) {
+        $('#ctExamDetailMode').val(mode);
+        $('#ctExamDetailIndex').val(index || '');
+        $('#ctExamDetailId').val(id || '');
+        $('#ctExamDetailCode').val(code || '');
+        $('#ctExamDetailComment').val(valeurs.comment || '');
+        $('#ctExamDetailBut').val(valeurs.but || '');
+        $('#ctExamDetailEtablissement').val(valeurs.etablissement || 'INTERNE');
+        $('#ctExamDetailModal').modal('show');
+    }
+    $(document).on('click', '.ct-exam-details-selection', function () {
+        var i = $(this).data('index'); var e = CT_SELECTION[i];
+        if (e) { ouvrirDetailLigne('selection', i, '', '', e); }
+    });
+    $(document).on('click', '.ct-exam-details-db', function () {
+        var $b = $(this);
+        ouvrirDetailLigne('db', '', $b.data('id'), $b.data('code'),
+                          {comment: $b.data('comment') || '', but: $b.data('but') || '',
+                           etablissement: $b.data('etablissement') || 'INTERNE'});
+    });
+    $(document).on('click', '#ctExamDetailSave', function () {
+        var mode = $('#ctExamDetailMode').val();
+        var comment = $('#ctExamDetailComment').val() || '';
+        var but = $('#ctExamDetailBut').val() || '';
+        var etablissement = $('#ctExamDetailEtablissement').val() || 'INTERNE';
+        if (mode === 'selection') {
+            var i = parseInt($('#ctExamDetailIndex').val(), 10);
+            if (!isNaN(i) && CT_SELECTION[i]) {
+                CT_SELECTION[i].comment = comment;
+                CT_SELECTION[i].but = but;
+                CT_SELECTION[i].etablissement = etablissement;
+            }
+            rendreSelection();
+            $('#ctExamDetailModal').modal('hide');
+            return;
+        }
+        var $btn = $(this); $btn.prop('disabled', true);
+        $.ajax({url: '{% url "centremedical:examens_modifier" %}', type: 'POST',
+                contentType: 'application/json', headers: {'X-CSRFToken': csrf},
+                data: JSON.stringify({consultation_id: consultId, code: $('#ctExamDetailCode').val() || '',
+                                      modifier: [{id: $('#ctExamDetailId').val(), comment: comment, but: but, etablissement: etablissement}]})})
+        .done(function () { $('#ctExamDetailModal').modal('hide'); window.location.reload(); })
+        .fail(function (xhr) { message((xhr.responseJSON && xhr.responseJSON.error) || 'Échec.', false); })
+        .always(function () { $btn.prop('disabled', false); });
+    });
+
+    $('#ctOuvrirExamens').on('click', function () {
+        $('#ctModalExamens').modal('show');
+        if (catalogue) { afficherExamens(''); return; }
+        $.getJSON('{% url "centremedical:examens_catalogue" %}', function (d) {
+            catalogue = d.examens || []; afficherExamens('');
+        }).fail(function () { $('#ctListeExamens').html('<div class="text-danger">Catalogue indisponible.</div>'); });
+    });
+    $('#ctRechercheExamen').on('input', function () { afficherExamens($(this).val()); });
+
+    function posterAction(url, $btn, label) {
+        var ancien = $btn.html();
+        $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> ' + label);
+        $.ajax({url: url, type: 'POST', data: {consultation_id: consultId},
+                headers: {'X-CSRFToken': csrf}})
+        .done(function (d) {
+            if (d && d.error) { message(d.error, false); return; }
+            message(d.message || 'Opération effectuée.', true);
+            setTimeout(function () { window.location.reload(); }, 700);
+        }).fail(function (xhr) {
+            message((xhr.responseJSON && xhr.responseJSON.error) || "L'opération a échoué.", false);
+        }).always(function () { $btn.prop('disabled', false).html(ancien); });
+    }
+    $('#ctValiderFiche').on('click', function () {
+        posterAction('{% url "centremedical:aptitude_physique_valider" %}', $(this), 'Validation…');
+    });
+    $('#ctCloturer').on('click', function () {
+        swal({title: "Clôturer la consultation ?",
+              text: "L'épisode passera au statut « Terminée ».",
+              type: 'warning', showCancelButton: true,
+              confirmButtonText: 'Clôturer', cancelButtonText: 'Annuler'},
+             function (ok) {
+                 if (ok) { posterAction('{% url "centremedical:cloturer_consultation" %}', $('#ctCloturer'), 'Clôture…'); }
+             });
+    });
+    var CT_CODE_MODIFIE = '';
+    var CT_CONFIRMER_GROUPE = false;
+    $(document).on('click', '.ct-appliquer-groupe', function () {
+        var $b = $(this);
+        if (!confirm('Appliquer ce groupe sanguin au dossier permanent du patient ?')) { return; }
+        $.ajax({url: '{% url "centremedical:appliquer_groupe_sanguin" %}', type: 'POST',
+                contentType: 'application/json', headers: {'X-CSRFToken': csrf},
+                data: JSON.stringify({examen_id: $b.data('id')})})
+        .done(function (d) {
+            if (d && d.error) { message(d.error, false); return; }
+            message(d.message || 'Groupe appliqué.', true);
+            setTimeout(function () { window.location.reload(); }, 700);
+        }).fail(function (xhr) {
+            message((xhr.responseJSON && xhr.responseJSON.error) || 'Échec.', false);
+        });
+    });
+    $(document).on('click', '.ct-modifier-examen', function () {
+        var $b = $(this);
+        var comment = prompt('Commentaire clinique :', $b.data('comment') || '');
+        if (comment === null) { return; }
+        var but = prompt('But de l’examen :', $b.data('but') || '');
+        if (but === null) { return; }
+        $.ajax({url: '{% url "centremedical:examens_modifier" %}', type: 'POST',
+                contentType: 'application/json', headers: {'X-CSRFToken': csrf},
+                data: JSON.stringify({consultation_id: consultId, code: $b.data('code'),
+                                      modifier: [{id: $b.data('id'), comment: comment, but: but}]})})
+        .done(function () { window.location.reload(); })
+        .fail(function (xhr) { message((xhr.responseJSON && xhr.responseJSON.error) || 'Échec.', false); });
+    });
+    $(document).on('click', '.ct-retirer-examen', function () {
+        var $b = $(this);
+        if (!confirm('Retirer cet examen de la demande ?')) { return; }
+        $.ajax({url: '{% url "centremedical:examens_modifier" %}', type: 'POST',
+                contentType: 'application/json', headers: {'X-CSRFToken': csrf},
+                data: JSON.stringify({consultation_id: consultId, code: $b.data('code'),
+                                      retirer_ids: [$b.data('id')]})})
+        .done(function () { window.location.reload(); })
+        .fail(function (xhr) { message((xhr.responseJSON && xhr.responseJSON.error) || 'Échec.', false); });
+    });
+    $(document).on('click', '.ct-annuler-demande', function () {
+        if (!confirm('Annuler complètement cette demande ?')) { return; }
+        $.ajax({url: '{% url "centremedical:examens_annuler_demande" %}', type: 'POST',
+                contentType: 'application/json', headers: {'X-CSRFToken': csrf},
+                data: JSON.stringify({consultation_id: consultId, code: $(this).data('code')})})
+        .done(function () { window.location.reload(); })
+        .fail(function (xhr) { message((xhr.responseJSON && xhr.responseJSON.error) || 'Échec.', false); });
+    });
+    $(document).on('click', '.ct-ajouter-demande, .ct-modifier-demande', function () {
+        CT_CODE_MODIFIE = $(this).data('code');
+        $('#ctOuvrirExamens').trigger('click');
+        message('Cochez les examens à ajouter à cette demande.', true);
+    });
+    $('#ctValiderExamens').on('click', function () {
+        var lignes = $.map(CT_SELECTION, function (e) {
+            return {examen_id: e.id, comment: e.comment || '', but: e.but || '', etablissement: e.etablissement || 'INTERNE'};
+        });
+        if (!lignes.length) { $('#ctExamMsg').text('Cochez au moins un examen.'); return; }
+        $('#ctExamMsg').text('');
+        var payload = {consultation_id: consultId, lignes: lignes};
+        if (CT_CONFIRMER_GROUPE) { payload.confirmer_groupe_sanguin = true; }
+        if (CT_CODE_MODIFIE) { payload.code = CT_CODE_MODIFIE; }
+        else { payload.aptitude = 1; }
+        $.ajax({url: CT_CODE_MODIFIE
+                       ? '{% url "centremedical:examens_modifier" %}'
+                       : '{% url "centremedical:examens_prescrire" %}', type: 'POST',
+                contentType: 'application/json', headers: {'X-CSRFToken': csrf},
+                data: JSON.stringify(payload)})
+        .done(function (d) {
+            if (d && d.error) { $('#ctExamMsg').text(d.error); return; }
+            CT_CONFIRMER_GROUPE = false;
+            CT_CODE_MODIFIE = '';
+            CT_SELECTION = [];
+            // Message DANS le modal, sans second dialogue et sans le fermer.
+            $('#ctExamMsg').removeClass('text-danger').addClass('text-success')
+                .text(d.message || 'Examens demandés.');
+        }).fail(function (xhr) {
+            var rep = xhr.responseJSON || {};
+            if (rep.avertissement_groupe_sanguin) {
+                if (confirm(rep.error)) {
+                    CT_CONFIRMER_GROUPE = true;
+                    $('#ctValiderExamens').trigger('click');
+                }
+                return;
+            }
+            $('#ctExamMsg').text(rep.error || "La demande a échoué.");
+        });
+    });
+});
+</script>
+{% endblock %}

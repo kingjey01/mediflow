@@ -1,0 +1,20 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block title %}
+<h3><i class="fas fa-calendar-check text-primary"></i> Rendez-vous</h3>
+<ol class="breadcrumb" style="background: transparent">
+    <li class="breadcrumb-item"><a href="{% url 'gestionstock:home' %}"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+    <li class="breadcrumb-item active">Rendez-vous</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+{% url 'gestionstock:home' as retour_parent %}
+<div class="mb-2">{% include 'includes/bouton_retour.html' with retour_url=retour_parent %}</div>
+
+<div class="col-12">
+    {% include 'includes/rendez_vous_panel.html' %}
+</div>
+{% include 'includes/rendez_vous_modals.html' %}
+{% endblock %}

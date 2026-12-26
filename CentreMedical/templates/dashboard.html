@@ -1,0 +1,123 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block page %}
+    <!-- Informations supplémentaires -->
+    
+
+<!-- Modal pour la génération de rapport -->
+<div class="modal fade" id="reportModal" tabindex="-1" role="dialog" aria-labelledby="reportModalLabel" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="reportModalLabel">Générer un Rapport</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <form id="reportForm">
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <label for="dateDebut">Date de début:</label>
+                        <input type="date" class="form-control" id="dateDebut" name="date_debut" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="dateFin">Date de fin:</label>
+                        <input type="date" class="form-control" id="dateFin" name="date_fin" required>
+                    </div>
+                    <input type="hidden" id="statType" name="stat_type">
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-primary" id="generateReportBtn">Générer le Rapport</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal pour afficher le PDF -->
+<div class="modal fade" id="pdfModal" tabindex="-1" role="dialog" aria-labelledby="pdfModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="pdfModalLabel">Rapport PDF</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <iframe id="pdfFrame" width="100%" height="500px" style="border: none;"></iframe>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Fermer</button>
+                <a id="downloadPdfBtn" href="" download class="btn btn-primary">Télécharger</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+$(document).ready(function() {
+    // Effet hover sur les cartes de statistiques
+    $('.stats-card').hover(
+        function() {
+            $(this).css('transform', 'translateY(-5px)');
+            $(this).addClass('shadow-lg');
+        },
+        function() {
+            $(this).css('transform', 'translateY(0)');
+            $(this).removeClass('shadow-lg');
+        }
+    );
+
+    // Gestionnaire de clic pour ouvrir la modal
+    $('.stats-card').click(function() {
+        var statType = $(this).data('stat-type');
+        $('#statType').val(statType);
+        $('#reportModal').modal('show');
+    });
+
+    // Gestionnaire pour générer le rapport
+    $('#generateReportBtn').click(function() {
+        var form = $('#reportForm');
+        var formData = form.serialize();
+
+        $.ajax({
+            url: '/rapport/statistique/' + $('#statType').val() + '/',
+            type: 'POST',
+            data: formData,
+            xhrFields: {
+                responseType: 'blob'
+            },
+            success: function(response, status, xhr) {
+                // Fermer la modal de formulaire
+                $('#reportModal').modal('hide');
+
+                // Créer un blob et afficher dans l'iframe
+                var blob = new Blob([response], {type: 'application/pdf'});
+                var url = window.URL.createObjectURL(blob);
+                $('#pdfFrame').attr('src', url);
+                $('#downloadPdfBtn').attr('href', url);
+
+                // Ouvrir la modal PDF
+                $('#pdfModal').modal('show');
+            },
+            error: function(xhr, status, error) {
+                alert('Erreur lors de la génération du rapport: ' + error);
+            }
+        });
+    });
+
+    // Configuration des valeurs par défaut des dates
+    var today = new Date();
+    var firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+    $('#dateDebut').val(firstDay.toISOString().split('T')[0]);
+    $('#dateFin').val(today.toISOString().split('T')[0]);
+});
+</script>
+{% endblock %}

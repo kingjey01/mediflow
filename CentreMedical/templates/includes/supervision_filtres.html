@@ -1,0 +1,137 @@
+{% comment %}FILTRES DE « SUPERVISION MÉDECIN » — bloc PARTAGÉ (tâche 93).
+
+Deux axes, dans cet ordre : QUI (médecin) et QUAND (période). Les deux se
+composent — « Dr X + cette semaine » est une question légitime, et c'est le
+serveur qui la résout (`_appliquer_filtres_supervision`).
+
+UN FORMULAIRE `GET`, ET NON DU JAVASCRIPT. Les filtres vivent dans l'URL :
+l'écran filtré se met en favori, se partage et se recharge à l'identique — le
+même choix que les onglets de rubriques, qui sont des liens et non des onglets
+JS. Le prix est un aller-retour serveur par changement ; il est assumé, la
+liste étant de toute façon rendue par le serveur.
+
+PAR DÉFAUT, AUCUN FILTRE N'EST POSÉ : « Tous les médecins » et « Toute la
+période » sont les valeurs initiales, et elles rendent exactement ce que
+l'écran rendait avant la tâche 93. Le bouton « Réinitialiser » n'apparaît que
+si un filtre RESTREINT réellement la lecture (`sup_filtre_actif`), pour ne pas
+proposer d'effacer ce qui n'est pas posé.
+
+Paramètres attendus (fournis par `_contexte_filtres_supervision`) :
+  * `sup_medecins`        : les praticiens du périmètre ;
+  * `sup_medecin`         : celui qui est sélectionné, ou None ;
+  * `sup_periodes`        : les choix de période ;
+  * `sup_periode_code`    : le code retenu ;
+  * `sup_du`, `sup_au`    : les dates saisies, telles quelles ;
+  * `sup_filtre_actif`    : un filtre restreint-il la lecture ?
+{% endcomment %}
+<form method="get" class="mb-3" id="supFiltresForm">
+    <div class="form-row align-items-end">
+        <div class="form-group col-md-4 mb-2">
+            <label for="supMedecin" class="mb-1">
+                <i class="fas fa-user-md text-primary"></i> Médecin
+            </label>
+            <select name="medecin" id="supMedecin" class="form-control form-control-sm">
+                <option value="">Tous les médecins</option>
+                {% for m in sup_medecins %}
+                <option value="{{ m.id }}" {% if sup_medecin and sup_medecin.id == m.id %}selected{% endif %}>
+                    Dr {{ m.Nom }}{% if m.specialite_affichee %} — {{ m.specialite_affichee }}{% endif %}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group col-md-4 mb-2">
+            <label for="supPeriode" class="mb-1">
+                <i class="far fa-calendar-alt text-primary"></i> Période
+            </label>
+            <select name="periode" id="supPeriode" class="form-control form-control-sm">
+                {% for code, libelle in sup_periodes %}
+                <option value="{{ code }}" {% if sup_periode_code == code %}selected{% endif %}>{{ libelle }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        {% comment %}LES DEUX BORNES SONT TOUJOURS VISIBLES (tâche 92, §1).
+
+        Elles étaient masquées tant que « Période personnalisée » n'était pas
+        choisie : il fallait donc deviner que le champ existait, et un filtre
+        qu'on ne voit pas ne se demande pas. Les deux dates sont affichées, et
+        la COHÉRENCE avec le sélecteur est tenue par le script plus bas —
+        saisir une date bascule la période sur « Personnalisée », choisir une
+        période glissante efface les dates. L'écran ne peut donc pas porter
+        deux contrôles qui se contredisent.{% endcomment %}
+        <div class="form-group col-md-4 mb-2" id="supPerso">
+            <label class="mb-1">Du / au</label>
+            <div class="d-flex">
+                <input type="date" name="du" value="{{ sup_du }}" class="form-control form-control-sm mr-1"
+                       aria-label="Date de début">
+                <input type="date" name="au" value="{{ sup_au }}" class="form-control form-control-sm"
+                       aria-label="Date de fin">
+            </div>
+        </div>
+    </div>
+    <div class="d-flex align-items-center flex-wrap">
+        <button type="submit" class="btn btn-primary btn-sm mr-2">
+            <i class="fa fa-filter"></i> Appliquer
+        </button>
+        {% if sup_filtre_actif %}
+        {% comment %}`?` rechargé sans paramètre : c'est la remise à zéro, et elle
+        passe par la même porte que le reste — le backend ne connaît que l'URL.{% endcomment %}
+        <a href="?" class="btn btn-outline-secondary btn-sm mr-3">
+            <i class="fa fa-times"></i> Réinitialiser
+        </a>
+        {% endif %}
+        {% comment %}Quand un filtre restreint la lecture, l'écran le DIT — le
+        compteur des listes baisse alors sans que rien d'autre ne change, et un
+        lecteur qui n'aurait pas fait le lien croirait à une perte de données.
+        Sans filtre, on rappelle simplement l'étendue du périmètre.{% endcomment %}
+        <small class="text-muted">
+            {% if sup_filtre_actif %}
+                <i class="fas fa-filter"></i> Filtre actif :
+                {% if sup_medecin %}<strong>Dr {{ sup_medecin.Nom }}</strong>{% else %}tous les médecins{% endif %}
+                — {{ sup_periode_libelle }}
+            {% else %}
+                {{ sup_medecins|length }} médecin{{ sup_medecins|length|pluralize }} dans le périmètre
+            {% endif %}
+        </small>
+    </div>
+</form>
+
+<script>
+// LE SÉLECTEUR ET LES DATES NE DOIVENT PAS SE CONTREDIRE.
+//
+// Les deux bornes sont visibles en permanence, mais elles ne s'appliquent qu'à
+// « Période personnalisée ». Sans ce script, l'écran pourrait afficher « Cette
+// semaine » ET des dates saisies, sans que rien ne dise laquelle des deux
+// l'emporte. Une seule règle, donc, et elle est tenue ici :
+//
+//   * saisir une date CHOISIT « Personnalisée » ;
+//   * choisir une période glissante EFFACE les dates, qui ne la concernent pas.
+//
+// Le serveur garde la même règle de son côté (`_bornes_periode_supervision` ne
+// lit `du`/`au` que pour le code `perso`) : ce script rend l'écran cohérent, il
+// ne porte pas la décision.
+(function () {
+    var sel = document.getElementById('supPeriode');
+    var perso = document.getElementById('supPerso');
+    if (!sel || !perso) { return; }
+
+    var du = perso.querySelector('input[name="du"]');
+    var au = perso.querySelector('input[name="au"]');
+
+    function versPerso() {
+        if (sel.value !== 'perso') { sel.value = 'perso'; }
+    }
+    if (du) { du.addEventListener('change', versPerso); }
+    if (au) { au.addEventListener('change', versPerso); }
+
+    sel.addEventListener('change', function () {
+        // « Personnalisée » : on attend la saisie, le bouton reste la sortie.
+        if (sel.value === 'perso') { return; }
+        // Période glissante : les dates ne s'appliquent plus, on les retire
+        // plutôt que de les laisser croire actives. La période est complète,
+        // donc on applique sans exiger un second clic.
+        if (du) { du.value = ''; }
+        if (au) { au.value = ''; }
+        sel.form.submit();
+    });
+})();
+</script>

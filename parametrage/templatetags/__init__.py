@@ -1,0 +1,1 @@
+# parametrage/templatetags/__init__.py

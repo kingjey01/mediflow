@@ -1,0 +1,197 @@
+{% comment %}ONGLET / PAGE RENDEZ-VOUS — source unique pour le médecin, la
+réception et le triage. Le tableau est chargé côté serveur (DataTables
+`serverSide`) : la pagination et la recherche ne dépendent jamais d'une
+tranche arbitraire de 500 lignes.{% endcomment %}
+<div class="rdv-panel">
+    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap">
+        <h5 class="mb-1"><i class="fas fa-calendar-check text-primary"></i> Rendez-vous</h5>
+        <button type="button" class="btn btn-primary btn-sm mb-1" id="rdvBtnCreer">
+            <i class="fa fa-plus"></i> Donner rendez-vous
+        </button>
+    </div>
+
+    <form method="get" class="mb-2" id="rdvFiltres" action="">
+        <input type="hidden" name="rdv" value="1">
+        <div class="form-row">
+            <div class="form-group col-lg-3 col-md-6 mb-2">
+                <label class="small mb-1">Date de début</label>
+                <input type="date" name="date_debut" class="form-control form-control-sm"
+                       value="{{ filtres_rdv.date_debut }}">
+            </div>
+            <div class="form-group col-lg-3 col-md-6 mb-2">
+                <label class="small mb-1">Date de fin</label>
+                <input type="date" name="date_fin" class="form-control form-control-sm"
+                       value="{{ filtres_rdv.date_fin }}">
+            </div>
+            <div class="form-group col-lg-3 col-md-6 mb-2">
+                <label class="small mb-1">Patient</label>
+                <select name="patient" class="form-control form-control-sm">
+                    <option value="">Tous</option>
+                    {% for p in patients_rdv %}
+                    <option value="{{ p.id }}" {% if filtres_rdv.patient == p.id|stringformat:'s' %}selected{% endif %}>
+                        {{ p.nom }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group col-lg-3 col-md-6 mb-2">
+                <label class="small mb-1">Médecin</label>
+                <select name="medecin" class="form-control form-control-sm">
+                    <option value="">Tous</option>
+                    {% for m in medecins_rdv %}
+                    <option value="{{ m.id }}" {% if filtres_rdv.medecin == m.id|stringformat:'s' %}selected{% endif %}>
+                        Dr {{ m.Nom }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group col-lg-3 col-md-6 mb-2">
+                <label class="small mb-1">Statut</label>
+                <select name="statut" class="form-control form-control-sm">
+                    <option value="">Tous</option>
+                    {% for code, libelle in statuts_rdv %}
+                    <option value="{{ code }}" {% if filtres_rdv.statut == code %}selected{% endif %}>{{ libelle }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group col-lg-3 col-md-6 mb-2">
+                <label class="small mb-1">Motif</label>
+                <input type="text" name="motif" class="form-control form-control-sm"
+                       value="{{ filtres_rdv.motif }}">
+            </div>
+            <div class="form-group col-lg-3 col-md-6 mb-2">
+                <label class="small mb-1">Date des quotas</label>
+                <input type="date" name="date_quota" class="form-control form-control-sm"
+                       value="{{ date_quota|date:'Y-m-d' }}">
+            </div>
+            <div class="form-group col-lg-3 col-md-6 mb-2 d-flex align-items-end">
+                <div>
+                    <button type="submit" class="btn btn-primary btn-sm mr-1">
+                        <i class="fa fa-filter"></i> Filtrer
+                    </button>
+                    <a href="{% url 'centremedical:rendez_vous' %}" class="btn btn-outline-secondary btn-sm">
+                        Réinitialiser
+                    </a>
+                </div>
+            </div>
+        </div>
+    </form>
+
+    <div class="row mb-3">
+        <div class="col-xl-3 col-md-6 mb-2">
+            <div class="card border-left-primary shadow h-100 py-2">
+                <div class="card-body py-2">
+                    <div class="small text-primary font-weight-bold text-uppercase">Total des rendez-vous</div>
+                    <div class="h4 mb-0 font-weight-bold">{{ stats_rdv.total }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-2">
+            <div class="card border-left-info shadow h-100 py-2">
+                <div class="card-body py-2">
+                    <div class="small text-info font-weight-bold text-uppercase">Aujourd'hui</div>
+                    <div class="h4 mb-0 font-weight-bold">{{ stats_rdv.jour }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-2">
+            <div class="card border-left-success shadow h-100 py-2">
+                <div class="card-body py-2">
+                    <div class="small text-success font-weight-bold text-uppercase">À venir</div>
+                    <div class="h4 mb-0 font-weight-bold">{{ stats_rdv.a_venir }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-2">
+            <div class="card border-left-secondary shadow h-100 py-2">
+                <div class="card-body py-2">
+                    <div class="small text-secondary font-weight-bold text-uppercase">Passés</div>
+                    <div class="h4 mb-0 font-weight-bold">{{ stats_rdv.passes }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="small text-muted mb-2">
+        <span class="badge badge-success">Honorés : {{ stats_rdv.honores }}</span>
+        <span class="badge badge-secondary ml-1">Annulés : {{ stats_rdv.annules }}</span>
+        <span class="badge badge-danger ml-1">Non honorés : {{ stats_rdv.non_honores }}</span>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-7 mb-3">
+            <div class="card shadow h-100">
+                <div class="card-header py-2"><h6 class="m-0 font-weight-bold text-primary">
+                    <i class="fas fa-user-md"></i> Rendez-vous par médecin
+                </h6></div>
+                <div class="card-body p-0">
+                    <table class="table table-sm table-striped mb-0" id="rdvParMedecin">
+                        <thead class="thead-light"><tr><th>Médecin</th><th class="text-right">Nombre</th></tr></thead>
+                        <tbody>
+                            {% for l in rdv_par_medecin %}
+                            <tr><td>{{ l.nom }}</td><td class="text-right">{{ l.n }}</td></tr>
+                            {% empty %}<tr><td colspan="2" class="text-muted">Aucune donnée.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-5 mb-3">
+            <div class="card shadow h-100">
+                <div class="card-header py-2"><h6 class="m-0 font-weight-bold text-primary">
+                    <i class="fas fa-gauge-high"></i> Quotas du {{ date_quota|date:'d/m/Y' }}
+                </h6></div>
+                <div class="card-body p-0">
+                    <table class="table table-sm table-striped mb-0" id="rdvQuotasTable">
+                        <thead class="thead-light">
+                            <tr><th>Médecin</th><th class="text-right">Quota</th>
+                                <th class="text-right">Attribués</th><th class="text-right">Restants</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for q in quotas_rdv %}
+                            <tr>
+                                <td>Dr {{ q.medecin.Nom }}
+                                    {% if q.atteint %}<span class="badge badge-danger ml-1">Atteint</span>{% endif %}</td>
+                                <td class="text-right">{{ q.quota }}</td>
+                                <td class="text-right">{{ q.attribues }}</td>
+                                <td class="text-right">{{ q.restants }}</td>
+                            </tr>
+                            {% empty %}<tr><td colspan="4" class="text-muted">Aucun médecin.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-2"><h6 class="m-0 font-weight-bold text-primary">
+            <i class="fas fa-list"></i> Liste des rendez-vous
+        </h6></div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered table-sm table-hover" id="rdvTable" style="width:100%">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Patient</th>
+                            <th>Consultation</th>
+                            <th>Motif</th>
+                            <th>Date</th>
+                            <th>Médecin</th>
+                            <th>Étape d'origine</th>
+                            <th>Affecté à</th>
+                            <th>Statut</th>
+                            <th>Créé le</th>
+                            <th style="width:230px">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+window.__rdv = window.__rdv || {};
+</script>

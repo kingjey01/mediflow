@@ -1,0 +1,296 @@
+{% comment %}CARTES DE TRAITEMENT — bloc PARTAGÉ par les onglets « Mes traitements »
+et « Mes traitements du jour ».
+
+Il est extrait ici pour une raison précise : les deux onglets montrent les MÊMES
+cartes, à partir des mêmes clés (`groupes` / `groupes_jour` construites par la
+même fonction côté serveur). Recopier ce bloc aurait garanti qu'une correction
+d'affichage faite d'un côté reste fausse de l'autre.
+
+Paramètres attendus :
+  * `groupes`  : les groupes patient → lignes à rendre ;
+  * `vide`     : le message affiché quand il n'y a aucune ligne ;
+  * `car_id`   : l'identifiant du carrousel (« Précédent / Suivant »), qui doit
+                 être DISTINCT d'un onglet à l'autre — deux carrousels portant le
+                 même identifiant se piloteraient l'un l'autre.{% endcomment %}
+{% for g in groupes %}
+<div class="card border mb-3 groupe-card" data-search="{{ g.patient|lower }} {{ g.prescription.id }} {{ g.prescription.consultation.numero_fiche_affiche|default:''|lower }}">
+    <div class="card-header py-2" style="background:#eef2f7;">
+        <strong><i class="fa fa-user"></i> {{ g.patient }}</strong> &nbsp;·&nbsp;
+        <small class="text-muted">Service : {{ g.service }} &nbsp;|&nbsp; Médecin : {{ g.medecin }}</small>
+        {% if g.prescription.delegation_recue %}
+        <span class="badge badge-success ml-2" title="Prescription reçue par délégation">
+            <i class="fa fa-share"></i> Délégation reçue
+            {% if g.prescription.delegation_recue.infirmiere_origine %}
+            — de {{ g.prescription.delegation_recue.infirmiere_origine.get_full_name|default:g.prescription.delegation_recue.infirmiere_origine.username }}
+            {% endif %}
+        </span>
+        {% endif %}
+        {% if g.type_traitement %}
+        {% comment %}La couleur suit l'exigence d'emplacement
+        du type (propriété du référentiel), plus un libellé
+        codé : un type ajouté est coloré sans toucher ici.{% endcomment %}
+        <span class="badge {% if g.type_traitement_exige_emplacement %}badge-warning{% else %}badge-info{% endif %} ml-2">{{ g.type_traitement }}</span>
+        {% endif %}
+    </div>
+    <div class="card-body py-2">
+        {% for l in g.lignes %}
+        <div class="row align-items-center mb-2">
+            <div class="col-md-3">
+                {% comment %}DATE, HEURE ET RANG DANS LE TRAITEMENT, au-dessus
+                du médicament. « Jour 3 / 4 » est le rang CALENDAIRE du jour
+                affiché dans la prescription — à ne pas confondre avec les
+                journées déjà soldées, affichées plus bas. C'est ce qui permet à
+                l'infirmière de se situer dans le traitement.{% endcomment %}
+                <div class="small text-muted" style="line-height:1.25;">
+                    Prescrit le {{ l.prescrite_le }}{% if l.prescrite_a %} à {{ l.prescrite_a }}{% endif %}
+                    {% comment %}FENÊTRE PRESCRITE, EN CLAIR SUR LA CARTE.
+
+                    Elle n'existait qu'en INFOBULLE (le `title` du fragment
+                    « jours restants ») : il fallait survoler pour savoir de quel
+                    DÉBUT et de quelle FIN on parlait, alors que c'est la donnée
+                    qui explique tout le reste — pourquoi un traitement est
+                    encore actif, pourquoi il ne l'est plus, et pourquoi son rang
+                    de jour n'est pas affiché. Sur une prescription dont le début
+                    est à venir (« commencer dans deux jours »), c'est même la
+                    seule ligne qui dise pourquoi l'écart est normal.
+
+                    La source est le backend (`PrescriptionLigne.suivi_jours`) :
+                    l'écran n'additionne pas la durée à la date de prescription.
+                    Un seul jour n'annonce qu'une date — « Du 30/09 au 30/09 »
+                    se lirait comme une erreur.{% endcomment %}
+                    {% if l.suivi_jours.date_debut %}
+                        <br><span class="badge badge-light border" title="Période couverte par la prescription">
+                            <i class="fa fa-calendar"></i>
+                            {% if l.suivi_jours.date_fin and l.suivi_jours.date_fin != l.suivi_jours.date_debut %}
+                                Du {{ l.suivi_jours.date_debut|date:'d/m/Y' }} au {{ l.suivi_jours.date_fin|date:'d/m/Y' }}
+                            {% else %}
+                                Le {{ l.suivi_jours.date_debut|date:'d/m/Y' }}
+                            {% endif %}
+                        </span>
+                    {% endif %}
+                    {% if l.jour_courant.connu %}
+                        <br><span class="badge badge-light border">
+                            Jour {{ l.jour_courant.numero }} / {{ l.jour_courant.total }} jour{{ l.jour_courant.total|pluralize }}
+                        </span>
+                    {% endif %}
+                    {% comment %}DERNIÈRE ACTIVITÉ de la ligne : ce qui a changé,
+                    et quand. C'est ce qui permet de distinguer d'un coup d'œil ce
+                    qui vient d'arriver — une ligne ajoutée ce matin, une
+                    prescription corrigée — de ce qui suit son cours sans
+                    changement. Le tri de la tournée s'appuie sur cette même
+                    donnée, donc l'affichage ne peut pas la contredire.{% endcomment %}
+                    {% if l.activite_libelle %}
+                        <br><span class="badge badge-info" title="Dernière activité sur ce traitement">
+                            <i class="fa fa-clock-o"></i> {{ l.activite_libelle }}
+                            {% if l.activite_heure %}à {{ l.activite_heure }}{% endif %}
+                        </span>
+                    {% endif %}
+                </div>
+                <strong>{{ l.medicament }}</strong>
+                {% comment %}MODE D'ADMINISTRATION (tâche 52). L'information vient
+                de la PRESCRIPTION — le suivi l'affiche, il ne la devine pas : un
+                produit non injectable ne doit jamais être présenté comme une
+                injection.{% endcomment %}
+                {% if l.injectable %}
+                    <span class="badge badge-danger" title="Traitement administré par injection">
+                        <i class="fa fa-syringe"></i> Injection
+                    </span>
+                {% endif %}
+                <br>
+                <small class="text-muted">{{ l.posologie }}{% if l.quantite %} · {{ l.quantite }}{% endif %}</small>
+                {% comment %}« Voir les détails » : l'infirmière
+                doit pouvoir comprendre POURQUOI ce traitement
+                existe — de quelle consultation, de quelle venue
+                et de quelle étape il vient, et ce qui a déjà
+                été administré. Lecture seule : aucune action
+                réservée au médecin n'y figure.{% endcomment %}
+                <br>
+                <button type="button" class="btn btn-outline-info btn-sm ligne-detail"
+                        data-ligne="{{ l.ligne.id }}">
+                    <i class="fa fa-info-circle"></i> Voir les détails
+                </button>
+            </div>
+            <div class="col-md-4">
+                <div class="d-flex justify-content-between small">
+                    <span>{{ l.progression }} administrations</span>
+                    <span>{% if l.etat == 'COMPLET' %}✓ Journée complète
+                          {% elif l.etat == 'INCOMPLET' %}⚠ Incomplète
+                          {% elif l.etat == 'EN_ATTENTE' %}○ À faire
+                          {% else %}… En cours{% endif %}</span>
+                </div>
+                {% if l.prevu %}
+                <div class="progress">
+                    <div class="progress-bar {% if l.etat == 'INCOMPLET' %}bg-warning{% else %}bg-success{% endif %}"
+                         style="width: {% widthratio l.effectue l.prevu 100 %}%;"></div>
+                </div>
+                {% elif l.progression_traitement.termine %}
+                <span class="text-muted small">Traitement terminé — plus d'acte attendu</span>
+                {% else %}<span class="text-muted small">aucun moment prévu</span>{% endif %}
+
+                {% comment %}Avancement sur la DURÉE prescrite : un traitement
+                n'est pas terminé parce que la journée l'est.{% endcomment %}
+                {% if l.progression_traitement.attendu %}
+                <div class="d-flex justify-content-between small mt-1">
+                    <span title="Administrations effectuées sur la durée prescrite">
+                        Administrations : {{ l.progression_traitement.effectue }}/{{ l.progression_traitement.attendu }}
+                    </span>
+                    <span class="badge badge-light">reste {{ l.progression_traitement.restant }}</span>
+                </div>
+                {% comment %}PROGRESSION COLORÉE PAR STATUT (tâche 52).
+
+                La barre était d'UNE SEULE couleur : elle avançait pour les actes
+                faits, mais un oubli d'hier et une prise de demain s'y
+                ressemblaient — on ne savait pas POURQUOI elle n'avançait pas.
+
+                Chaque segment porte désormais l'état RÉEL de SA propre
+                administration, dans l'ordre du temps :
+                    vert  = faite
+                    rouge = définitivement manquée (échéance passée, non reprise,
+                            ou déclarée non effectuée)
+                    gris  = à venir
+                La barre se lit donc de gauche à droite comme la vie du
+                traitement, et un oubli se voit immédiatement.{% endcomment %}
+                <div class="progress" style="height: 8px;">
+                    {% for seg in l.progression_traitement.segments %}
+                        <div class="progress-bar
+                                    {% if seg == 'EFFECTUE' %}bg-success
+                                    {% elif seg == 'NON_EFFECTUE' %}bg-danger
+                                    {% else %}bg-secondary{% endif %}"
+                             style="width: {% widthratio 1 l.progression_traitement.attendu 100 %}%;"
+                             title="{% if seg == 'EFFECTUE' %}Administration faite
+                                    {% elif seg == 'NON_EFFECTUE' %}Administration manquée — non faite
+                                    {% else %}Administration à venir{% endif %}"></div>
+                    {% endfor %}
+                </div>
+                <div class="small text-muted mt-1">
+                    <span class="badge badge-success">&nbsp;</span> faite
+                    <span class="badge badge-danger ml-2">&nbsp;</span> manquée
+                    <span class="badge badge-secondary ml-2">&nbsp;</span> à venir
+                </div>
+                {% endif %}
+                {# Jours restants + statut : affichage du calcul backend #}
+                <div class="mt-1">{% include 'includes/suivi_jours.html' with jours=l.suivi_jours %}</div>
+            </div>
+            <div class="col-md-5">
+                {% for m in l.moments %}
+                <span class="moment-chip
+                    {% if m.statut == 'EFFECTUE' %}st-effectue
+                    {% elif m.statut == 'NON_EFFECTUE' %}st-noneffectue
+                    {% elif m.statut == 'EN_ATTENTE' %}st-attente{% else %}st-cours{% endif %}">
+                    <span>{{ m.libelle }}</span>
+                    {% comment %}HORS PLANNING : ce moment n'était pas prévu
+                    aujourd'hui. Sur une prescription terminée, c'est la façon
+                    d'administrer une dose malgré tout ; sur un traitement à
+                    intervalle, une prise un jour creux. Le motif est alors
+                    obligatoire, y compris pour un « effectué ».{% endcomment %}
+                    {% if m.hors_planning %}
+                        <span class="badge badge-secondary" title="Hors du planning prescrit — motif obligatoire">
+                            <i class="fa fa-undo"></i> hors planning
+                        </span>
+                    {% endif %}
+                    {% comment %}PRIORITÉ D'AFFICHAGE (tâche 52) :
+                    EFFECTUÉ  >  NON EFFECTUÉ + motif  >  HORS DÉLAI.
+
+                    Chaque situation n'a donc qu'UN SEUL état à l'écran, et
+                    « Hors délai » ne désigne plus qu'un soin EN ATTENTE — jamais
+                    un acte déjà fait.{% endcomment %}
+                    {% if m.statut == 'EFFECTUE' %}<i class="fa fa-check"></i> <b>Déjà effectué</b>
+                        <small>{{ m.effectue_par }} {{ m.date_heure }}</small>
+                        {% comment %}REPRISE — LE MOMENT RESTE VERT, ET LE DIT.
+
+                        Un acte rattrapé est un acte FAIT : son état est
+                        « effectué », et il s'affiche donc en vert, comme
+                        n'importe quel autre. Mais il a été posé HORS du créneau
+                        prévu, et cela doit se voir : sans cette marque, un soin
+                        rattrapé trois jours plus tard se lirait comme un soin
+                        donné à l'heure.
+
+                        Le badge est VERT, et non orange : il qualifie un acte
+                        accompli, il ne le met pas en doute. Le rouge est réservé
+                        à ce qui n'a PAS été fait.{% endcomment %}
+                        {% if m.reprise %}
+                            {% comment %}REPRISE EFFECTUÉE — un soin déclaré non
+                            fait, puis rattrapé. Il est VERT comme n'importe quel
+                            acte accompli : le rouge reste réservé à ce qui n'a
+                            PAS été fait. Le badge dit seulement d'où il vient,
+                            parce qu'un soin rattrapé le lendemain ne doit pas se
+                            lire comme un soin donné à l'heure.{% endcomment %}
+                            <span class="badge badge-success" title="Déclaré non effectué, puis repris et finalement fait">
+                                <i class="fa fa-check"></i> reprise effectuée
+                            </span>
+                        {% endif %}
+                        {% if m.hors_delai or m.rattrapage %}
+                            <span class="badge badge-success" title="{% if m.rattrapage %}Administré hors du planning prescrit{% else %}Administré après l'échéance du moment{% endif %}">
+                                <i class="fa fa-undo"></i> hors planning
+                            </span>
+                        {% endif %}
+                    {% elif m.statut == 'NON_EFFECTUE' %}
+                        {% if m.motif == 'Date dépassée' %}
+                            {% comment %}Constat AUTOMATIQUE : l'échéance est
+                            passée sans qu'aucun acte n'ait été enregistré. C'est
+                            LÀ qu'est le « hors délai » — un soin en attente, non
+                            régularisé. L'infirmière peut toujours le reprendre :
+                            c'est un constat, pas une interdiction.{% endcomment %}
+                            <i class="fa fa-clock-o"></i> <span class="badge badge-warning">Hors délai</span>
+                            <small title="Aucun acte enregistré avant l'échéance de {{ m.echeance }}">
+                                échéance {{ m.echeance }}
+                            </small>
+                            <i class="fa fa-arrow-right"></i> <b>Reprendre :</b>
+                        {% else %}
+                            <i class="fa fa-times"></i>
+                            <small title="Déclaré par {{ m.effectue_par }} — {{ m.motif }}">par {{ m.effectue_par }} · {{ m.motif|truncatechars:20 }}</small>
+                            <i class="fa fa-arrow-right"></i> <b>Reprendre :</b>
+                        {% endif %}
+                    {% else %}<i class="fa fa-circle-o"></i>{% endif %}
+                    {% comment %}LES ACTIONS SUIVENT LE MOMENT, ET NON L'ONGLET.
+
+                    Elles étaient réservées aux traitements EN COURS : sur une
+                    ligne terminée, le moment montrait son résultat sans aucun
+                    bouton, et reprendre un soin manqué obligeait à changer
+                    d'onglet pour « Relève ». Le soin était donc reprenable, mais
+                    pas là où on le lisait — au prix d'un aller-retour que rien
+                    n'indiquait.
+
+                    Ici, c'est le STATUT DU MOMENT qui décide, comme partout
+                    ailleurs dans cette carte :
+
+                      * EFFECTUÉ — aucun bouton : un acte ne se rejoue pas, et
+                        le serveur refuse la seconde saisie (`moment_est_effectue`) ;
+                      * NON EFFECTUÉ, ou jamais servi — les boutons sont là, y
+                        compris sur un traitement terminé.
+
+                    Les lignes terminées ne figurent QUE dans l'historique (la
+                    vue active filtre sur `est_active`) : cette ouverture ne
+                    change donc rien à la tournée du jour.
+
+                    La date envoyée reste celle de la carte : `hors planning`
+                    pour un moment hors du planning prescrit — le cas de tout
+                    moment d'un traitement terminé — donc la DATE DU JOUR, avec
+                    le drapeau de rattrapage et le motif obligatoire. C'est le
+                    chemin que le serveur prévoit pour « administrer une dose
+                    d'une prescription terminée » : le journal dit alors ce qui
+                    s'est réellement passé, et quand.{% endcomment %}
+                    {% if m.statut != 'EFFECTUE' %}
+                        {% comment %}Un rattrapage se pose À LA DATE DU JOUR, et
+                        c'est cette date qui part au serveur — jamais celle de
+                        l'écran, qui peut être un jour passé choisi dans le
+                        sélecteur.{% endcomment %}
+                        <button class="st-btn btn-act" data-ligne="{{ l.ligne.id }}"
+                                data-date="{% if m.hors_planning %}{{ aujourdhui }}{% else %}{{ l.date }}{% endif %}"
+                                data-moment="{{ m.moment }}" data-statut="EFFECTUE"
+                                {% if m.hors_planning %}data-rattrapage="1"{% endif %}>Effectué</button>
+                        <button class="st-btn btn-act" data-ligne="{{ l.ligne.id }}"
+                                data-date="{% if m.hors_planning %}{{ aujourdhui }}{% else %}{{ l.date }}{% endif %}"
+                                data-moment="{{ m.moment }}" data-statut="NON_EFFECTUE"
+                                {% if m.hors_planning %}data-rattrapage="1"{% endif %}>Non effectué</button>
+                        <span class="motif-box"><input type="text" class="form-control form-control-sm motif-input"
+                                placeholder="Motif obligatoire" style="width:150px;"></span>
+                    {% endif %}
+                </span>
+                {% endfor %}
+            </div>
+        </div>
+        {% empty %}<div class="text-muted small">(prescription sans ligne)</div>{% endfor %}
+    </div>
+</div>
+{% empty %}<div class="alert alert-light text-center">{{ vide|default:"Aucune ligne de traitement pour ce jour." }}</div>{% endfor %}

@@ -1,0 +1,165 @@
+{% comment %}
+FENÊTRE PARTAGÉE — TRANSFERT D'UNE CONSULTATION D'UN MÉDECIN À UN AUTRE.
+
+Utilisée par le Triage dans « Affectations du jour » et dans « Évolution
+consultations ». Elle poste au MÊME endpoint `create_transfert` que les autres
+écrans de transfert ; aucune logique de déplacement n'est dupliquée ici.
+{% endcomment %}
+<style>
+    .trf-mask {
+        position: fixed; inset: 0; background: rgba(0, 0, 0, .55);
+        z-index: 1040; display: none; align-items: center;
+        justify-content: center;
+    }
+    .trf-box {
+        background: #fff; color: #212529; border-radius: 8px; width: 96%;
+        max-width: 560px; max-height: 90vh; display: flex;
+        flex-direction: column; box-shadow: 0 5px 25px rgba(0, 0, 0, .35);
+    }
+    .trf-head {
+        display: flex; justify-content: space-between; align-items: center;
+        padding: 12px 16px; background: #4A6FA5; color: #fff;
+        border-radius: 8px 8px 0 0; font-weight: 600;
+    }
+    .trf-x {
+        background: none; border: 0; color: #fff; font-size: 26px;
+        line-height: 1; cursor: pointer;
+    }
+    .trf-body { padding: 16px; overflow: auto; }
+    .trf-foot {
+        padding: 12px 16px; text-align: right; border-top: 1px solid #eee;
+    }
+</style>
+
+<div id="trfModal" class="trf-mask" role="dialog" aria-modal="true"
+     aria-labelledby="trfTitre" onclick="if(event.target===this){trfFermer();}">
+    <div class="trf-box">
+        <div class="trf-head">
+            <span><i class="fa fa-exchange-alt"></i> <span id="trfTitre">Transférer la consultation</span></span>
+            <button type="button" class="trf-x" onclick="trfFermer()" aria-label="Fermer">&times;</button>
+        </div>
+        <form id="trfForm" onsubmit="return false;">
+            {% csrf_token %}
+            <input type="hidden" id="trfConsultation">
+            <div class="trf-body">
+                <div class="alert alert-light border small">
+                    Le dossier sera transféré à un autre médecin, y compris
+                    dans une autre succursale de votre société. Le motif est
+                    obligatoire et le mouvement sera tracé dans l'historique du
+                    patient.
+                </div>
+                <div class="form-group">
+                    <label for="trfMedecin">Médecin destinataire <span class="text-danger">*</span></label>
+                    <select id="trfMedecin" class="form-control" required>
+                        <option value="">— Choisir un médecin —</option>
+                        {% for m in medecins %}
+                        <option value="{{ m.id }}"
+                                data-succursale="{{ m.user.surcu_id|default:m.sirccussal_id }}">Dr {{ m.Nom }}{% if m.user.surcu %} — {{ m.user.surcu.designation }}{% elif m.sirccussal %} — {{ m.sirccussal.designation }}{% endif %}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="trfMotif">Motif du transfert <span class="text-danger">*</span></label>
+                    <textarea id="trfMotif" class="form-control" rows="3"
+                              maxlength="250" required></textarea>
+                </div>
+                <div class="form-group mb-0">
+                    <label for="trfComment">Commentaire (facultatif)</label>
+                    <textarea id="trfComment" class="form-control" rows="2"
+                              maxlength="500"></textarea>
+                </div>
+                <div id="trfErreur" class="text-danger small mt-2"></div>
+            </div>
+            <div class="trf-foot">
+                <button type="button" class="btn btn-secondary" onclick="trfFermer()">Annuler</button>
+                <button type="submit" class="btn btn-warning" id="trfValider">
+                    <i class="fa fa-exchange-alt"></i> Transférer
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+(function () {
+    function el(id) { return document.getElementById(id); }
+    window.trfFermer = function () {
+        var modal = el('trfModal');
+        if (modal) { modal.style.display = 'none'; }
+    };
+    function ouvrir(button) {
+        var modal = el('trfModal');
+        el('trfConsultation').value = button.dataset.consult || '';
+        el('trfTitre').textContent = 'Transférer la consultation'
+            + (button.dataset.consult ? ' #' + button.dataset.consult : '');
+        el('trfMotif').value = '';
+        el('trfComment').value = '';
+        el('trfErreur').textContent = '';
+        var current = String(button.dataset.medecinActuel || '');
+        var select = el('trfMedecin');
+        select.value = '';
+        Array.prototype.forEach.call(select.options, function (option) {
+            option.disabled = !!current && option.value === current;
+        });
+        modal.style.display = 'flex';
+        el('trfMotif').focus();
+    }
+
+    document.addEventListener('click', function (event) {
+        var button = event.target.closest('.btn-transfert-medecin');
+        if (button) {
+            event.preventDefault();
+            ouvrir(button);
+            return;
+        }
+        var cancel = event.target.closest('#trfForm .btn-secondary');
+        if (cancel) { event.preventDefault(); trfFermer(); }
+    });
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' || event.keyCode === 27) { trfFermer(); }
+    });
+
+    document.addEventListener('submit', function (event) {
+        if (event.target.id !== 'trfForm') { return; }
+        event.preventDefault();
+        var consultation = (el('trfConsultation').value || '').trim();
+        var medecin = (el('trfMedecin').value || '').trim();
+        var motif = (el('trfMotif').value || '').trim();
+        var erreur = el('trfErreur');
+        if (!medecin) { erreur.textContent = 'Choisissez le médecin destinataire.'; return; }
+        if (!motif) { erreur.textContent = 'Le motif de transfert est obligatoire.'; return; }
+        erreur.textContent = '';
+        var bouton = el('trfValider');
+        bouton.disabled = true;
+        var donnees = new FormData();
+        donnees.append('csrfmiddlewaretoken',
+            el('trfForm').querySelector('[name=csrfmiddlewaretoken]').value);
+        var option = el('trfMedecin').selectedOptions
+            && el('trfMedecin').selectedOptions[0];
+        donnees.append('consult', consultation);
+        donnees.append('medecin', medecin);
+        donnees.append('succursale_cible',
+            (option && option.dataset.succursale) || '');
+        donnees.append('motif', motif);
+        donnees.append('comment', el('trfComment').value || '');
+        fetch('{% url "centremedical:transfert" %}', {
+            method: 'POST',
+            body: donnees,
+            credentials: 'same-origin',
+            headers: {'X-Requested-With': 'XMLHttpRequest'}
+        }).then(function (response) {
+            return response.json().catch(function () { return {}; });
+        }).then(function (data) {
+            if (data && data.error) {
+                erreur.textContent = data.error;
+                return;
+            }
+            window.location.reload();
+        }).catch(function () {
+            erreur.textContent = "Le transfert a échoué. Réessayez.";
+        }).finally(function () {
+            bouton.disabled = false;
+        });
+    });
+})();
+</script>

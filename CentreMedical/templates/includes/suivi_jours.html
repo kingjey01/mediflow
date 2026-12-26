@@ -1,0 +1,41 @@
+{% comment %}Jours restants et statut d'un traitement.
+
+Le dictionnaire `jours` vient du backend (PrescriptionLigne.suivi_jours) : ce
+fragment n'a AUCUNE logique de calcul, il se contente de l'afficher. C'est ce
+qui garantit le même état sur tous les écrans.
+
+TROIS SITUATIONS, ET NON DEUX. Le fragment n'en connaissait que deux — « terminé »
+ou « N restant(s) » — ce qui faisait annoncer « 1 jour restant » sur une
+prescription d'un seul jour, la veille : son dernier jour était passé, il ne
+restait rien à administrer, seulement une journée à solder.
+
+  * `en_retard` — une journée PASSÉE est restée sans statut : c'est un OUBLI, et
+    le mot « restant » ne le dit pas ;
+  * `futurs`    — les jours à venir : eux sont vraiment « restants » ;
+  * les deux peuvent coexister (un traitement qui court ET qui a un oubli).
+
+`en_retard` prime sur « Dernier jour » dans le badge : tant qu'une journée est
+restée sans statut, c'est cela qu'il faut voir en premier.
+
+Usage : include 'includes/suivi_jours.html' with jours=l.suivi_jours
+{% endcomment %}
+{% if jours %}
+<span class="badge {% if jours.statut == 'TERMINE' %}badge-secondary{% elif jours.statut == 'NON_SOLDE' or jours.statut == 'DERNIER_JOUR' %}badge-warning{% else %}badge-primary{% endif %}">{{ jours.libelle }}</span>
+<span class="small text-muted ml-1"
+      {% if jours.date_debut %}title="Du {{ jours.date_debut|date:'d/m/Y' }}{% if jours.date_fin %} au {{ jours.date_fin|date:'d/m/Y' }}{% endif %}{% if jours.intervalle > 1 %} — une prise tous les {{ jours.intervalle }} jours{% endif %}"{% endif %}>
+    {% comment %}Un traitement avec intervalle compte des PRISES, pas des jours :
+    « 6 jours, un jour sur deux » attend 3 prises. Dire « 6 jours restants »
+    quand trois prises restent serait un contresens — d'où deux libellés.{% endcomment %}
+    {% if jours.intervalle > 1 %}
+        Traitement : {{ jours.total }} prise{{ jours.total|pluralize }} (sur {{ jours.duree_jours }} jours, tous les {{ jours.intervalle }} jours) —
+        {% if jours.restants == 0 %}terminé
+        {% elif jours.en_retard %}<strong>{{ jours.en_retard }} prise{{ jours.en_retard|pluralize }} non soldée{{ jours.en_retard|pluralize }}</strong>{% if jours.futurs %} · {{ jours.futurs }} à venir{% endif %}
+        {% else %}<strong>{{ jours.restants }} prise{{ jours.restants|pluralize }} restante{{ jours.restants|pluralize }}</strong>{% endif %}
+    {% else %}
+        Traitement : {{ jours.total }} jour{{ jours.total|pluralize }} prescrit{{ jours.total|pluralize }} —
+        {% if jours.restants == 0 %}terminé
+        {% elif jours.en_retard %}<strong>{{ jours.en_retard }} jour{{ jours.en_retard|pluralize }} non soldé{{ jours.en_retard|pluralize }}</strong>{% if jours.futurs %} · {{ jours.futurs }} jour{{ jours.futurs|pluralize }} à venir{% endif %}
+        {% else %}<strong>{{ jours.restants }} jour{{ jours.restants|pluralize }} restant{{ jours.restants|pluralize }}</strong>{% endif %}
+    {% endif %}
+</span>
+{% endif %}

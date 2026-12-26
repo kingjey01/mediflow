@@ -1,0 +1,216 @@
+{% comment %}FENÊTRE DE DÉTAIL D'UNE PRESCRIPTION — bloc PARTAGÉ (tâche 65).
+
+Extrait de `mes_prescriptions.html`, où il vivait seul, pour être réutilisé par
+l'espace « Supervision médecin ». La raison est celle du bloc de table
+(`includes/prescriptions_table.html`) : deux écrans qui montrent la MÊME fenêtre
+doivent la lire au même endroit, sinon une correction faite d'un côté reste
+fausse de l'autre.
+
+CE QUI A ÉTÉ DÉPLACÉ, ET RIEN DE PLUS :
+  * le balisage de la fenêtre `#presDetail` ;
+  * `presClose`, `presEsc`, `presOpenDetail` ;
+  * les trois aides de libellé de durée — `obsPluriel`, `obsJoursTexte`,
+    `obsJoursBadge`. ELLES SONT ICI PARCE QUE `presOpenDetail` LES APPELLE
+    (bloc « avancement par traitement ») : les laisser derrière aurait cassé la
+    fenêtre. Leur nom garde le préfixe `obs` pour ne pas faire croire à une
+    règle nouvelle — ce sont les mêmes fonctions, au même endroit ;
+  * les fermetures par DÉLÉGATION (`.pres-x`, `.pres-foot`, touche ÉCHAP).
+    Elles visent tout `.pres-mask`, donc les DEUX fenêtres : les déplacer ici
+    ne change rien pour la fenêtre d'observation, qui continue d'en profiter.
+
+CE QUI N'A PAS BOUGÉ : tout le reste de l'écran d'observation (`obsOpen`,
+`obsCharge`, `obsVerrou`, `obsSave`…) reste dans `mes_prescriptions.html` —
+c'est un acte de l'INFIRMIÈRE, hors du périmètre de la supervision.
+
+À INCLURE DANS `{% block script %}` : le bloc a besoin de jQuery et de
+`document.getElementById`, tous deux disponibles à cet endroit.{% endcomment %}
+
+<!-- Fenêtre : détail prescription -->
+<div id="presDetail" class="pres-mask" style="display:none;" onclick="if(event.target===this){presClose();}">
+    <div class="pres-box">
+        <div class="pres-head">
+            <span><i class="fa fa-eye"></i> Détail de la prescription</span>
+            <button type="button" class="pres-x" onclick="presClose()" aria-label="Fermer">&times;</button>
+        </div>
+        <div class="pres-body" id="presDetailBody">
+            <div class="text-center py-4"><i class="fa fa-spinner fa-spin fa-2x"></i></div>
+        </div>
+        <div class="pres-foot">
+            <button type="button" class="btn btn-secondary" onclick="presClose()">Fermer</button>
+        </div>
+    </div>
+</div>
+
+<script>
+function presClose(){ var el = document.getElementById('presDetail'); if(el) el.style.display = 'none'; }
+
+// ---------------------------------------------------------------------------
+// FERMETURE DES FENÊTRES, par DÉLÉGATION et non par `onclick` en ligne.
+//
+// Ces deux fenêtres ne sont pas des modales Bootstrap (masque + boîte, ouvertes
+// et fermées en JavaScript). Trois raisons de ne pas dépendre de leur `onclick` :
+//
+//   * un `onclick` en ligne ne fonctionne que si la fonction globale existe et
+//     porte bien ce nom — toute redéfinition le casse silencieusement ;
+//   * le masque est placé SOUS la barre supérieure (z-index 1040 contre 1045) :
+//     quand la boîte est haute, son en-tête — donc le ✕ — passe dessous, et le
+//     clic est capté par la barre ;
+//   * la touche ÉCHAP offre une sortie qui ne dépend d'aucune zone cliquable.
+//
+// On garde les `onclick` existants (ils ne gênent pas) et on ajoute ce filet.
+// ---------------------------------------------------------------------------
+$(document).on('click', '.pres-x', function () {
+    $(this).closest('.pres-mask').hide();
+});
+$(document).on('click', '.pres-foot .btn-secondary', function () {
+    $(this).closest('.pres-mask').hide();
+});
+$(document).on('keydown', function (e) {
+    if (e.key === 'Escape' || e.keyCode === 27) {
+        $('.pres-mask').each(function () {
+            if ($(this).css('display') !== 'none') { $(this).hide(); }
+        });
+    }
+});
+
+// Échappement : les textes libres (prescription, motif, remarques) peuvent
+// contenir des caractères qui casseraient le fragment HTML injecté. Une
+// observation médicale longue doit s'AFFICHER, pas casser la fenêtre.
+function presEsc(txt){
+    return String(txt == null ? '' : txt)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function presOpenDetail(id){
+    var mask = document.getElementById('presDetail');
+    if(mask) mask.style.display = 'flex';
+    document.getElementById('presDetailBody').innerHTML = '<div class="text-center py-4"><i class="fa fa-spinner fa-spin fa-2x"></i></div>';
+    $.getJSON('{% url "centremedical:prescription_detail" %}', {id: id}, function(d){
+        if(d.error){ document.getElementById('presDetailBody').innerHTML = '<div class="alert alert-danger">' + presEsc(d.error) + '</div>'; return; }
+
+        // --- ORIGINE : consultation, fiche, venue et étape (tâche 35, étape 3) --
+        // C'est ce bloc qui répond à « pour quelle consultation, quelle venue,
+        // quelle étape ? ». Les champs absents (prescriptions antérieures au
+        // lien d'étape) affichent un tiret : rien n'est inventé.
+        var origine = '<table class="table table-sm table-bordered mb-3">' +
+            '<tr><th width="35%">Patient</th><td>' + presEsc(d.patient) +
+                (d.age ? ' <span title="Né(e) le ' + presEsc(d.date_nais) + '">(' + presEsc(d.age) + ')</span>' : '') +
+            '</td></tr>' +
+            '<tr><th>N° fiche</th><td>' + (presEsc(d.fiche) || '—') + '</td></tr>' +
+            '<tr><th>Consultation</th><td>n° ' + presEsc(d.consultation) +
+                (d.consultation_debut ? ' — ouverte le ' + presEsc(d.consultation_debut) : '') +
+                (d.consultation_statut ? ' <span class="badge badge-secondary">' + presEsc(d.consultation_statut) + '</span>' : '') +
+            '</td></tr>' +
+            '<tr><th>Venue concernée</th><td>' + (d.passage
+                ? 'Venue ' + (d.passage.numero || '?') + ' — ' + presEsc(d.passage.date) +
+                  (d.passage.heure ? ' à ' + presEsc(d.passage.heure) : '') +
+                  (d.passage.motif ? ' <span class="badge badge-info">' + presEsc(d.passage.motif) + '</span>' : '')
+                : '<span class="text-muted">antérieure au suivi des venues</span>') +
+            '</td></tr>' +
+            '<tr><th>Étape de consultation</th><td>' + (d.etape
+                ? '<span class="badge badge-info">' + presEsc(d.etape) + '</span>' +
+                  (d.etape_date ? ' <small class="text-muted">terminée le ' + presEsc(d.etape_date) + '</small>' : '')
+                : '<span class="text-muted">—</span>') +
+            '</td></tr>' +
+            '<tr><th>Date et heure</th><td>' + presEsc(d.date) + '</td></tr>' +
+            '<tr><th>Médecin prescripteur</th><td>' + presEsc(d.medecin) + '</td></tr>' +
+            '<tr><th>Infirmière responsable</th><td>' + presEsc(d.infirmiere) + '</td></tr>' +
+            '<tr><th>Historique des délégations</th><td>' +
+                ((d.delegations || []).map(function(x){
+                    return presEsc(x.date) + ' — ' + presEsc(x.origine) + ' → ' +
+                           presEsc(x.destinataire) +
+                           (x.motif ? ' <span class="text-muted">(' + presEsc(x.motif) + ')</span>' : '') +
+                           ' <small class="text-muted">confirmé par ' + presEsc(x.confirme_par) + '</small>';
+                }).join('<br>') || '—') +
+            '</td></tr>' +
+            '<tr><th>Emplacement</th><td>' + presEsc(d.emplacement || 'Non applicable') + '</td></tr>' +
+            '<tr><th>Type de traitement</th><td>' + presEsc(d.type_traitement || '—') + '</td></tr>' +
+            // Le texte libre ne liste que les noms : quand les lignes structurées
+            // existent, c'est elles qui portent l'information complète.
+            ((d.lignes && d.lignes.length) ? '' :
+                '<tr><th>Prescription médicale</th><td><p class="mb-0" style="white-space:pre-wrap">' +
+                presEsc(d.prescription || '—') + '</p></td></tr>') +
+            '</table>';
+
+        // --- LIGNES : dose/posologie, quantité, durée, moments, remarques -----
+        var lignes = '';
+        if(d.lignes && d.lignes.length){
+            lignes = '<h6>Traitements prescrits</h6><table class="table table-sm table-bordered">' +
+                '<thead class="thead-light"><tr><th>Traitement</th><th>Quantité</th><th>Posologie / dose</th>' +
+                '<th>Moments</th><th>Durée</th><th>Déjà administré</th></tr></thead><tbody>' +
+                d.lignes.map(function(l){
+                    var moments = (l.moments_libelles && l.moments_libelles.length)
+                        ? l.moments_libelles.join(', ')
+                        : (l.frequence ? presEsc(l.frequence) : '—');
+                    return '<tr>' +
+                        '<td><strong>' + presEsc(l.medicament || '—') + '</strong>' +
+                            (l.remarques ? '<br><small class="text-muted">' + presEsc(l.remarques) + '</small>' : '') +
+                        '</td>' +
+                        '<td>' + (presEsc(l.quantite) || '—') + '</td>' +
+                        '<td>' + (presEsc(l.posologie) || '—') + '</td>' +
+                        '<td>' + moments + '</td>' +
+                        '<td>' + presEsc(l.duree_jours) + ' j</td>' +
+                        '<td>' + (l.administrations || 0) + ' acte(s)</td>' +
+                    '</tr>';
+                }).join('') + '</tbody></table>' +
+                // Avancement par traitement : la source est le BACKEND, l'écran
+                // n'additionne rien lui-même.
+                //
+                // SEULEMENT POUR UN TYPE À SUIVI INFIRMIER : le backend ne
+                // transmet `jours` que pour ceux-là (un traitement `EXTERNE` n'a
+                // ni infirmière, ni moments, ni administration). Sans cette
+                // garde, ses lignes s'afficheraient suivies d'une ligne vide.
+                (d.suivi_infirmier ? '<div>' + d.lignes.map(function(l){
+                    return '<div class="mb-1">' + obsJoursBadge(l.jours) + ' <strong>' +
+                           presEsc(l.medicament || '—') + '</strong>' +
+                           '<br><small class="text-muted">' + presEsc(obsJoursTexte(l.jours)) + '</small></div>';
+                }).join('') + '</div>' : '');
+        }
+        document.getElementById('presDetailBody').innerHTML = origine + lignes;
+    });
+}
+
+// Libellés des jours restants : le calcul vient du backend (suivi_jours), on ne
+// fait ici que le mettre en forme — même formulation que le fragment Django
+// (`includes/suivi_jours.html`), qui est la référence.
+//
+// TROIS CAS, ET NON DEUX. Cette fonction n'en connaissait que deux — « terminé »
+// ou « N restant(s) » — et annonçait donc « 1 jour restant » sur une prescription
+// d'un seul jour dont la journée était passée et JAMAIS SOLDÉE : il ne restait
+// rien à administrer, seulement une journée à solder. Le fragment Django a la
+// même correction, et les deux doivent continuer de dire la même chose.
+//
+// `en_retard` (jours passés sans statut) et `futurs` (jours à venir) viennent du
+// backend : l'écran ne les recalcule pas. Le fragment Django les met en gras ;
+// ici le texte est inséré brut ou échappé selon l'appelant, donc SANS balise.
+function obsPluriel(n){ return n > 1 ? 's' : ''; }
+function obsJoursTexte(j){
+    if(!j){ return ''; }
+    var intervalle = j.intervalle > 1;
+    var unite = intervalle ? 'prise' : 'jour';
+    var tete;
+    if(intervalle){
+        tete = 'Traitement : ' + j.total + ' prise' + obsPluriel(j.total) +
+               ' (sur ' + j.duree_jours + ' jours, tous les ' + j.intervalle + ' jours) — ';
+    } else {
+        tete = 'Traitement : ' + j.total + ' jour' + obsPluriel(j.total) +
+               ' prescrit' + obsPluriel(j.total) + ' — ';
+    }
+    if(j.restants === 0){ return tete + 'terminé'; }
+    if(j.en_retard){
+        var suite = j.en_retard + ' ' + unite + obsPluriel(j.en_retard) +
+                    (intervalle ? ' non soldée' : ' non soldé') + obsPluriel(j.en_retard);
+        if(j.futurs){ suite += ' · ' + j.futurs + ' ' + unite + obsPluriel(j.futurs) + ' à venir'; }
+        return tete + suite;
+    }
+    return tete + j.restants + ' ' + unite + obsPluriel(j.restants) +
+           ' restant' + obsPluriel(j.restants);
+}
+function obsJoursBadge(j){
+    if(!j){ return ''; }
+    var cls = j.statut === 'TERMINE' ? 'secondary'
+            : ((j.statut === 'NON_SOLDE' || j.statut === 'DERNIER_JOUR') ? 'warning' : 'primary');
+    return '<span class="badge badge-' + cls + '">' + j.libelle + '</span>';
+}
+</script>

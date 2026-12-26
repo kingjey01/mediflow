@@ -1,0 +1,596 @@
+{% extends 'main.html' %}
+{% load static %}
+{% block title %}<h3>Poste de facturation</h3>{% endblock %}
+{% block content %}
+<style id="billing-table-overflow">
+.table-responsive { overflow-x: auto !important; max-width: 100%; -webkit-overflow-scrolling: touch; }
+table.dt-billing { width: 100% !important; min-width: 900px; table-layout: auto; }
+table.dt-billing td, table.dt-billing th { white-space: normal; word-break: break-word; vertical-align: top; }
+table.dt-billing td:nth-last-child(1), table.dt-billing th:nth-last-child(1) { white-space: nowrap; }
+.dataTables_wrapper { max-width: 100%; overflow-x: auto; }
+</style>
+
+<style>
+@media print {
+  .sidebar, #accordionSidebar, .topbar, .navbar, .no-print, .modal, .scroll-to-top, .footer, .sticky-footer { display: none !important; }
+  #content-wrapper, #content, .container-fluid { margin-left: 0 !important; width: 100% !important; padding: 0 !important; }
+  .card { break-inside: avoid; box-shadow: none !important; border: 1px solid #ccc !important; }
+  body { background: #fff !important; color: #000 !important; }
+}
+</style>
+<div class="container-fluid">
+  {% if messages %}{% for message in messages %}<div class="alert alert-{{ message.tags }} py-2">{{ message }}</div>{% endfor %}{% endif %}
+
+  {% if onglet == 'tableau' %}
+  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap no-print">
+    <div>
+      <h5 class="font-weight-bold mb-0">Tableau de bord de la facturation</h5>
+      <div class="small text-muted">Indicateurs réels du poste de facturation — aujourd'hui et mois en cours.</div>
+    </div>
+    <form method="get" class="form-inline no-print">
+      <input type="hidden" name="onglet" value="tableau">
+      <label class="small mr-2 mb-0">Période des rapports :</label>
+      <select name="periode" class="form-control form-control-sm mr-1" onchange="this.form.submit()">
+        <option value="jour" {% if periode == 'jour' %}selected{% endif %}>Aujourd'hui</option>
+        <option value="mois" {% if periode == 'mois' or not periode %}selected{% endif %}>Mois en cours</option>
+        <option value="personnalise" {% if periode == 'personnalise' %}selected{% endif %}>Période personnalisée</option>
+      </select>
+      <input type="date" name="date_debut" value="{{ date_debut|date:'Y-m-d' }}" class="form-control form-control-sm mr-1">
+      <input type="date" name="date_fin" value="{{ date_fin|date:'Y-m-d' }}" class="form-control form-control-sm mr-1">
+      <button class="btn btn-sm btn-outline-primary"><i class="fa fa-filter"></i> Appliquer</button>
+    </form>
+  </div>
+  <div class="row mb-4">
+      <div class="col-md-3 mb-2"><div class="card border-left-warning shadow py-2 h-100"><div class="card-body">
+        <div class="text-xs font-weight-bold text-warning text-uppercase">Factures à traiter</div>
+        <div class="small mt-1">Aujourd'hui : <strong>{{ stats_finance.jour.a_traiter }}</strong></div>
+        <div class="small">Ce mois : <strong>{{ stats_finance.mois.a_traiter }}</strong></div>
+       <a class="btn btn-sm btn-outline-danger btn-block mt-2 no-print" target="_blank" href="{% url 'centremedical:facturation_carte_pdf' 'a_traiter' %}?periode={{ periode }}&date_debut={{ date_debut|date:'Y-m-d' }}&date_fin={{ date_fin|date:'Y-m-d' }}"><i class="fa fa-file-pdf"></i> Rapport PDF</a></div></div></div>
+      <div class="col-md-3 mb-2"><div class="card border-left-success shadow py-2 h-100"><div class="card-body">
+        <div class="text-xs font-weight-bold text-success text-uppercase">Factures réglées</div>
+        <div class="small mt-1">Aujourd'hui : <strong>{{ stats_finance.jour.reglees }}</strong></div>
+        <div class="small">Ce mois : <strong>{{ stats_finance.mois.reglees }}</strong></div>
+       <a class="btn btn-sm btn-outline-danger btn-block mt-2 no-print" target="_blank" href="{% url 'centremedical:facturation_carte_pdf' 'reglees' %}?periode={{ periode }}&date_debut={{ date_debut|date:'Y-m-d' }}&date_fin={{ date_fin|date:'Y-m-d' }}"><i class="fa fa-file-pdf"></i> Rapport PDF</a></div></div></div>
+      <div class="col-md-3 mb-2"><div class="card border-left-info shadow py-2 h-100"><div class="card-body">
+        <div class="text-xs font-weight-bold text-info text-uppercase">Encaissements confirmés</div>
+        <div class="small mt-1">Aujourd'hui : <strong>{{ stats_finance.jour.encaisse_usd|floatformat:2 }} USD / {{ stats_finance.jour.encaisse_cdf|floatformat:2 }} CDF</strong></div>
+        <div class="small">Ce mois : <strong>{{ stats_finance.mois.encaisse_usd|floatformat:2 }} USD / {{ stats_finance.mois.encaisse_cdf|floatformat:2 }} CDF</strong></div>
+       <a class="btn btn-sm btn-outline-danger btn-block mt-2 no-print" target="_blank" href="{% url 'centremedical:facturation_carte_pdf' 'encaissees' %}?periode={{ periode }}&date_debut={{ date_debut|date:'Y-m-d' }}&date_fin={{ date_fin|date:'Y-m-d' }}"><i class="fa fa-file-pdf"></i> Rapport PDF</a></div></div></div>
+      <div class="col-md-3 mb-2"><div class="card border-left-danger shadow py-2 h-100"><div class="card-body">
+        <div class="text-xs font-weight-bold text-danger text-uppercase">Soldes restant à payer</div>
+        <div class="small mt-1">Aujourd'hui : <strong>{{ stats_finance.jour.solde_usd|floatformat:2 }} USD / {{ stats_finance.jour.solde_cdf|floatformat:2 }} CDF</strong></div>
+        <div class="small">Ce mois : <strong>{{ stats_finance.mois.solde_usd|floatformat:2 }} USD / {{ stats_finance.mois.solde_cdf|floatformat:2 }} CDF</strong></div>
+        <div class="small text-muted mt-1">Prestations en attente : {{ stats_finance.prestations_attente }}</div>
+       <a class="btn btn-sm btn-outline-danger btn-block mt-2 no-print" target="_blank" href="{% url 'centremedical:facturation_carte_pdf' 'soldes' %}?periode={{ periode }}&date_debut={{ date_debut|date:'Y-m-d' }}&date_fin={{ date_fin|date:'Y-m-d' }}"><i class="fa fa-file-pdf"></i> Rapport PDF</a></div></div></div>
+    </div>
+  <div class="row mb-4">
+    <div class="col-md-6 mb-2">
+      <div class="card border-left-secondary shadow py-2 h-100"><div class="card-body">
+        <div class="text-xs font-weight-bold text-secondary text-uppercase">Prestations en attente de facturation</div>
+        <div class="h4 mb-0">{{ stats_finance.prestations_attente }}</div>
+        <div class="small text-muted">Prestations déclarées sans facture active (hors factures déjà créées).</div>
+       <a class="btn btn-sm btn-outline-danger btn-block mt-2 no-print" target="_blank" href="{% url 'centremedical:facturation_carte_pdf' 'prestations' %}?periode={{ periode }}&date_debut={{ date_debut|date:'Y-m-d' }}&date_fin={{ date_fin|date:'Y-m-d' }}"><i class="fa fa-file-pdf"></i> Rapport PDF</a></div></div>
+    </div>
+    <div class="col-md-6 mb-2">
+      <div class="card border-left-warning shadow py-2 h-100"><div class="card-body">
+        <div class="text-xs font-weight-bold text-warning text-uppercase">Factures partiellement réglées</div>
+        <div class="h4 mb-0">{{ stats_finance.partielles }}</div>
+        <div class="small text-muted">Factures en cours de règlement avec solde restant.</div>
+       <a class="btn btn-sm btn-outline-danger btn-block mt-2 no-print" target="_blank" href="{% url 'centremedical:facturation_carte_pdf' 'partielles' %}?periode={{ periode }}&date_debut={{ date_debut|date:'Y-m-d' }}&date_fin={{ date_fin|date:'Y-m-d' }}"><i class="fa fa-file-pdf"></i> Rapport PDF</a></div></div>
+    </div>
+  </div>
+  <div class="small text-muted mb-3">Période affichée : aujourd'hui et cumul du mois en cours. Les montants encaissés correspondent uniquement aux paiements confirmés.</div>
+
+  {% elif onglet == 'creer' %}
+  <div class="card shadow mb-4">
+    <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">Venues facturables</h6></div>
+    <div class="card-body">
+      <div class="table-responsive">
+        <table id="dtVenues" class="table table-sm table-bordered dt-billing">
+          <thead><tr><th>N° venue</th><th>Patient / ID</th><th>Date et heure d'enregistrement</th><th>Service / motif</th><th>Établissement</th><th>Statut facturation</th><th>Action</th></tr></thead>
+          <tbody>{% for p in passages_attente %}<tr>
+            <td>{{ p.numero_venue|default:p.id }}</td>
+            <td>{{ p.patient.nom }} / #{{ p.patient_id }}</td>
+            <td>{{ p.created_at|date:'d/m/Y H:i' }}</td>
+            <td>{{ p.service_soin.designation|default:'—' }} / {{ p.motif.designation|default:'—' }}</td>
+            <td>{{ p.sirccussal.designation|default:'—' }}</td>
+            <td>{{ p.get_statut_venue_display }}</td>
+            <td class="text-nowrap">
+              {% if p.paiement_attente %}<button type="button" class="btn btn-sm btn-warning btn-confirmer-paiement" data-paiement-id="{{ p.paiement_attente.id }}">Valider l'encaissement</button>{% elif p.facture_courante %}<button type="button" class="btn btn-sm btn-primary btn-traitement-facture" data-facture-id="{{ p.facture_courante.id }}">Encaisser</button>{% else %}
+              <button type="button" class="btn btn-sm btn-success btn-ouvrir-venue"
+                data-passage-id="{{ p.id }}" data-patient="{{ p.patient.nom }}" data-patient-id="{{ p.patient_id }}"
+                data-venue="{{ p.numero_venue|default:p.id }}" data-date="{{ p.created_at|date:'d/m/Y H:i' }}"
+                data-service="{{ p.service_soin.designation|default:'—' }}" data-motif="{{ p.motif.designation|default:'—' }}"
+                data-etablissement="{{ p.sirccussal.designation|default:'—' }}"><i class="fa fa-file-invoice"></i> Encaisser</button>
+              {% endif %}
+            </td>
+          </tr>{% empty %}<tr><td colspan="7" class="text-center text-muted">Aucune venue facturable.</td></tr>{% endfor %}</tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="card shadow mb-4">
+    <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">Factures à traiter et encaisser</h6></div>
+    <div class="card-body table-responsive">
+      <table id="dtFacturesATraiter" class="table table-sm table-bordered dt-billing">
+        <thead><tr><th>N° facture</th><th>Patient</th><th>Venue</th><th>Total</th><th>Payé</th><th>Solde</th><th>Statut</th><th>Action</th></tr></thead>
+        <tbody>{% for f in factures_a_traiter %}<tr>
+          <td>{{ f.reference|default:f.id }}</td><td>{{ f.patient.nom|default:'—' }}</td><td>{{ f.passage.numero_venue|default:f.passage_id|default:'—' }}</td>
+          <td>{{ f.total_usd|floatformat:2 }} USD / {{ f.total_cdf|floatformat:2 }} CDF</td>
+          <td>{{ f.paye_usd|floatformat:2 }} USD / {{ f.paye_cdf|floatformat:2 }} CDF</td>
+          <td>{{ f.reste_usd|floatformat:2 }} USD / {{ f.reste_cdf|floatformat:2 }} CDF</td>
+          <td><span class="badge badge-info">{{ f.get_statut_display }}</span></td>
+          <td><button type="button" class="btn btn-sm btn-primary btn-traitement-facture" data-facture-id="{{ f.id }}"><i class="fa fa-credit-card"></i> Encaisser / Traiter</button></td>
+        </tr>{% empty %}<tr><td colspan="8" class="text-center text-muted">Aucune facture à traiter.</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card shadow mb-4">
+    <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">Paiements en attente de confirmation</h6></div>
+    <div class="card-body table-responsive">
+      <table id="dtPaiementsAttente" class="table table-sm table-bordered dt-billing">
+        <thead><tr><th>Facture</th><th>Patient</th><th>Montant USD</th><th>Montant CDF</th><th>Mode</th><th>Caissier</th><th>Action</th></tr></thead>
+        <tbody>{% for p in paiements_attente %}<tr><td>{{ p.facture.reference|default:p.facture_id }}</td><td>{{ p.facture.patient.nom|default:'—' }}</td><td>{{ p.montant_usd|floatformat:2 }}</td><td>{{ p.montant_cdf|floatformat:2 }}</td><td>{{ p.get_mode_display }}</td><td>{{ p.caissier.nom_affiche|default:'—' }}</td><td><button type="button" class="btn btn-sm btn-success btn-confirmer-paiement" data-paiement-id="{{ p.id }}">Confirmer le paiement</button></td></tr>{% empty %}<tr><td colspan="7" class="text-center text-muted">Aucun paiement en attente.</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  </div>
+
+  {% elif onglet == 'prestations' %}
+  <div class="card shadow mb-4">
+    <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">Factures à traiter</h6></div>
+    <div class="card-body">
+      <ul class="nav nav-tabs" role="tablist">
+        <li class="nav-item"><a class="nav-link active" data-toggle="tab" href="#prestExam">Examens ({{ prestations_examens|length }})</a></li>
+        <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#prestSoins">Soins — prescriptions prises en charge ({{ prestations_soins|length }})</a></li>
+        <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#prestPharma">Pharmacie ({{ prestations_pharmacie|length }})</a></li>
+        <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#prestActes">Actes médicaux et consommations ({{ prestations_actes|length }})</a></li>
+        <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#prestVenues">Consultations / venues ({{ passages_attente|length }})</a></li>
+      </ul>
+      <div class="d-flex justify-content-between align-items-center mt-2 mb-2 no-print">
+        <div class="small text-muted">Cochez une ou plusieurs lignes pour les traiter ensemble, ou utilisez l'action de la ligne.</div>
+        <button type="button" class="btn btn-sm btn-primary" id="btnTraiterSelection"><i class="fa fa-tasks"></i> Traiter la sélection</button>
+      </div>
+      <div class="tab-content pt-3">
+        <div class="tab-pane fade show active" id="prestExam">
+          <table id="dtPrestationsExamens" class="table table-sm table-bordered dt-billing"><thead><tr><th class="no-print"><input type="checkbox" class="check-all-prestations" title="Tout sélectionner"></th><th>Patient / ID</th><th>Venue / date</th><th>Consultation</th><th>Médecin</th><th>Origine → destinataire</th><th>Prestation</th><th>Qté</th><th>Tarif</th><th>Montant</th><th>Statut</th><th>Action</th></tr></thead>
+          <tbody>{% for pr in prestations_examens %}<tr><td class="no-print"><input type="checkbox" class="check-prestation" value="{{ pr.id }}"></td><td>{{ pr.patient.nom|default:'—' }} / #{{ pr.patient_id|default:'—' }}</td><td>{{ pr.passage.numero_venue|default:pr.passage_id|default:'—' }} / {{ pr.passage.created_at|date:'d/m/Y H:i'|default:'—' }}</td><td>{{ pr.consultation_id|default:'—' }}</td><td>{{ pr.prescripteur.Nom|default:'—' }}</td><td>{{ pr.service_origine.designation|default:'—' }} → {{ pr.service_destination.designation|default:'—' }}</td><td>{{ pr.designation }}</td><td>{{ pr.quantite }}</td><td>{{ pr.prix_unitaire_usd|floatformat:2 }} USD / {{ pr.prix_unitaire_cdf|floatformat:2 }} CDF</td><td>{{ pr.montant_usd|floatformat:2 }} USD / {{ pr.montant_cdf|floatformat:2 }} CDF</td><td>{{ pr.get_statut_display }}</td><td>{% if pr.paiement_attente %}<button type="button" class="btn btn-sm btn-warning btn-confirmer-paiement" data-paiement-id="{{ pr.paiement_attente.id }}">Valider l'encaissement</button>{% elif pr.facture_id %}<button type="button" class="btn btn-sm btn-primary btn-traitement-facture" data-facture-id="{{ pr.facture_id }}">Encaisser</button>{% else %}<button type="button" class="btn btn-sm btn-success btn-ouvrir-prestation" data-prestation-id="{{ pr.id }}" data-patient="{{ pr.patient.nom|default:'—' }}" data-designation="{{ pr.designation }}" data-venue="{{ pr.passage.numero_venue|default:pr.passage_id|default:'—' }}" data-montant="{{ pr.montant_usd|floatformat:2 }} USD / {{ pr.montant_cdf|floatformat:2 }} CDF"><i class="fa fa-file-invoice"></i> Encaisser</button>{% endif %}</td></tr>{% empty %}<tr><td colspan="12" class="text-center text-muted">Aucun examen à facturer.</td></tr>{% endfor %}</tbody></table>
+        </div>
+        <div class="tab-pane fade" id="prestSoins">
+          <table id="dtPrestationsSoins" class="table table-sm table-bordered dt-billing"><thead><tr><th class="no-print"><input type="checkbox" class="check-all-prestations"></th><th>Patient / ID</th><th>Venue / date</th><th>Consultation / séjour</th><th>Prescription — prise en charge infirmière</th><th>Montant</th><th>Statut</th><th>Action</th></tr></thead>
+          <tbody>{% for pr in prestations_soins %}<tr><td class="no-print"><input type="checkbox" class="check-prestation" value="{{ pr.id }}"></td><td>{{ pr.patient.nom|default:'—' }} / #{{ pr.patient_id|default:'—' }}</td><td>{{ pr.passage.numero_venue|default:pr.passage_id|default:'—' }} / {{ pr.passage.created_at|date:'d/m/Y H:i'|default:'—' }}</td><td>#{{ pr.consultation_id|default:'—' }}</td><td>{{ pr.designation }}<div class="small text-muted">{{ pr.observation|default:'' }}</div></td><td>{{ pr.montant_usd|floatformat:2 }} USD / {{ pr.montant_cdf|floatformat:2 }} CDF</td><td>{{ pr.get_statut_display }}</td><td>{% if pr.paiement_attente %}<button type="button" class="btn btn-sm btn-warning btn-confirmer-paiement" data-paiement-id="{{ pr.paiement_attente.id }}">Valider l'encaissement</button>{% elif pr.facture_id %}<button type="button" class="btn btn-sm btn-primary btn-traitement-facture" data-facture-id="{{ pr.facture_id }}">Encaisser</button>{% else %}<button type="button" class="btn btn-sm btn-success btn-ouvrir-prestation" data-prestation-id="{{ pr.id }}" data-patient="{{ pr.patient.nom|default:'—' }}" data-designation="{{ pr.designation }}" data-venue="{{ pr.passage.numero_venue|default:pr.passage_id|default:'—' }}" data-montant="{{ pr.montant_usd|floatformat:2 }} USD / {{ pr.montant_cdf|floatformat:2 }} CDF">Encaisser</button>{% if pr.source_type == 'CONSOMMATION' %} <button type="button" class="btn btn-sm btn-outline-secondary btn-inclure-forfait" data-prestation-id="{{ pr.id }}" data-designation="{{ pr.designation }}">Inclure dans un forfait</button>{% endif %}{% endif %}</td></tr>{% empty %}<tr><td colspan="8" class="text-center text-muted">Aucun soin à facturer.</td></tr>{% endfor %}</tbody></table>
+        </div>
+        <div class="tab-pane fade" id="prestPharma">
+          <table id="dtPrestationsPharmacie" class="table table-sm table-bordered dt-billing"><thead><tr><th class="no-print"><input type="checkbox" class="check-all-prestations" title="Tout sélectionner"></th><th>Patient</th><th>Désignation</th><th>Montant</th><th>Statut</th><th>Action</th></tr></thead><tbody>{% for pr in prestations_pharmacie %}<tr><td class="no-print"><input type="checkbox" class="check-prestation" value="{{ pr.id }}"></td><td>{{ pr.patient.nom|default:'—' }}</td><td>{{ pr.designation }}</td><td>{{ pr.montant_usd|floatformat:2 }} USD / {{ pr.montant_cdf|floatformat:2 }} CDF</td><td>{{ pr.get_statut_display }}</td><td>{% if pr.paiement_attente %}<button type="button" class="btn btn-sm btn-warning btn-confirmer-paiement" data-paiement-id="{{ pr.paiement_attente.id }}">Valider l'encaissement</button>{% elif pr.facture_id %}<button type="button" class="btn btn-sm btn-primary btn-traitement-facture" data-facture-id="{{ pr.facture_id }}">Encaisser</button>{% else %}<button type="button" class="btn btn-sm btn-success btn-ouvrir-prestation" data-prestation-id="{{ pr.id }}" data-patient="{{ pr.patient.nom|default:'—' }}" data-designation="{{ pr.designation }}" data-venue="{{ pr.passage.numero_venue|default:pr.passage_id|default:'—' }}" data-montant="{{ pr.montant_usd|floatformat:2 }} USD / {{ pr.montant_cdf|floatformat:2 }} CDF">Encaisser</button>{% endif %}</td></tr>{% empty %}<tr><td colspan="6" class="text-center text-muted">Aucune délivrance pharmacie à facturer.</td></tr>{% endfor %}</tbody></table>
+        </div>
+        <div class="tab-pane fade" id="prestActes">
+          <table id="dtPrestationsActes" class="table table-sm table-bordered dt-billing"><thead><tr><th class="no-print"><input type="checkbox" class="check-all-prestations"></th><th>Patient</th><th>Venue / consultation</th><th>Produit / acte</th><th>Quantité</th><th>Prix unitaire</th><th>Montant</th><th>Statut</th><th>Action</th></tr></thead><tbody>{% for pr in prestations_actes %}<tr><td class="no-print"><input type="checkbox" class="check-prestation" value="{{ pr.id }}"></td><td>{{ pr.patient.nom|default:'—' }}</td><td>{{ pr.passage.numero_venue|default:pr.passage_id|default:'—' }} / #{{ pr.consultation_id|default:'—' }}</td><td>{{ pr.designation }}</td><td>{{ pr.quantite }}</td><td>{{ pr.prix_unitaire_usd|floatformat:2 }} USD / {{ pr.prix_unitaire_cdf|floatformat:2 }} CDF</td><td>{{ pr.montant_usd|floatformat:2 }} USD / {{ pr.montant_cdf|floatformat:2 }} CDF</td><td>{{ pr.get_statut_display }}</td><td>{% if pr.paiement_attente %}<button type="button" class="btn btn-sm btn-warning btn-confirmer-paiement" data-paiement-id="{{ pr.paiement_attente.id }}">Valider l'encaissement</button>{% elif pr.facture_id %}<button type="button" class="btn btn-sm btn-primary btn-traitement-facture" data-facture-id="{{ pr.facture_id }}">Encaisser</button>{% else %}<button type="button" class="btn btn-sm btn-success btn-ouvrir-prestation" data-prestation-id="{{ pr.id }}" data-patient="{{ pr.patient.nom|default:'—' }}" data-designation="{{ pr.designation }}" data-venue="{{ pr.passage.numero_venue|default:pr.passage_id|default:'—' }}" data-montant="{{ pr.montant_usd|floatformat:2 }} USD / {{ pr.montant_cdf|floatformat:2 }} CDF">Encaisser</button>{% endif %}</td></tr>{% empty %}<tr><td colspan="9" class="text-center text-muted">Aucun acte ou consommation à facturer.</td></tr>{% endfor %}</tbody></table>
+        </div>
+        <div class="tab-pane fade" id="prestVenues">
+          <table id="dtPrestationsVenues" class="table table-sm table-bordered dt-billing"><thead><tr><th>N° venue</th><th>Patient / ID</th><th>Date et heure</th><th>Service / motif</th><th>Établissement</th><th>Statut</th><th>Action</th></tr></thead>
+          <tbody>{% for p in passages_attente %}<tr><td>{{ p.numero_venue|default:p.id }}</td><td>{{ p.patient.nom }} / #{{ p.patient_id }}</td><td>{{ p.created_at|date:'d/m/Y H:i' }}</td><td>{{ p.service_soin.designation|default:'—' }} / {{ p.motif.designation|default:'—' }}</td><td>{{ p.sirccussal.designation|default:'—' }}</td><td>{{ p.get_statut_venue_display }}</td><td>{% if p.paiement_attente %}<button type="button" class="btn btn-sm btn-warning btn-confirmer-paiement" data-paiement-id="{{ p.paiement_attente.id }}">Valider l'encaissement</button>{% elif p.facture_courante %}<button type="button" class="btn btn-sm btn-primary btn-traitement-facture" data-facture-id="{{ p.facture_courante.id }}">Encaisser</button>{% else %}<button type="button" class="btn btn-sm btn-success btn-ouvrir-venue" data-passage-id="{{ p.id }}" data-patient="{{ p.patient.nom }}" data-patient-id="{{ p.patient_id }}" data-venue="{{ p.numero_venue|default:p.id }}" data-date="{{ p.created_at|date:'d/m/Y H:i' }}" data-service="{{ p.service_soin.designation|default:'—' }}" data-motif="{{ p.motif.designation|default:'—' }}" data-etablissement="{{ p.sirccussal.designation|default:'—' }}">Encaisser</button>{% endif %}</td></tr>{% empty %}<tr><td colspan="7" class="text-center text-muted">Aucune venue en attente de facturation.</td></tr>{% endfor %}</tbody></table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% elif onglet == 'factures' %}
+  <div class="card shadow mb-4">
+    <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">Factures réglées</h6></div>
+    <div class="card-body table-responsive">
+      <table id="dtFacturesPayees" class="table table-sm table-bordered dt-billing">
+        <thead><tr><th>N° facture</th><th>Patient / ID</th><th>Venue</th><th>Total</th><th>Payé</th><th>Solde</th><th>Date/heure règlement</th><th>Mode</th><th>Établissement</th><th>Action</th></tr></thead>
+        <tbody>{% for f in factures_payees %}<tr>
+          <td>{{ f.reference|default:f.id }}</td><td>{{ f.patient.nom|default:'—' }} / #{{ f.patient_id|default:'—' }}</td><td>{{ f.passage.numero_venue|default:f.passage_id|default:'—' }}</td>
+          <td>{{ f.total_usd|floatformat:2 }} USD / {{ f.total_cdf|floatformat:2 }} CDF</td><td>{{ f.paye_usd|floatformat:2 }} USD / {{ f.paye_cdf|floatformat:2 }} CDF</td><td>{{ f.reste_usd|floatformat:2 }} / {{ f.reste_cdf|floatformat:2 }}</td>
+          <td>{% for p in f.paiements.all|slice:":1" %}{{ p.date_confirmation|default:p.date_paiement|date:'d/m/Y H:i' }}{% empty %}—{% endfor %}</td>
+          <td>{% for p in f.paiements.all|slice:":1" %}{{ p.get_mode_display }}{% empty %}—{% endfor %}</td>
+          <td>{{ f.sirccussal.designation|default:'—' }}</td>
+          <td><a class="btn btn-sm btn-outline-secondary" target="_blank" href="{% url 'centremedical:facture_recu' f.id %}"><i class="fa fa-eye"></i> Consulter</a></td>
+        </tr>{% empty %}<tr><td colspan="10" class="text-center text-muted">Aucune facture entièrement réglée.</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  </div>
+  <div class="card shadow mb-4">
+    <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">Factures non réglées</h6></div>
+    <div class="card-body table-responsive">
+      <table id="dtFacturesNonReglees" class="table table-sm table-bordered dt-billing">
+        <thead><tr><th>N° facture</th><th>Patient / ID</th><th>Venue</th><th>Date création</th><th>Total</th><th>Payé</th><th>Solde</th><th>Statut</th><th>Établissement</th><th>Action</th></tr></thead>
+        <tbody>{% for f in factures_a_traiter %}<tr>
+          <td>{{ f.reference|default:f.id }}</td><td>{{ f.patient.nom|default:'—' }} / #{{ f.patient_id|default:'—' }}</td><td>{{ f.passage.numero_venue|default:f.passage_id|default:'—' }}</td>
+          <td>{{ f.created_at|date:'d/m/Y H:i' }}</td>
+          <td>{{ f.total_usd|floatformat:2 }} USD / {{ f.total_cdf|floatformat:2 }} CDF</td><td>{{ f.paye_usd|floatformat:2 }} USD / {{ f.paye_cdf|floatformat:2 }} CDF</td><td>{{ f.reste_usd|floatformat:2 }} USD / {{ f.reste_cdf|floatformat:2 }} CDF</td>
+          <td><span class="badge badge-warning">{{ f.get_statut_display }}</span></td><td>{{ f.sirccussal.designation|default:'—' }}</td>
+          <td><button type="button" class="btn btn-sm btn-primary btn-traitement-facture" data-facture-id="{{ f.id }}">Encaisser / Traiter</button></td>
+        </tr>{% empty %}<tr><td colspan="10" class="text-center text-muted">Aucune facture non réglée.</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  </div>
+
+  {% elif onglet == 'regles' %}
+  <div class="card shadow mb-4" id="formRegle">
+    <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">{% if regle_edition %}Modifier la règle tarifaire{% else %}Nouvelle règle tarifaire{% endif %}</h6></div>
+    <div class="card-body">
+      <form method="post" class="row">
+        {% csrf_token %}<input type="hidden" name="action" value="{% if regle_edition %}regle_modifier{% else %}regle_creer{% endif %}">
+        {% if regle_edition %}<input type="hidden" name="regle_id" value="{{ regle_edition.id }}">{% endif %}
+        <div class="form-group col-md-3"><label>Libellé</label><input name="libelle" class="form-control" maxlength="150" value="{{ regle_edition.libelle|default:'' }}"></div>
+        <div class="form-group col-md-3"><label>Service</label><select name="service" class="form-control"><option value="">Tous les services</option>{% for sv in services %}<option value="{{ sv.id }}" {% if regle_edition.service_id == sv.id %}selected{% endif %}>{{ sv.designation }}</option>{% endfor %}</select></div>
+        <div class="form-group col-md-3"><label>Motif</label><select name="motif" class="form-control"><option value="">Tous les motifs</option>{% for mt in motifs %}<option value="{{ mt.id }}" {% if regle_edition.motif_id == mt.id %}selected{% endif %}>{{ mt.designation }}</option>{% endfor %}</select></div>
+        <div class="form-group col-md-3"><label>Type de traitement</label><select name="type_traitement" class="form-control"><option value="">Tous les types</option>{% for tt in type_traitements %}<option value="{{ tt.id }}" {% if regle_edition.type_traitement_id == tt.id %}selected{% endif %}>{{ tt.designation|default:tt.code }}</option>{% endfor %}</select></div>
+        <div class="form-group col-md-3"><label>Type de règle</label><select name="type_regle" class="form-control">{% for code,label in regle_types %}<option value="{{ code }}" {% if regle_edition.type_regle == code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+        <div class="form-group col-md-3"><label>Montant USD</label><input name="montant_usd" type="number" step="0.01" min="0" class="form-control" value="{{ regle_edition.montant_usd|default:0 }}"></div>
+        <div class="form-group col-md-3"><label>Montant CDF</label><input name="montant_cdf" type="number" step="0.01" min="0" class="form-control" value="{{ regle_edition.montant_cdf|default:0 }}"></div>
+        <div class="form-group col-md-3"><label>Devise</label><select name="devise" class="form-control"><option value="USD" {% if regle_edition.devise == 'USD' or not regle_edition %}selected{% endif %}>USD</option><option value="FC" {% if regle_edition.devise == 'FC' %}selected{% endif %}>FC</option></select></div>
+        <div class="form-group col-md-3"><label>Début</label><input name="date_debut" type="date" class="form-control" value="{{ regle_edition.date_debut|date:'Y-m-d' }}"></div>
+        <div class="form-group col-md-3"><label>Fin</label><input name="date_fin" type="date" class="form-control" value="{{ regle_edition.date_fin|date:'Y-m-d' }}"></div>
+        <div class="form-group col-md-3 d-flex align-items-end"><div class="form-check"><input type="checkbox" name="actif" class="form-check-input" id="regleActif" {% if not regle_edition or regle_edition.actif %}checked{% endif %}><label class="form-check-label" for="regleActif">Active</label></div></div>
+        <div class="col-12 mt-2"><button class="btn btn-primary"><i class="fa fa-save"></i> Enregistrer la règle</button>{% if regle_edition %} <a class="btn btn-secondary ml-2" href="?onglet=regles">Annuler</a>{% endif %}</div>
+      </form>
+    </div>
+  </div>
+  <div class="card shadow mb-4">
+    <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">Paramètres de facturation de la société</h6></div>
+    <div class="card-body table-responsive">
+      <table id="dtParametres" class="table table-sm table-bordered dt-billing"><thead><tr><th>Société</th><th>Établissement</th><th>Moment de facturation</th><th>Paiement partiel</th><th>Exonération</th><th>Examen avant paiement</th></tr></thead>
+      <tbody>{% for p in parametres %}<tr><td>{{ p.societe }}</td><td>{{ p.etablissement|default:'Tous' }}</td><td>{{ p.get_moment_facturation_display }}</td><td>{% if p.paiement_partiel_autorise %}Oui{% else %}Non{% endif %}</td><td>{% if p.exoneration_autorisee %}Oui{% else %}Non{% endif %}</td><td>{% if p.examen_avant_paiement %}Oui{% else %}Non{% endif %}</td></tr>{% empty %}<tr><td colspan="6" class="text-center text-muted">Aucun paramètre société : les règles par défaut s'appliquent.</td></tr>{% endfor %}</tbody></table>
+    </div>
+  </div>
+  <div class="card shadow mb-4">
+    <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">Règles tarifaires actives</h6></div>
+    <div class="card-body table-responsive">
+      <table id="dtRegles" class="table table-sm table-bordered dt-billing"><thead><tr><th>Libellé / service / motif</th><th>Règle</th><th>Tarif USD</th><th>Tarif CDF</th><th>Devise</th><th>Validité</th><th>Statut</th><th>Actions</th></tr></thead>
+      <tbody>{% for r in regles %}<tr><td>{{ r.libelle|default:'—' }}<div class="small text-muted">{{ r.service.designation|default:'Tous' }} / {{ r.motif.designation|default:'Tous' }}</div></td><td>{{ r.get_type_regle_display }}</td><td>{{ r.montant_usd|floatformat:2 }}</td><td>{{ r.montant_cdf|floatformat:2 }}</td><td>{{ r.devise }}</td><td>{{ r.date_debut|date:'d/m/Y'|default:'—' }} au {{ r.date_fin|date:'d/m/Y'|default:'—' }}</td><td>{% if r.actif %}<span class="badge badge-success">Active</span>{% else %}<span class="badge badge-secondary">Inactive</span>{% endif %}</td><td class="text-nowrap"><a class="btn btn-sm btn-outline-primary" href="?onglet=regles&regle={{ r.id }}#formRegle"><i class="fa fa-edit"></i></a><form method="post" class="d-inline">{% csrf_token %}<input type="hidden" name="action" value="regle_toggle"><input type="hidden" name="regle_id" value="{{ r.id }}"><button class="btn btn-sm btn-outline-secondary">{% if r.actif %}Désactiver{% else %}Activer{% endif %}</button></form><form method="post" class="d-inline" onsubmit="return confirm('Supprimer cette règle ?');">{% csrf_token %}<input type="hidden" name="action" value="regle_supprimer"><input type="hidden" name="regle_id" value="{{ r.id }}"><button class="btn btn-sm btn-outline-danger"><i class="fa fa-trash"></i></button></form></td></tr>{% empty %}<tr><td colspan="8" class="text-center text-muted">Aucune règle tarifaire configurée.</td></tr>{% endfor %}</tbody></table>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<div class="modal fade" id="modalForfait" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog" role="document"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title">Inclure dans un forfait / traitement</h5><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button></div>
+    <div class="modal-body">
+      <p class="small">Consommation : <strong id="forfaitPrestationNom">—</strong></p>
+      <div id="forfaitMsg" class="alert alert-danger d-none"></div>
+      <label>Forfait / traitement déjà facturé</label>
+      <select id="forfaitSelect" class="form-control"><option value="">— Sélectionner —</option></select>
+      <div class="small text-muted mt-2">La consommation restera visible en détail avec la mention « Incluse dans le forfait », montant facturé 0.</div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button><button type="button" class="btn btn-primary" id="btnValiderForfait">Inclure dans le forfait</button></div>
+  </div></div>
+</div>
+<!-- Fenêtre unique de traitement financier -->
+<div class="modal fade" id="modalTraitement" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="modalTraitementTitre">Traitement de la facture</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Fermer"><span>&times;</span></button>
+      </div>
+      <div class="modal-body">
+        <div id="modalErreur" class="alert alert-danger d-none"></div>
+        <div id="modalResultat" class="alert alert-success d-none"></div>
+        <div id="modalInfos" class="border rounded p-3 mb-3 bg-light"></div>
+        <div id="modalActionCreation" class="d-none mb-3">
+          <button type="button" class="btn btn-success" id="btnCreerFacture"><i class="fa fa-file-invoice"></i> Encaisser</button>
+        </div>
+        <div id="modalFacture" class="d-none">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h6 class="font-weight-bold mb-0">Facture <span id="mfReference"></span></h6>
+            <span class="badge badge-info" id="mfStatut"></span>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-sm table-bordered">
+              <thead><tr><th>Prestation</th><th>Qté</th><th>Prix unit. USD</th><th>Prix unit. CDF</th><th>Montant USD</th><th>Montant CDF</th></tr></thead>
+              <tbody id="mfLignes"></tbody>
+            </table>
+          </div>
+          <div class="text-right mb-3">
+            <div>Total : <strong id="mfTotal"></strong></div>
+            <div>Reste à payer : <strong id="mfReste" class="text-danger"></strong></div>
+          </div>
+          <div id="mfPaiements" class="mb-3"></div>
+          <div id="mfZonePaiement" class="border-top pt-3">
+            <h6 class="font-weight-bold">Enregistrer un paiement</h6>
+            <form id="formPaiement" class="row">
+              <input type="hidden" id="pfFactureId">
+              <div class="form-group col-md-3 mb-2"><label class="small">Montant USD</label><input type="number" step="0.01" min="0" id="pfMontantUsd" class="form-control form-control-sm"></div>
+              <div class="form-group col-md-3 mb-2"><label class="small">Montant CDF</label><input type="number" step="0.01" min="0" id="pfMontantCdf" class="form-control form-control-sm"></div>
+              <div class="form-group col-md-3 mb-2"><label class="small">Mode</label><select id="pfMode" class="form-control form-control-sm"><option value="ESPECES">Espèces</option><option value="MOBILE_MONEY">Mobile money</option><option value="CARTE">Carte</option><option value="VIREMENT">Virement</option></select></div>
+              <div class="form-group col-md-3 mb-2"><label class="small">Validation</label><select id="pfConfirmer" class="form-control form-control-sm"><option value="1">Confirmer le paiement</option><option value="0">Mettre en attente</option></select></div>
+              <div class="col-12 mt-3"><button type="submit" class="btn btn-primary" id="btnPayer"><i class="fa fa-money-bill"></i> Enregistrer le paiement</button>
+                <button type="button" class="btn btn-success ml-2" id="btnPayerImprimer"><i class="fa fa-print"></i> Enregistrer et imprimer</button>
+                <button type="button" class="btn btn-outline-success ml-2" id="btnValiderSansEncaisser"><i class="fa fa-check"></i> Valider sans encaisser</button></div>
+            </form>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <a id="mfLienRecu" class="btn btn-outline-secondary d-none" target="_blank" href="#"><i class="fa fa-eye"></i> Consulter le reçu</a>
+        <a id="mfLienThermique" class="btn btn-outline-dark d-none" target="_blank" href="#"><i class="fa fa-receipt"></i> Imprimer la facture (80 mm)</a>
+        <a id="mfLienConsultation" class="btn btn-outline-primary d-none" target="_blank" href="#"><i class="fa fa-file-text"></i> Récapitulatif consultation</a>
+        <button type="button" id="btnFacturerConsultation" class="btn btn-outline-success d-none"><i class="fa fa-layer-group"></i> Facturer l'ensemble de la consultation</button>
+        <button type="button" class="btn btn-secondary" data-dismiss="modal">Fermer</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var API_URL = "{% url 'centremedical:facturation_action_api' %}";
+  var contexte = null, factureCourante = null, listenersInstallés = false;
+  function csrf() { var el = document.querySelector('input[name=csrfmiddlewaretoken]'); return el ? el.value : ''; }
+  function apiPost(params) {
+    var data = new FormData();
+    Object.keys(params).forEach(function (k) { if (Array.isArray(params[k])) { params[k].forEach(function (v) { data.append(k, v); }); } else { data.append(k, params[k]); } });
+    return fetch(API_URL, {method: 'POST', body: data, headers: {'X-CSRFToken': csrf(), 'X-Requested-With': 'XMLHttpRequest'}})
+      .then(function (r) { return r.json(); });
+  }
+  function showErreur(msg) { var e = document.getElementById('modalErreur'); e.textContent = msg || 'Erreur.'; e.classList.remove('d-none'); }
+  function showResultat(msg) { var e = document.getElementById('modalResultat'); e.textContent = msg || 'Opération réussie.'; e.classList.remove('d-none'); }
+  function hideMessages() { document.getElementById('modalErreur').classList.add('d-none'); document.getElementById('modalResultat').classList.add('d-none'); }
+  function infosHtml(lignes) { return lignes.map(function (l) { return '<div class="small mb-1"><strong>' + l[0] + ' :</strong> ' + (l[1] || '—') + '</div>'; }).join(''); }
+  function renderFacture(f) {
+    factureCourante = f;
+    document.getElementById('modalActionCreation').classList.add('d-none');
+    document.getElementById('modalFacture').classList.remove('d-none');
+    document.getElementById('mfReference').textContent = f.reference;
+    document.getElementById('mfStatut').textContent = f.statut_display;
+    var lignes = '';
+    (f.lignes || []).forEach(function (l) {
+      lignes += '<tr><td>' + l.designation + '</td><td>' + l.quantite + '</td><td>' + l.prix_unitaire_usd.toFixed(2) + '</td><td>' + l.prix_unitaire_cdf.toFixed(2) + '</td><td>' + l.montant_usd.toFixed(2) + '</td><td>' + l.montant_cdf.toFixed(2) + '</td></tr>';
+    });
+    document.getElementById('mfLignes').innerHTML = lignes || '<tr><td colspan="6" class="text-muted text-center">Aucune ligne.</td></tr>';
+    document.getElementById('mfTotal').textContent = f.total_usd.toFixed(2) + ' USD / ' + f.total_cdf.toFixed(2) + ' CDF';
+    document.getElementById('mfReste').textContent = f.reste_usd.toFixed(2) + ' USD / ' + f.reste_cdf.toFixed(2) + ' CDF';
+    document.getElementById('pfFactureId').value = f.id;
+    document.getElementById('pfMontantUsd').value = f.reste_usd > 0 ? f.reste_usd.toFixed(2) : '';
+    document.getElementById('pfMontantCdf').value = (f.reste_usd <= 0 && f.reste_cdf > 0) ? f.reste_cdf.toFixed(2) : '';
+    var lien = document.getElementById('mfLienRecu');
+    lien.href = '/centre/facturation/' + f.id + '/recu';
+    lien.classList.remove('d-none');
+    var lienTherm = document.getElementById('mfLienThermique');
+    if (lienTherm) { lienTherm.href = '/centre/facturation/' + f.id + '/thermique'; lienTherm.classList.remove('d-none'); }
+    var lienConsult = document.getElementById('mfLienConsultation');
+    var btnFC = document.getElementById('btnFacturerConsultation');
+    if (f.consultation_id) {
+        if (lienConsult) { lienConsult.href = '/centre/facturation/consultation/' + f.consultation_id + '/recap'; lienConsult.classList.remove('d-none'); }
+        if (btnFC) { btnFC.classList.remove('d-none'); btnFC.dataset.consultationId = f.consultation_id; }
+    } else {
+        if (lienConsult) { lienConsult.classList.add('d-none'); }
+        if (btnFC) { btnFC.classList.add('d-none'); }
+    }
+    var html = '';
+    if ((f.paiements || []).length) {
+      html = '<h6 class="font-weight-bold">Historique des paiements</h6><table class="table table-sm table-bordered"><thead><tr><th>Montant USD</th><th>Montant CDF</th><th>Mode</th><th>Statut</th><th>Action</th></tr></thead><tbody>';
+      f.paiements.forEach(function (p) {
+        html += '<tr><td>' + p.montant_usd.toFixed(2) + '</td><td>' + p.montant_cdf.toFixed(2) + '</td><td>' + p.mode + '</td><td>' + p.statut_display + '</td><td>' + (p.statut === 'EN_ATTENTE' ? '<button type="button" class="btn btn-sm btn-success btn-confirmer-paiement" data-paiement-id="' + p.id + '">Confirmer le paiement</button>' : '—') + '</td></tr>';
+      });
+      html += '</tbody></table>';
+    }
+    document.getElementById('mfPaiements').innerHTML = html;
+    var zone = document.getElementById('mfZonePaiement');
+    if (f.payee || f.statut === 'AUTORISEE' || (f.reste_usd <= 0 && f.reste_cdf <= 0)) { zone.classList.add('d-none'); } else { zone.classList.remove('d-none'); }
+  }
+  function fermerPuisRafraichir() { setTimeout(function () { window.location.reload(); }, 1000); }
+  function ouvrirModal() { if (window.jQuery && jQuery('#modalTraitement').modal) { jQuery('#modalTraitement').modal('show'); } }
+  function chargerFacture(id) {
+    hideMessages();
+    document.getElementById('modalTraitementTitre').textContent = 'Traitement de la facture';
+    document.getElementById('modalActionCreation').classList.add('d-none');
+    document.getElementById('modalFacture').classList.add('d-none');
+    apiPost({action: 'detail_facture', facture_id: id}).then(function (res) {
+      if (!res.ok) { showErreur(res.message); ouvrirModal(); return; }
+      document.getElementById('modalInfos').innerHTML = infosHtml([['Patient', res.facture.patient], ['Venue', res.facture.passage]]);
+      renderFacture(res.facture);
+      ouvrirModal();
+    });
+  }
+  function init() {
+    if (!window.jQuery || listenersInstallés) { return; }
+    listenersInstallés = true;
+    jQuery(document).on('click', '.btn-ouvrir-venue', function () {
+      hideMessages();
+      var b = this, btn = this;
+      contexte = {type: 'venue', passage_id: b.dataset.passageId};
+      factureCourante = null;
+      document.getElementById('modalTraitementTitre').textContent = 'Traitement de la facture';
+      document.getElementById('modalInfos').innerHTML = infosHtml([
+        ['Patient', b.dataset.patient + (b.dataset.patientId ? ' / #' + b.dataset.patientId : '')],
+        ['Venue', b.dataset.venue], ['Date et heure', b.dataset.date],
+        ['Service / motif', b.dataset.service + ' / ' + b.dataset.motif],
+        ['Établissement', b.dataset.etablissement]
+      ]);
+      document.getElementById('modalActionCreation').classList.add('d-none');
+      document.getElementById('modalFacture').classList.add('d-none');
+      document.getElementById('mfLienRecu').classList.add('d-none');
+      document.getElementById('mfLienThermique').classList.add('d-none');
+      ouvrirModal();
+      btn.disabled = true;
+      apiPost({action: 'creer_venue', passage_id: b.dataset.passageId}).then(function (res) {
+        btn.disabled = false;
+        if (!res.ok) { showErreur(res.message); return; }
+        renderFacture(res.facture);
+      }).catch(function () { btn.disabled = false; showErreur('Erreur réseau.'); });
+    });
+    jQuery(document).on('click', '.btn-ouvrir-prestation', function () {
+      hideMessages();
+      var b = this, btn = this;
+      contexte = {type: 'prestation', prestation_id: b.dataset.prestationId};
+      factureCourante = null;
+      document.getElementById('modalTraitementTitre').textContent = 'Traitement de la facture';
+      document.getElementById('modalInfos').innerHTML = infosHtml([
+        ['Patient', b.dataset.patient], ['Venue', b.dataset.venue],
+        ['Prestation', b.dataset.designation], ['Montant applicable', b.dataset.montant]
+      ]);
+      document.getElementById('modalActionCreation').classList.add('d-none');
+      document.getElementById('modalFacture').classList.add('d-none');
+      document.getElementById('mfLienRecu').classList.add('d-none');
+      document.getElementById('mfLienThermique').classList.add('d-none');
+      ouvrirModal();
+      btn.disabled = true;
+      apiPost({action: 'creer_prestation', prestation_id: b.dataset.prestationId}).then(function (res) {
+        btn.disabled = false;
+        if (!res.ok) { showErreur(res.message); return; }
+        renderFacture(res.facture);
+      }).catch(function () { btn.disabled = false; showErreur('Erreur réseau.'); });
+    });
+    jQuery(document).on('click', '.btn-traitement-facture', function () { chargerFacture(this.dataset.factureId); });
+    jQuery(document).on('click', '#btnCreerFacture', function () {
+      hideMessages();
+      if (!contexte) { return; }
+      var params = {action: contexte.type === 'venue' ? 'creer_venue' : 'creer_prestation'};
+      if (contexte.type === 'venue') { params.passage_id = contexte.passage_id; } else { params.prestation_id = contexte.prestation_id; }
+      var btn = this; btn.disabled = true;
+      apiPost(params).then(function (res) {
+        btn.disabled = false;
+        if (!res.ok) { showErreur(res.message); return; }
+        showResultat(res.message); renderFacture(res.facture);
+      }).catch(function () { btn.disabled = false; showErreur('Erreur réseau.'); });
+    });
+    jQuery(document).on('submit', '#formPaiement', function (e) {
+      e.preventDefault(); hideMessages();
+      var btn = document.getElementById('btnPayer'); btn.disabled = true;
+      apiPost({action: 'payer', facture_id: document.getElementById('pfFactureId').value,
+        montant_usd: document.getElementById('pfMontantUsd').value || '0',
+        montant_cdf: document.getElementById('pfMontantCdf').value || '0',
+        mode: document.getElementById('pfMode').value, confirmer: document.getElementById('pfConfirmer').value
+      }).then(function (res) {
+        btn.disabled = false;
+        if (!res.ok) { showErreur(res.message); return; }
+        showResultat(res.message); renderFacture(res.facture);
+        if (res.paiement_statut === 'CONFIRME') { fermerPuisRafraichir(); }
+      }).catch(function () { btn.disabled = false; showErreur('Erreur réseau.'); });
+    });
+    jQuery(document).on('change', '.check-all-prestations', function () {
+      var table = jQuery(this).closest('table');
+      table.find('.check-prestation').prop('checked', this.checked);
+    });
+    jQuery(document).on('click', '#btnValiderSansEncaisser', function () {
+      hideMessages();
+      if (!factureCourante) { return; }
+      var btn = this; btn.disabled = true;
+      apiPost({action: 'valider_sans_encaisser', facture_id: factureCourante.id}).then(function (res) {
+        btn.disabled = false;
+        if (!res.ok) { showErreur(res.message); return; }
+        showResultat(res.message); renderFacture(res.facture);
+        fermerPuisRafraichir();
+      }).catch(function () { btn.disabled = false; showErreur('Erreur réseau.'); });
+    });
+    jQuery(document).on('click', '#btnTraiterSelection', function () {
+      var ids = jQuery('.check-prestation:checked').map(function () { return this.value; }).get();
+      if (!ids.length) { alert('Sélectionnez au moins une ligne.'); return; }
+      if (ids.length === 1) {
+        var cb = jQuery('.check-prestation:checked').first();
+        var row = cb.closest('tr');
+        var btn = row.find('.btn-ouvrir-prestation, .btn-traitement-facture').first();
+        if (btn.length) { btn.trigger('click'); return; }
+      }
+      hideMessages();
+      apiPost({action: 'creer_prestations', prestation_ids: ids}).then(function (res) {
+        if (!res.ok) { alert(res.message); return; }
+        if (res.facture) {
+          document.getElementById('modalTraitementTitre').textContent = 'Traitement de la facture';
+          document.getElementById('modalInfos').innerHTML = infosHtml([
+            ['Patient', res.facture.patient], ['Venue', res.facture.passage]
+          ]);
+          renderFacture(res.facture);
+          ouvrirModal();
+        }
+      });
+    });
+    jQuery(document).on('click', '#btnPayerImprimer', function () {
+      hideMessages();
+      if (!document.getElementById('pfFactureId').value) { return; }
+      var btn = this; btn.disabled = true;
+      var fid = document.getElementById('pfFactureId').value;
+      apiPost({action: 'payer', facture_id: fid,
+        montant_usd: document.getElementById('pfMontantUsd').value || '0',
+        montant_cdf: document.getElementById('pfMontantCdf').value || '0',
+        mode: document.getElementById('pfMode').value, confirmer: '1'
+      }).then(function (res) {
+        btn.disabled = false;
+        if (!res.ok) { showErreur(res.message); return; }
+        showResultat(res.message);
+        renderFacture(res.facture);
+        window.open('/centre/facturation/' + fid + '/thermique', '_blank');
+        fermerPuisRafraichir();
+      }).catch(function () { btn.disabled = false; showErreur('Erreur réseau.'); });
+    });
+    var forfaitPrestationId = null;
+    jQuery(document).on('click', '.btn-inclure-forfait', function () {
+      hideMessages();
+      forfaitPrestationId = this.dataset.prestationId;
+      $('#forfaitPrestationNom').text(this.dataset.designation || '—');
+      $('#forfaitMsg').addClass('d-none');
+      var $sel = $('#forfaitSelect'); $sel.html('<option value="">— Sélectionner —</option>');
+      apiPost({action: 'forfaits_eligibles', prestation_id: forfaitPrestationId}).then(function (res) {
+        if (!res.ok) { $('#forfaitMsg').removeClass('d-none').text(res.message); return; }
+        (res.forfaits || []).forEach(function (f) {
+          $sel.append(jQuery('<option>').attr('value', f.id).text(f.designation + ' — ' + f.facture + ' — ' + f.patient));
+        });
+        if (!(res.forfaits || []).length) { $('#forfaitMsg').removeClass('d-none').text('Aucun forfait facturé pour ce patient.'); }
+        jQuery('#modalForfait').modal('show');
+      });
+    });
+    jQuery(document).on('click', '#btnValiderForfait', function () {
+      var fid = $('#forfaitSelect').val();
+      if (!fid) { $('#forfaitMsg').removeClass('d-none').text('Sélectionnez un forfait.'); return; }
+      var btn = this; btn.disabled = true;
+      apiPost({action: 'inclure_forfait', prestation_id: forfaitPrestationId, forfait_id: fid}).then(function (res) {
+        btn.disabled = false;
+        if (!res.ok) { $('#forfaitMsg').removeClass('d-none').text(res.message); return; }
+        jQuery('#modalForfait').modal('hide');
+        window.location.reload();
+      }).catch(function () { btn.disabled = false; });
+    });
+    jQuery(document).on('click', '#btnFacturerConsultation', function () {
+      var cid = this.dataset.consultationId; if (!cid) { return; }
+      var btn = this; btn.disabled = true; hideMessages();
+      apiPost({action: 'facturer_consultation', consultation_id: cid}).then(function (res) {
+        btn.disabled = false;
+        if (!res.ok) { showErreur(res.message); return; }
+        showResultat(res.message);
+        if (res.facture) { renderFacture(res.facture); }
+        fermerPuisRafraichir();
+      }).catch(function () { btn.disabled = false; showErreur('Erreur réseau.'); });
+    });
+    jQuery(document).on('click', '.btn-confirmer-paiement', function () {
+      hideMessages(); var btn = this; btn.disabled = true;
+      apiPost({action: 'confirmer_paiement', paiement_id: btn.dataset.paiementId}).then(function (res) {
+        btn.disabled = false;
+        if (!res.ok) { showErreur(res.message); return; }
+        showResultat(res.message); if (res.facture) { renderFacture(res.facture); }
+        fermerPuisRafraichir();
+      }).catch(function () { btn.disabled = false; showErreur('Erreur réseau.'); });
+    });
+  }
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); } else { setTimeout(init, 50); }
+  window.addEventListener('load', function () { setTimeout(init, 100); });
+})();
+</script>
+<script>
+(function () {
+  var inited = false;
+  function initBillingTables() {
+    if (inited || !window.jQuery || !jQuery.fn.DataTable) { return; }
+    inited = true;
+    var langue = {search: 'Rechercher :', lengthMenu: 'Afficher _MENU_ entrées',
+      info: 'Affichage de _START_ à _END_ sur _TOTAL_ entrées', infoEmpty: 'Aucune entrée', zeroRecords: 'Aucun résultat',
+      paginate: {first: 'Premier', previous: 'Précédent', next: 'Suivant', last: 'Dernier'}};
+    jQuery('.dt-billing').each(function () {
+      if (!this.id || jQuery.fn.DataTable.isDataTable(this)) { return; }
+      jQuery(this).DataTable({pageLength: 10, lengthMenu: [[10,25,50,100],[10,25,50,100]], language: langue, autoWidth: false, order: []});
+    });
+    jQuery('a[data-toggle="tab"]').off('shown.bs.tab.mfdt').on('shown.bs.tab.mfdt', function () {
+      var cible = jQuery(jQuery(this).attr('href'));
+      cible.find('.dt-billing').each(function () { if (jQuery.fn.DataTable.isDataTable(this)) { jQuery(this).DataTable().columns.adjust(); } });
+    });
+  }
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', initBillingTables); } else { setTimeout(initBillingTables, 100); }
+  window.addEventListener('load', function () { setTimeout(initBillingTables, 150); });
+})();
+</script>
+{% endblock %}

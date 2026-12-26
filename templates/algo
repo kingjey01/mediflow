@@ -1,0 +1,45 @@
+algo
+=============
+onglet à modifier:
+* Consultation
+  - ajouter l'age du patient dans dasn input patient
+
+  - renvoyer a l'expediteur sa consultation 
+    algo = [
+    
+     ¤ créer un localstorage pour le retransfere qui va stocker l'id du patient 
+
+     ¤ puis comparer cet id s'il existe dans le localstorage du transfert dans l'interface consultation et si oui on le supprime pour le faire reappaitre
+    ]
+
+
+* Consiltation Transférer
+  - transferer le patient vers un autre medecin en fonction du type de transfer
+     algo = [
+     ¤ modifier l'id du medecin dans la table transfer pour afficher ce dernier qu'au medecin destinateur
+
+     ] 
+
+* Examens :
+     - Afficher que le patient qui lui ait destiné 
+        algo = [
+          ¤ filtrer la requete des consultations en foction de l'id du medecin
+
+        ]
+
+* Resultat Examen
+   - afficher les resultat des examens uniquement celui dont le docteur avait prescrit
+    algo = [
+    ¤ filtrer  les resultat en fonction du docteur examinateur
+     
+    ¤ afficher tout les resultats des examens fait à une date précise  grace au filter 
+    
+    ]
+
+   * Ordonance 
+	   - Afficher une liste des ordonances déjà établie par le docteur
+	   - donner la possibilité de voir le detail des ordonance  etabli par le docteur
+	   - afficher le nom de patient lors de la création ordonance uniquement ceux qui sont attacher à lui
+
+
+(recherche a faire: flex paie)

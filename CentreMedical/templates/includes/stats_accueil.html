@@ -1,0 +1,346 @@
+{% comment %}Statistiques de l accueil, partagees par le tableau de bord et
+par l onglet Accueil de l ecran Affectation. Un seul exemplaire : les deux
+ecrans ne peuvent pas diverger. Les valeurs viennent du contexte fourni par
+le backend ; la fenetre de detail au clic (data-stat-type) est dans main.html.
+
+TÂCHE 99 — LE RÔLE DE LA SESSION CHOISIT LE JEU DE CARTES. `profil_stats` est
+posé par `CentreMedical/accueil_stats.py` : MEDECIN et SPECIALISTE ont leurs
+propres cartes, calculées sur l'utilisateur connecté ; tous les autres postes
+(Réception, Triage/Affectation, Garde…) gardent les cartes de l'établissement,
+inchangées.
+
+TÂCHE 100, §3 — LE POSTE AFFECTATION IMAGERIE a lui aussi ses cartes : examens
+du jour, affectations du jour, historique des affectations, patients à affecter,
+examens demandés et réalisés. Ce ne sont pas celles du spécialiste.{% endcomment %}
+{% if profil_stats == 'MEDECIN' %}
+{% include 'includes/stats_accueil_medecin.html' %}
+{% elif profil_stats == 'SPECIALISTE' %}
+{% include 'includes/stats_accueil_specialiste.html' %}
+{% elif profil_stats == 'AFFECTATION_IMAGERIE' %}
+{% include 'includes/stats_accueil_affectation_imagerie.html' %}
+{% elif profil_stats == 'LABORATOIRE' %}
+{% include 'includes/labo_stats_contenu.html' %}
+{% include 'includes/labo_stats_scripts.html' %}
+{% elif profil_stats == 'PHARMACIE' %}
+{% comment %}TÂCHE 131 — les indicateurs de la pharmacie vivent dans la page
+d'accueil COMMUNE, comme ceux du médecin et du spécialiste.{% endcomment %}
+{% include 'includes/stats_accueil_pharmacie.html' %}
+{% elif profil_stats == 'TRIAGE' %}
+{% include 'includes/stats_accueil_triage.html' %}
+{% elif profil_stats == 'PEC' %}
+{% include 'includes/stats_accueil_pec.html' %}
+{% else %}
+{% if profil_stats == 'RECEPTION' %}
+{% include 'includes/stats_accueil_reception_extra.html' %}
+{% endif %}
+                  <!-- Content Row -->
+                  <div class="row">
+
+                      <!-- Carte : Patients reçus -->
+                      <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-info shadow h-100 py-2 stats-card"
+                               data-stat-type="{% if profil_stats == 'RECEPTION' %}reception_historique{% else %}patients_recus{% endif %}"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-info text-uppercase mb-1">{% if profil_stats == 'RECEPTION' %}Historique des venues{% else %}Patients reçus{% endif %}
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{malade|default:0}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-info" role="progressbar"
+                                                          style="width: {{ malade|default:0 }}%" aria-valuenow="{{ malade|default:0 }}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-users fa-2x text-primary"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+
+                      <!-- Carte : Patients en consultation -->
+                      <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-info shadow h-100 py-2 stats-card"
+                               data-stat-type="patients_en_consultation"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Patients en consultation
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{en_consultation|default:0}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-info" role="progressbar"
+                                                          style="width: {{ en_consultation|default:0 }}%" aria-valuenow="{{ en_consultation|default:0 }}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-stethoscope fa-2x text-primary"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+
+                      <!-- Carte : Patients ambulatoires -->
+                      <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-info shadow h-100 py-2 stats-card"
+                               data-stat-type="patients_ambulatoires"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Patients ambulatoires
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{ambulatoire|default:0}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-info" role="progressbar"
+                                                          style="width: {{ ambulatoire|default:0 }}%" aria-valuenow="{{ ambulatoire|default:0 }}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-ambulance fa-2x text-primary"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+
+                      <!-- Carte : Patients en observation -->
+                      <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-info shadow h-100 py-2 stats-card"
+                               data-stat-type="patients_observation"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Patients en observation
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{observation|default:0}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-info" role="progressbar"
+                                                          style="width: {{ observation|default:0 }}%" aria-valuenow="{{ observation|default:0 }}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-eye fa-2x text-primary"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+
+                      <!-- Carte : Patients en hospitalisation -->
+                      <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-success shadow h-100 py-2 stats-card"
+                               data-stat-type="patients_hospitalises"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Patients en hospitalisation
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{hospitalisation|default:0}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-success" role="progressbar"
+                                                          style="width: {{ hospitalisation|default:0 }}%" aria-valuenow="{{ hospitalisation|default:0 }}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-hospital fa-2x text-primary"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+
+
+                      <!-- Carte : Patients en sortie autorisée.
+                           ÉTAT ACTUEL, comme les trois cartes de décision
+                           ci-dessus : le patient dont la DERNIÈRE décision est
+                           SORTIE_AUTORISE. Un patient n'est compté que dans une
+                           seule carte, déjà posée comme catégorie à part
+                           entière. -->
+                      <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-warning shadow h-100 py-2 stats-card"
+                               data-stat-type="patients_sortie_autorisee"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">Patient en sortie autorisée
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{sortie_autorisee|default:0}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-warning" role="progressbar"
+                                                          style="width: {{ sortie_autorisee|default:0 }}%" aria-valuenow="{{ sortie_autorisee|default:0 }}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-door-open fa-2x text-warning"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+
+
+                      <!-- Tableau comparatif des statistiques -->
+                      <div class="row">
+                        <div class="col-12">
+                            <div class="card shadow mb-4">
+                                <div class="card-header py-3 bg-primary text-white">
+                                    <h6 class="m-0 font-weight-bold"><i class="fa fa-chart-bar"></i> Comparatif Statistiques: Mois Précédent vs Mois Courant</h6>
+                                </div>
+                                <div class="card-body">
+                                    <div class="table-responsive">
+                                        <table class="table table-bordered table-hover">
+                                            <thead class="bg-light">
+                                                <tr>
+                                                    <th class="text-center">Statistique</th>
+                                                    <th class="text-center bg-secondary text-white">{{ mois_precedent|default:"Mois Précédent" }}</th>
+                                                    <th class="text-center bg-primary text-white">{{ mois_courant|default:"Mois Courant" }}</th>
+                                                    <th class="text-center">Variation</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <tr>
+                                                    <td><i class="fas fa-users text-info"></i> <strong>Patients reçus</strong></td>
+                                                    <td class="text-center">{{ malade_prev|default:0 }}</td>
+                                                    <td class="text-center font-weight-bold">{{ malade_mois|default:0 }}</td>
+                                                    <td class="text-center">
+                                                        <span class="badge badge-{% if malade_variation >= 0 %}success{% else %}danger{% endif %} p-2">
+                                                            {% if malade_variation >= 0 %}+{% endif %}{{ malade_variation|default:0 }}%
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                                <tr>
+                                                    <td><i class="fas fa-stethoscope text-info"></i> <strong>Patients en consultation</strong></td>
+                                                    <td class="text-center">{{ en_consultation_prev|default:0 }}</td>
+                                                    <td class="text-center font-weight-bold">{{ en_consultation_mois|default:0 }}</td>
+                                                    <td class="text-center">
+                                                        <span class="badge badge-{% if en_consultation_variation >= 0 %}success{% else %}danger{% endif %} p-2">
+                                                            {% if en_consultation_variation >= 0 %}+{% endif %}{{ en_consultation_variation|default:0 }}%
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                                <tr>
+                                                    <td><i class="fas fa-ambulance text-warning"></i> <strong>Patients ambulatoires</strong></td>
+                                                    <td class="text-center">{{ ambulatoire_prev|default:0 }}</td>
+                                                    <td class="text-center font-weight-bold">{{ ambulatoire_mois|default:0 }}</td>
+                                                    <td class="text-center">
+                                                        <span class="badge badge-{% if ambulatoire_variation >= 0 %}success{% else %}danger{% endif %} p-2">
+                                                            {% if ambulatoire_variation >= 0 %}+{% endif %}{{ ambulatoire_variation|default:0 }}%
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                                <tr>
+                                                    <td><i class="fas fa-eye text-info"></i> <strong>Patients en observation</strong></td>
+                                                    <td class="text-center">{{ observation_prev|default:0 }}</td>
+                                                    <td class="text-center font-weight-bold">{{ observation_mois|default:0 }}</td>
+                                                    <td class="text-center">
+                                                        <span class="badge badge-{% if observation_variation >= 0 %}success{% else %}danger{% endif %} p-2">
+                                                            {% if observation_variation >= 0 %}+{% endif %}{{ observation_variation|default:0 }}%
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                                <tr>
+                                                    <td><i class="fas fa-hospital text-primary"></i> <strong>Patients en hospitalisation</strong></td>
+                                                    <td class="text-center">{{ hospitalisation_prev|default:0 }}</td>
+                                                    <td class="text-center font-weight-bold">{{ hospitalisation_mois|default:0 }}</td>
+                                                    <td class="text-center">
+                                                        <span class="badge badge-{% if hospitalisation_variation >= 0 %}success{% else %}danger{% endif %} p-2">
+                                                            {% if hospitalisation_variation >= 0 %}+{% endif %}{{ hospitalisation_variation|default:0 }}%
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                                <tr>
+                                                    <td><i class="fas fa-door-open text-warning"></i> <strong>Patients en sortie autorisée</strong></td>
+                                                    <td class="text-center">{{ sortie_autorisee_prev|default:0 }}</td>
+                                                    <td class="text-center font-weight-bold">{{ sortie_autorisee_mois|default:0 }}</td>
+                                                    <td class="text-center">
+                                                        <span class="badge badge-{% if sortie_autorisee_variation >= 0 %}success{% else %}danger{% endif %} p-2">
+                                                            {% if sortie_autorisee_variation >= 0 %}+{% endif %}{{ sortie_autorisee_variation|default:0 }}%
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                                <tr>
+                                                    <td><i class="fas fa-exchange text-warning"></i> <strong>Cas Transférés</strong></td>
+                                                    <td class="text-center">{{ transfer_prev|default:0 }}</td>
+                                                    <td class="text-center font-weight-bold">{{ transfer_mois|default:0 }}</td>
+                                                    <td class="text-center">
+                                                        <span class="badge badge-{% if transfer_variation >= 0 %}success{% else %}danger{% endif %} p-2">
+                                                            {% if transfer_variation >= 0 %}+{% endif %}{{ transfer_variation|default:0 }}%
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                                <tr>
+                                                    <td><i class="fas fa-check-circle text-success"></i> <strong>Malades Libérés</strong></td>
+                                                    <td class="text-center">{{ libere_prev|default:0 }}</td>
+                                                    <td class="text-center font-weight-bold">{{ libere_mois|default:0 }}</td>
+                                                    <td class="text-center">
+                                                        <span class="badge badge-{% if libere_variation >= 0 %}success{% else %}danger{% endif %} p-2">
+                                                            {% if libere_variation >= 0 %}+{% endif %}{{ libere_variation|default:0 }}%
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                      </div>
+
+</div>
+{% endif %}

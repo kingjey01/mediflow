@@ -1,0 +1,24 @@
+{% comment %}BOUTON RETOUR CONTEXTUEL — demande utilisateur.
+
+Le clic revient d'abord à l'écran précédent lorsque celui-ci appartient au
+même site : les filtres, la pagination et l'état de la page précédente sont
+donc préservés par l'historique du navigateur. Si l'utilisateur arrive
+directement sur l'URL (aucun référent same-origin), le lien de secours
+`retour_url` est utilisé — jamais une redirection systématique vers l'accueil.
+
+Usage :
+  {% include 'includes/bouton_retour.html' with retour_url=url_parent %}
+{% endcomment %}
+{% url 'gestionstock:home' as retour_defaut %}
+<style>
+    /* Même retrait que le début du conteneur principal, sur toutes les pages. */
+    .bouton-retour { margin-left: 1rem; }
+    @media (max-width: 575.98px) {
+        .bouton-retour { margin-left: .5rem; }
+    }
+</style>
+<a href="{{ retour_url|default:retour_defaut }}"
+   class="btn btn-outline-secondary btn-sm bouton-retour {{ classe|default:'' }}"
+   onclick="if (document.referrer && document.referrer.indexOf(window.location.origin) === 0 && window.history.length > 1) { window.history.back(); return false; } return true;">
+    <i class="fa fa-arrow-left"></i> {{ libelle|default:'Retour' }}
+</a>

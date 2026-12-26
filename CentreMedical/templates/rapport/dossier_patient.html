@@ -1,0 +1,558 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block title %}Dossier Patient - Rapport{% endblock %}
+
+{% block breadcrumb %}
+<ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+    <li class="breadcrumb-item"><a href="#">Rapports</a></li>
+    <li class="breadcrumb-item active" aria-current="page">Dossier Patient</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- En-tête de la page -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card shadow border-left-primary">
+                <div class="card-header py-3 bg-primary">
+                    <h4 class="m-0 font-weight-bold text-white">
+                        <i class="fa fa-users mr-2"></i>
+                        Liste des Patients - Génération de Rapports
+                    </h4>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted mb-0">
+                        <i class="fa fa-info-circle mr-1"></i>
+                        Utilisez la colonne <strong>Actions</strong> pour imprimer le dossier médical complet d'un patient 
+                        ou effectuer d'autres opérations.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tableau des patients -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3 d-flex justify-content-between align-items-center bg-gradient-secondary">
+                    <h6 class="m-0 font-weight-bold text-white">
+                        <i class="fa fa-table mr-2"></i>Liste des Patients
+                    </h6>
+                    <span class="badge badge-light">
+                        <i class="fa fa-users mr-1"></i>{{ patients|length }} patient(s)
+                    </span>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-hover" id="patientsTable" width="100%" cellspacing="0">
+                            <thead class="thead-dark">
+                                <tr>
+                                    <th width="5%">#</th>
+                                    <th width="18%">Nom</th>
+                                    <th width="7%">Sexe</th>
+                                    {% comment %}Groupe sanguin et profession :
+                                    deux éléments d'IDENTITÉ du dossier patient.
+                                    Le groupe sanguin est mis en badge rouge pour
+                                    être trouvé d'un coup d'œil — c'est la
+                                    donnée qu'on cherche en urgence.{% endcomment %}
+                                    <th width="8%">Groupe sanguin</th>
+                                    <th width="10%">Profession</th>
+                                    <th width="9%">Téléphone</th>
+                                    <th width="9%">Statut</th>
+                                    <th width="10%">Date Inscription</th>
+                                    <th width="9%">Adresse</th>
+                                    <th width="15%">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for patient in patients %}
+                                <tr>
+                                    <td class="text-center">{{ forloop.counter }}</td>
+                                    <td>
+                                        <strong>{{ patient.nom|default:"N/A" }}</strong>
+                                    </td>
+                                    <td class="text-center">
+                                        {% if patient.sexe == 'M' %}
+                                            <span class="badge badge-primary"><i class="fa fa-male mr-1"></i>M</span>
+                                        {% elif patient.sexe == 'F' %}
+                                            <span class="badge badge-pink"><i class="fa fa-female mr-1"></i>F</span>
+                                        {% else %}
+                                            <span class="badge badge-secondary">{{ patient.sexe|default:"-" }}</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-center">
+                                        {% if patient.groupe_sanguin %}
+                                            <span class="badge badge-danger">{{ patient.groupe_sanguin }}</span>
+                                        {% else %}<span class="text-muted">—</span>{% endif %}
+                                    </td>
+                                    <td>{{ patient.profession|default:"—" }}</td>
+                                    <td>{{ patient.telephone|default:"N/A" }}</td>
+                                    <td class="text-center">
+                                        {% if patient.statut_libelle %}
+                                            <span class="badge {% if patient.statut_libelle == 'Agent' %}badge-success{% else %}badge-info{% endif %}">{{ patient.statut_libelle }}</span>
+                                        {% else %}
+                                            <span class="badge badge-secondary">—</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-center">{{ patient.created_at|date:"d/m/Y" }}</td>
+                                    <td>{{ patient.adresse_complete|default:"-"|truncatechars:15 }}</td>
+                                    <td class="text-center">
+                                        <div class="btn-group" role="group">
+                                            <!-- Imprimer Dossier Patient -->
+                                            <button type="button" class="btn btn-danger btn-sm btn-print-dossier" 
+                                                    data-id="{{ patient.id }}" 
+                                                    data-nom="{{ patient.nom }}"
+                                                    title="Imprimer le dossier patient complet">
+                                                <i class="fa fa-file-pdf-o mr-1"></i>Dossier
+                                            </button>
+                                            
+                                            <!-- Voir détails -->
+                                            <button type="button" class="btn btn-info btn-sm btn-view-details" 
+                                                    data-id="{{ patient.id }}"
+                                                    data-nom="{{ patient.nom }}"
+                                                    data-sexe="{{ patient.sexe }}"
+                                                    data-telephone="{{ patient.telephone }}"
+                                                    data-adresse="{{ patient.adresse_complete }}"
+                                                    data-statut="{{ patient.statut }}"
+                                                    data-date="{{ patient.created_at|date:'d/m/Y' }}"
+                                                    data-toggle="modal" data-target="#modalDetailsPatient"
+                                                    title="Voir les détails du patient">
+                                                <i class="fa fa-eye mr-1"></i>Voir
+                                            </button>
+                                            
+                                            <!-- Menu déroulant pour autres actions -->
+                                            <div class="btn-group" role="group">
+                                                <button type="button" class="btn btn-secondary btn-sm dropdown-toggle" 
+                                                        data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                                                    <i class="fa fa-ellipsis-v"></i>
+                                                </button>
+                                                <div class="dropdown-menu dropdown-menu-right">
+                                                    <a class="dropdown-item btn-consultation-history" href="#" 
+                                                       data-id="{{ patient.id }}" data-nom="{{ patient.nom }}">
+                                                        <i class="fa fa-stethoscope mr-2 text-primary"></i>Historique Consultations
+                                                    </a>
+                                                    <a class="dropdown-item btn-passage-history" href="#"
+                                                       data-id="{{ patient.id }}" data-nom="{{ patient.nom }}">
+                                                        <i class="fa fa-sign-in-alt mr-2 text-info"></i>Historique Passages
+                                                    </a>
+                                                    <a class="dropdown-item btn-etape-history" href="#"
+                                                       data-id="{{ patient.id }}" data-nom="{{ patient.nom }}">
+                                                        <i class="fa fa-list-ol mr-2 text-secondary"></i>Historique Étapes
+                                                    </a>
+                                                    <a class="dropdown-item btn-examen-history" href="#" 
+                                                       data-id="{{ patient.id }}" data-nom="{{ patient.nom }}">
+                                                        <i class="fa fa-flask mr-2 text-info"></i>Historique Examens
+                                                    </a>
+                                                    <a class="dropdown-item btn-transfert-history" href="#" 
+                                                       data-id="{{ patient.id }}" data-nom="{{ patient.nom }}">
+                                                        <i class="fa fa-exchange mr-2 text-warning"></i>Historique Transferts
+                                                    </a>
+                                                    <div class="dropdown-divider"></div>
+                                                    <a class="dropdown-item btn-diagnostic-history" href="#"
+                                                       data-id="{{ patient.id }}" data-nom="{{ patient.nom }}">
+                                                        <i class="fa fa-medkit mr-2 text-success"></i>Historique Diagnostics
+                                                    </a>
+                                                    <a class="dropdown-item btn-prescription-history" href="#"
+                                                       data-id="{{ patient.id }}" data-nom="{{ patient.nom }}">
+                                                        <i class="fa fa-file-text mr-2 text-primary"></i>Historique Prescriptions
+                                                    </a>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="8" class="text-center text-muted py-4">
+                                        <i class="fa fa-inbox fa-3x mb-3 d-block"></i>
+                                        Aucun patient enregistré
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Détails Patient -->
+<div class="modal fade" id="modalDetailsPatient" tabindex="-1" role="dialog" aria-labelledby="modalDetailsPatientLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title" id="modalDetailsPatientLabel">
+                    <i class="fa fa-user-circle mr-2"></i>Détails du Patient
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" data-dismiss="modal" aria-label="Close" onclick="$('#modalDetailsPatient').modal('hide');">
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <table class="table table-sm table-borderless">
+                            <tr>
+                                <th class="text-muted" width="40%">Nom complet</th>
+                                <td id="detail-nom" class="font-weight-bold">-</td>
+                            </tr>
+                            <tr>
+                                <th class="text-muted">Sexe</th>
+                                <td id="detail-sexe">-</td>
+                            </tr>
+                            <tr>
+                                <th class="text-muted">Téléphone</th>
+                                <td id="detail-telephone">-</td>
+                            </tr>
+                        </table>
+                    </div>
+                    <div class="col-md-6">
+                        <table class="table table-sm table-borderless">
+                            <tr>
+                                <th class="text-muted" width="40%">Statut</th>
+                                <td id="detail-statut">-</td>
+                            </tr>
+                            <tr>
+                                <th class="text-muted">Adresse</th>
+                                <td id="detail-adresse">-</td>
+                            </tr>
+                            <tr>
+                                <th class="text-muted">Date inscription</th>
+                                <td id="detail-date">-</td>
+                            </tr>
+                        </table>
+                    </div>
+                </div>
+                
+                <!-- Statistiques du patient -->
+                <hr>
+                <h6 class="font-weight-bold text-primary mb-3">
+                    <i class="fa fa-bar-chart mr-2"></i>Statistiques
+                </h6>
+                <div class="row text-center" id="statsContainer">
+                    <div class="col">
+                        <div class="border rounded p-2 bg-light">
+                            <h4 class="text-primary mb-0" id="stat-consultations">-</h4>
+                            <small class="text-muted">Consultations</small>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div class="border rounded p-2 bg-light">
+                            <h4 class="text-success mb-0" id="stat-diagnostics">-</h4>
+                            <small class="text-muted">Diagnostics</small>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div class="border rounded p-2 bg-light">
+                            <h4 class="text-info mb-0" id="stat-examens">-</h4>
+                            <small class="text-muted">Examens</small>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div class="border rounded p-2 bg-light">
+                            <h4 class="text-warning mb-0" id="stat-transferts">-</h4>
+                            <small class="text-muted">Transferts</small>
+                        </div>
+                    </div>
+                    <div class="col">
+                        <div class="border rounded p-2 bg-light">
+                            <h4 class="text-danger mb-0" id="stat-ordonnances">-</h4>
+                            <small class="text-muted">Ordonnances</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-danger" id="btnPrintFromModal">
+                    <i class="fa fa-file-pdf-o mr-2"></i>Imprimer Dossier
+                </button>
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-dismiss="modal" onclick="$('#modalDetailsPatient').modal('hide');">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Historique -->
+<div class="modal fade" id="modalHistorique" tabindex="-1" role="dialog" aria-labelledby="modalHistoriqueLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-secondary text-white">
+                <h5 class="modal-title" id="modalHistoriqueLabel">
+                    <i class="fa fa-history mr-2"></i>Historique
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" data-dismiss="modal" aria-label="Close" onclick="$('#modalHistorique').modal('hide');">
+                </button>
+            </div>
+            <div class="modal-body">
+                <div id="historiqueContent">
+                    <div class="text-center py-4">
+                        <i class="fa fa-spinner fa-spin fa-2x"></i>
+                        <p class="mt-2">Chargement...</p>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+.bg-gradient-primary {
+    background: linear-gradient(135deg, #4A6FA5 0%, #2E4A6F 100%);
+}
+.bg-gradient-secondary {
+    background: linear-gradient(135deg, #6c757d 0%, #495057 100%);
+}
+.border-left-primary {
+    border-left: 4px solid #4A6FA5;
+}
+.badge-pink {
+    background-color: #e83e8c;
+    color: white;
+}
+.btn-group .btn {
+    margin-right: 2px;
+}
+.btn-group .btn:last-child {
+    margin-right: 0;
+}
+#patientsTable tbody tr:hover {
+    background-color: #f8f9fc;
+}
+.dropdown-item i {
+    width: 20px;
+}
+.table th {
+    white-space: nowrap;
+}
+</style>
+{% endblock %}
+
+{% block script %}
+<script>
+$(document).ready(function() {
+    // Initialiser DataTable
+    var table = $('#patientsTable').DataTable({
+        "language": {
+            "url": "//cdn.datatables.net/plug-ins/1.10.24/i18n/French.json"
+        },
+        "pageLength": 10,
+        "lengthMenu": [[10, 25, 50, -1], [10, 25, 50, "Tous"]],
+        "order": [[1, "asc"]],
+        "columnDefs": [
+            { "orderable": false, "targets": [7] }
+        ],
+        "dom": '<"row"<"col-sm-12 col-md-6"l><"col-sm-12 col-md-6"f>>rtip'
+    });
+
+    var currentPatientId = null;
+    var currentPatientNom = null;
+
+    // URL de base pour les APIs
+    var basePrintUrl = "/centre/rapport/dossier-patient/print/";
+    var basePreviewUrl = "/centre/rapport/dossier-patient/preview/";
+    var baseHistoryUrl = "/centre/rapport/dossier-patient/history/";
+
+    // Imprimer Dossier Patient
+    $(document).on('click', '.btn-print-dossier', function() {
+        var patientId = $(this).attr('data-id');
+        var patientNom = $(this).attr('data-nom');
+        
+        console.log('Impression dossier - Patient ID:', patientId);
+        // Ouvrir directement le PDF dans un nouvel onglet
+        window.open(basePrintUrl + patientId + '/', '_blank');
+    });
+
+    // Voir détails du patient
+    $(document).on('click', '.btn-view-details', function() {
+        currentPatientId = $(this).attr('data-id');
+        currentPatientNom = $(this).attr('data-nom');
+        var nom = $(this).attr('data-nom');
+        var sexe = $(this).attr('data-sexe');
+        var telephone = $(this).attr('data-telephone');
+        var adresse = $(this).attr('data-adresse');
+        var statut = $(this).attr('data-statut');
+        var date = $(this).attr('data-date');
+
+        console.log('Voir détails - Patient ID:', currentPatientId);
+        console.log('Données:', {nom, sexe, telephone, adresse, statut, date});
+
+        // Remplir les détails
+        $('#detail-nom').text(nom || 'N/A');
+        $('#detail-sexe').text(sexe == 'M' ? 'Masculin' : sexe == 'F' ? 'Féminin' : (sexe || 'N/A'));
+        $('#detail-telephone').text(telephone || 'N/A');
+        $('#detail-adresse').text(adresse || 'N/A');
+        $('#detail-statut').text(statut || 'N/A');
+        $('#detail-date').text(date || 'N/A');
+
+        // Charger les statistiques
+        loadPatientStats(currentPatientId);
+    });
+
+    // Imprimer depuis le modal
+    $('#btnPrintFromModal').click(function() {
+        if (currentPatientId) {
+            console.log('Impression depuis modal - Patient ID:', currentPatientId);
+            window.open(basePrintUrl + currentPatientId + '/', '_blank');
+            $('#modalDetailsPatient').modal('hide');
+        }
+    });
+
+    // Charger les statistiques du patient
+    function loadPatientStats(patientId) {
+        $('#stat-consultations, #stat-diagnostics, #stat-examens, #stat-transferts, #stat-ordonnances').text('-');
+        
+        console.log('Chargement stats pour patient:', patientId);
+        
+        $.ajax({
+            url: basePreviewUrl,
+            type: 'GET',
+            data: { patient_id: patientId },
+            success: function(response) {
+                console.log('Stats reçues:', response);
+                $('#stat-consultations').text(response.stats.consultations);
+                $('#stat-diagnostics').text(response.stats.diagnostics);
+                $('#stat-examens').text(response.stats.examens);
+                $('#stat-transferts').text(response.stats.transferts);
+                $('#stat-ordonnances').text(response.stats.ordonnances || 0);
+            },
+            error: function(xhr, status, error) {
+                console.error('Erreur stats:', error);
+                $('#stat-consultations, #stat-diagnostics, #stat-examens, #stat-transferts, #stat-ordonnances').text('?');
+            }
+        });
+    }
+
+    // Historique Consultations
+    $(document).on('click', '.btn-consultation-history', function(e) {
+        e.preventDefault();
+        var patientId = $(this).attr('data-id');
+        var patientNom = $(this).attr('data-nom');
+        console.log('Historique consultations - Patient:', patientId, patientNom);
+        showHistorique('consultations', patientId, patientNom);
+    });
+
+    // Historique Examens
+    $(document).on('click', '.btn-examen-history', function(e) {
+        e.preventDefault();
+        var patientId = $(this).attr('data-id');
+        var patientNom = $(this).attr('data-nom');
+        console.log('Historique examens - Patient:', patientId, patientNom);
+        showHistorique('examens', patientId, patientNom);
+    });
+
+    // Historique Transferts
+    $(document).on('click', '.btn-transfert-history', function(e) {
+        e.preventDefault();
+        var patientId = $(this).attr('data-id');
+        var patientNom = $(this).attr('data-nom');
+        console.log('Historique transferts - Patient:', patientId, patientNom);
+        showHistorique('transferts', patientId, patientNom);
+    });
+
+    // Historique Diagnostics
+    $(document).on('click', '.btn-diagnostic-history', function(e) {
+        e.preventDefault();
+        var patientId = $(this).attr('data-id');
+        var patientNom = $(this).attr('data-nom');
+        console.log('Historique diagnostics - Patient:', patientId, patientNom);
+        showHistorique('diagnostics', patientId, patientNom);
+    });
+
+    // Historique Prescriptions
+    $(document).on('click', '.btn-prescription-history', function(e) {
+        e.preventDefault();
+        var patientId = $(this).attr('data-id');
+        var patientNom = $(this).attr('data-nom');
+        console.log('Historique prescriptions - Patient:', patientId, patientNom);
+        showHistorique('prescriptions', patientId, patientNom);
+    });
+
+    // Historique Passages
+    $(document).on('click', '.btn-passage-history', function(e) {
+        e.preventDefault();
+        showHistorique('passages', $(this).attr('data-id'), $(this).attr('data-nom'));
+    });
+
+    // Historique Étapes
+    $(document).on('click', '.btn-etape-history', function(e) {
+        e.preventDefault();
+        showHistorique('etapes', $(this).attr('data-id'), $(this).attr('data-nom'));
+    });
+
+    // Fonction pour afficher l'historique
+    function showHistorique(type, patientId, patientNom) {
+        var titles = {
+            'consultations': 'Historique des Consultations',
+            'passages': 'Historique des Passages',
+            'etapes': 'Historique des Étapes',
+            'examens': 'Historique des Examens',
+            'transferts': 'Historique des Transferts',
+            'diagnostics': 'Historique des Diagnostics',
+            'prescriptions': 'Historique des Prescriptions'
+        };
+        var icons = {
+            'consultations': 'fa-stethoscope text-primary',
+            'passages': 'fa-sign-in-alt text-info',
+            'etapes': 'fa-list-ol text-secondary',
+            'examens': 'fa-flask text-info',
+            'transferts': 'fa-exchange text-warning',
+            'diagnostics': 'fa-medkit text-success',
+            'prescriptions': 'fa-file-text text-primary'
+        };
+
+        $('#modalHistoriqueLabel').html('<i class="fa ' + icons[type] + ' mr-2"></i>' + titles[type] + ' - ' + patientNom);
+        $('#historiqueContent').html('<div class="text-center py-4"><i class="fa fa-spinner fa-spin fa-2x"></i><p class="mt-2">Chargement...</p></div>');
+        $('#modalHistorique').modal('show');
+
+        console.log('Chargement historique:', type, 'pour patient:', patientId);
+
+        // Charger les données
+        $.ajax({
+            url: baseHistoryUrl,
+            type: 'GET',
+            data: { patient_id: patientId, type: type },
+            success: function(response) {
+                console.log('Historique reçu:', response);
+                var html = '';
+                if (response.data && response.data.length > 0) {
+                    html = '<div class="list-group">';
+                    response.data.forEach(function(item) {
+                        html += '<div class="list-group-item">';
+                        html += '<div class="d-flex w-100 justify-content-between">';
+                        html += '<h6 class="mb-1">' + item.title + '</h6>';
+                        html += '<small class="text-muted">' + item.date + '</small>';
+                        html += '</div>';
+                        if (item.subtitle) {
+                            html += '<p class="mb-1 text-muted small">' + item.subtitle + '</p>';
+                        }
+                        if (item.badge) {
+                            html += '<span class="badge badge-' + item.badge_class + '">' + item.badge + '</span>';
+                        }
+                        html += '</div>';
+                    });
+                    html += '</div>';
+                } else {
+                    html = '<div class="text-center py-4 text-muted">';
+                    html += '<i class="fa fa-inbox fa-3x mb-3 d-block"></i>';
+                    html += '<p>Aucun enregistrement trouvé</p>';
+                    html += '</div>';
+                }
+                $('#historiqueContent').html(html);
+            },
+            error: function(xhr, status, error) {
+                console.error('Erreur historique:', error, xhr.responseText);
+                $('#historiqueContent').html('<div class="alert alert-danger"><i class="fa fa-exclamation-triangle mr-2"></i>Erreur lors du chargement des données: ' + error + '</div>');
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

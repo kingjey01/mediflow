@@ -1,0 +1,28 @@
+{% comment %}MENU DE LA RÉCEPTION — activité d'accueil d'un côté, paramètres de
+l'autre. « Options antécédents » est un réglage et vit donc sous Paramètres,
+comme dans les menus Médecin, Prise en charge et Triage.{% endcomment %}
+{% with url_courante=request.resolver_match.url_name %}
+<a class="nav-link {% if url_courante == 'createpatient' %}active{% endif %}"
+   href="{% url 'centremedical:createpatient' %}"><i class="fas fa-user"></i><span>Enregistrement Malade</span></a>
+<a class="nav-link {% if url_courante == 'patients_enregistres' %}active{% endif %}"
+   href="{% url 'centremedical:patients_enregistres' %}"><i class="fas fa-users"></i><span>Patients enregistrés</span></a>
+<a class="nav-link {% if url_courante == 'rendez_vous' %}active{% endif %}"
+   href="{% url 'centremedical:rendez_vous' %}"><i class="fas fa-fw fa-calendar-check"></i><span>Rendez-vous</span></a>
+<a class="nav-link {% if url_courante == 'consultations_en_cours' %}active{% endif %}"
+   href="{% url 'centremedical:consultations_en_cours' %}"><i class="fa fa-folder-open"></i><span>Progression consultation</span></a>
+<a class="nav-link {% if url_courante == 'rapports_reception' %}active{% endif %}"
+   href="{% url 'centremedical:rapports_reception' %}">
+    <i class="fas fa-fw fa-chart-bar"></i><span>Rapports</span>
+</a>
+
+<div class="dropdown show">
+    <a class="nav-link dropdown-toggle {% if url_courante == 'antecedent_options' %}active{% endif %}"
+       href="#" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+        <i class="fas fa-fw fa-cog"></i><span style="margin-left:5px">Paramètres</span>
+    </a>
+    <ul class="dropdown-menu">
+        <li><a class="dropdown-item {% if url_courante == 'antecedent_options' %}active{% endif %}"
+               href="{% url 'centremedical:antecedent_options' %}"><i class="fas fa-fw fa-list mr-2"></i>Gestion des antécédents</a></li>
+    </ul>
+</div>
+{% endwith %}

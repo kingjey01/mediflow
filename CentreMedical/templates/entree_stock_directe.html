@@ -1,0 +1,582 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block style %}
+<link href="{% static 'assets/vendor_components/select2/dist/css/select2.min.css' %}" rel="stylesheet">
+<link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet">
+{% endblock %}
+
+{% block title %}
+<h3>Entrée de stock</h3>
+<ol class="breadcrumb" style="background: transparent">
+    <li class="breadcrumb-item"><a href="{% url 'gestionstock:home' %}"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+    <li class="breadcrumb-item">Produits</li>
+    <li class="breadcrumb-item active">Entrée de stock</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+{% comment %}TÂCHE 126, §2 — ENTRÉE DE STOCK DIRECTE.
+
+Sous-onglet de « Produits ». Il enregistre un mouvement d'entrée SANS commande :
+le produit doit déjà exister au catalogue du poste, et aucun produit n'est créé
+ici. Le formulaire ne manipule aucune quantité de stock directement — il écrit
+un `Fmvts`, comme la réception d'une commande, et le stock (somme des
+mouvements) suit.
+
+L'emballage et le stock actuel sont AFFICHÉS, jamais saisis : ils viennent du
+produit choisi, par l'endpoint `entree_stock_produit`.
+{% endcomment %}
+<div class="container-fluid">
+
+    {% comment %}TÂCHE 146 — DEUX ESPACES : la saisie/le stock, puis l'historique
+    complet des entrées directes dans son propre onglet.{% endcomment %}
+    <ul class="nav nav-tabs mb-3" role="tablist">
+        <li class="nav-item">
+            <a class="nav-link active" data-toggle="tab" href="#ongletEntreeStock" role="tab">
+                <i class="fas fa-arrow-down"></i> Entrée de stock
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" data-toggle="tab" href="#ongletEntreeDirecte" role="tab">
+                <i class="fas fa-list"></i> Entrée directe
+            </a>
+        </li>
+    </ul>
+    <div class="tab-content">
+    <div class="tab-pane fade show active" id="ongletEntreeStock" role="tabpanel">
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">Entrée de stock directe</h6>
+        </div>
+        <div class="card-body">
+            <div id="entreeMsg" class="d-none"></div>
+
+            <form id="entreeForm" method="post" action="#">
+                {% csrf_token %}
+                <input type="hidden" name="jeton" id="entreeJeton" value="{{ jeton }}">
+
+                <div class="form-row">
+                    <div class="col-12 col-md-4 mb-2">
+                        <label for="produit">Produit</label>
+                        <select name="produit" id="produit" required
+                                class="form-control select2 w-100">
+                            <option value="">— Sélectionner un produit —</option>
+                            {% for p in produits %}
+                            <option value="{{ p.article }}">{{ p.designation }}</option>
+                            {% endfor %}
+                        </select>
+                        <small class="text-muted">
+                            Seuls les produits déjà enregistrés dans votre catalogue sont proposés.
+                        </small>
+                    </div>
+                    <div class="col-12 col-md-4 mb-2">
+                        <label for="entreeEmballage">Emballage</label>
+                        <input type="text" id="entreeEmballage" class="form-control" readonly>
+                    </div>
+                    <div class="col-12 col-md-4 mb-2">
+                        <label for="entreeStock">Stock actuel</label>
+                        <input type="text" id="entreeStock" class="form-control" readonly>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="col-12 col-md-4 mb-2">
+                        <label for="entreeQuantite">Quantité reçue</label>
+                        <input type="text" name="quantite" id="entreeQuantite"
+                               required class="form-control">
+                    </div>
+                    <div class="col-12 col-md-4 mb-2">
+                        <label for="entreeDate">Date de l'opération</label>
+                        <input type="date" id="entreeDate" class="form-control"
+                               value="{% now 'Y-m-d' %}" readonly>
+                    </div>
+                    <div class="col-12 col-md-4 mb-2">
+                        <label for="entreePrixCdf">Prix d'achat CDF</label>
+                        <input type="text" id="entreePrixCdf" name="prix_achat_cdf"
+                               class="form-control" placeholder="Nouveau coût d'acquisition">
+                        <small class="text-muted">Rempli avec le prix actuel ;
+                            modifiable si le coût a changé.</small>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="col-12 col-md-4 mb-2">
+                        <label for="entreeMotif">Motif ou référence</label>
+                        <input type="text" name="motif" id="entreeMotif" required
+                               maxlength="100" class="form-control"
+                               placeholder="Ex. : don, retour, régularisation…">
+                    </div>
+                    <div class="col-12 col-md-4 mb-2">
+                        <label for="entreeLot">Numéro de lot</label>
+                        <input type="text" name="numero_lot" id="entreeLot"
+                               maxlength="50" class="form-control"
+                               placeholder="Facultatif">
+                    </div>
+                    <div class="col-12 col-md-4 mb-2">
+                        <label for="entreeExpiration">Date d'expiration</label>
+                        <input type="date" name="date_expiration"
+                               id="entreeExpiration" class="form-control">
+                        <small class="text-muted">Facultative : tous les lots
+                            n'en portent pas.</small>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="col-12 col-md-4 mb-2">
+                        <label for="entreeReception">Date de réception</label>
+                        <input type="date" name="date_reception"
+                               id="entreeReception" class="form-control"
+                               value="{% now 'Y-m-d' %}" required>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="col-12 d-flex flex-wrap align-items-center mt-2">
+                        <button type="submit" id="entreeValider"
+                                class="btn btn-success mr-2 mb-2">
+                            <i class="fas fa-check"></i> Enregistrer l'entrée
+                        </button>
+                        <button type="reset" id="entreeReinitialiser"
+                                class="btn btn-outline-secondary mb-2">
+                            <i class="fas fa-undo"></i> Réinitialiser
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    {% comment %}TÂCHE 135 — STOCK ACTUEL, SOUS LE FORMULAIRE D'ENTRÉE.
+
+    La source est la même que `getstockproduit` : la somme des mouvements
+    (entrées par commande `ACH`, entrées directes `ENTD`, transferts, retours)
+    moins les sorties. Aucune colonne de stock n'est maintenue en parallèle.
+    Le tableau se recharge après CHAQUE entrée validée.{% endcomment %}
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 d-flex justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-boxes"></i> Stock actuel par produit
+            </h6>
+            <button type="button" id="entreeStockRafraichir"
+                    class="btn btn-sm btn-outline-secondary">
+                <i class="fas fa-sync"></i> Rafraîchir
+            </button>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table id="entreeStockTable"
+                       class="table table-bordered table-striped table-hover"
+                       style="width:100%">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                            <th>Produit</th>
+                            <th>Emballage</th>
+                            <th class="text-right">Stock</th>
+                            <th class="text-right">Seuil</th>
+                            <th>État</th>
+                            <th class="text-right">Prix d'achat</th>
+                            <th class="text-right">Valeur</th>
+                            <th>Dernière entrée</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            <small class="text-muted">
+                Quantités calculées à partir des mouvements réels du poste :
+                entrées par commande et entrées directes comprises.
+            </small>
+        </div>
+    </div>
+
+    </div><!-- /ongletEntreeStock -->
+    <div class="tab-pane fade" id="ongletEntreeDirecte" role="tabpanel">
+
+    {% comment %}TÂCHE 146 — L'HISTORIQUE COMPLET DANS SON ONGLET.
+    DataTable server-side : recherche et pagination portent sur TOUTES les
+    entrées accessibles, pas sur les seules lignes déjà chargées.{% endcomment %}
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-history"></i> Entrées directes
+            </h6>
+        </div>
+        <div class="card-body">
+            <div class="form-row align-items-end mb-2">
+                <div class="col-6 col-md-3">
+                    <label class="small mb-1" for="entFiltreDu">Du</label>
+                    <input type="date" id="entFiltreDu" class="form-control form-control-sm">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="small mb-1" for="entFiltreAu">Au</label>
+                    <input type="date" id="entFiltreAu" class="form-control form-control-sm">
+                </div>
+                <div class="col-12 col-md-3">
+                    <button type="button" id="entFiltreAppliquer"
+                            class="btn btn-sm btn-outline-primary">
+                        <i class="fas fa-filter"></i> Filtrer
+                    </button>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table id="entreesDirectesTable"
+                       class="table table-bordered table-striped table-hover"
+                       style="width:100%">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                            <th>Date</th>
+                            <th>Référence</th>
+                            <th>Produit</th>
+                            <th>Emballage</th>
+                            <th class="text-right">Quantité</th>
+                            <th>Lot</th>
+                            <th>Expiration</th>
+                            <th>Agence</th>
+                            <th>Utilisateur</th>
+                            <th>Motif / référence</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            <small class="text-muted">
+                Historique complet : la recherche et la pagination sont faites
+                côté serveur sur toutes les entrées accessibles.
+            </small>
+        </div>
+    </div>
+    </div><!-- /ongletEntreeDirecte -->
+    </div><!-- /tab-content -->
+</div>
+
+<div class="modal fade" id="modalModifierEntree" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-pen"></i> Modifier l'entrée de stock</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="editEntreeId">
+                <div class="form-group">
+                    <label for="editProduit">Produit</label>
+                    <select id="editProduit" class="form-control">
+                        {% for p in produits %}
+                        <option value="{{ p.article }}"
+                                data-emballage="{{ p.emballagee_id|default:'' }}"
+                                data-emballage-libelle="{{ p.emballagee.designation|default:'' }}">
+                            {{ p.designation }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-row">
+                    <div class="col-md-6 form-group">
+                        <label for="editEmballage">Conditionnement</label>
+                        <input type="text" id="editEmballage" class="form-control" readonly>
+                    </div>
+                    <div class="col-md-6 form-group">
+                        <label for="editQuantite">Quantité entrée</label>
+                        <input type="text" id="editQuantite" class="form-control">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="col-md-6 form-group">
+                        <label for="editDate">Date de réception</label>
+                        <input type="date" id="editDate" class="form-control">
+                    </div>
+                    <div class="col-md-6 form-group">
+                        <label for="editLot">Numéro de lot</label>
+                        <input type="text" id="editLot" class="form-control" maxlength="50">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="col-md-6 form-group">
+                        <label for="editExpiration">Date d'expiration</label>
+                        <input type="date" id="editExpiration" class="form-control">
+                    </div>
+                    <div class="col-md-6 form-group">
+                        <label for="editMotif">Motif / référence</label>
+                        <input type="text" id="editMotif" class="form-control" maxlength="250">
+                    </div>
+                </div>
+                <div class="alert alert-info py-2 mb-0 small">
+                    Le stock est corrigé du <strong>delta</strong> : 10 → 15 ajoute
+                    5 unités, jamais 15. La correction est refusée si des sorties
+                    déjà enregistrées en dépendent.
+                </div>
+                <div id="editEntreeMsg" class="small mt-2"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-primary" id="btnEnregistrerEntree">
+                    Enregistrer la correction
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+$(function () {
+    if (typeof initSelect2 === 'function') { initSelect2(); }
+
+    // TÂCHE 135 — TABLEAU DU STOCK. Le serveur renvoie une ligne PAR PRODUIT,
+    // calculée depuis les mouvements ; DataTables assure recherche et pagination.
+    var stockTable = null;
+    function nombre2(valeur) {
+        var n = parseFloat(valeur);
+        return isFinite(n) ? n.toFixed(2) : '0.00';
+    }
+    if ($.fn.DataTable && $('#entreeStockTable').length) {
+        stockTable = $('#entreeStockTable').DataTable({
+            ajax: {
+                url: '{% url "centremedical:entree_stock_tableau" %}',
+                dataSrc: 'data'
+            },
+            columns: [
+                {data: 'designation'},
+                {data: 'emballage', defaultContent: '—'},
+                {data: 'stock', className: 'text-right'},
+                {data: 'seuil', className: 'text-right',
+                 render: function (d) { return nombre2(d); }},
+                {data: 'statut', render: function (d) {
+                    var classe = d === 'RUPTURE' ? 'badge-danger'
+                               : d === 'ALERTE' ? 'badge-warning'
+                               : 'badge-success';
+                    return '<span class="badge ' + classe + '">' + d + '</span>';
+                }},
+                {data: 'prix_achat', className: 'text-right',
+                 render: function (d) { return nombre2(d); }},
+                {data: 'valeur', className: 'text-right',
+                 render: function (d) { return nombre2(d); }},
+                {data: 'derniere_entree', defaultContent: '—'}
+            ],
+            order: [[0, 'asc']],
+            pageLength: 25,
+            lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'Tout']],
+            language: {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'},
+            responsive: true
+        });
+    }
+    $('#entreeStockRafraichir').on('click', function () {
+        if (stockTable) { stockTable.ajax.reload(null, false); }
+    });
+
+    // TÂCHE 146 — HISTORIQUE DES ENTRÉES DIRECTES, PAGINATION SERVEUR.
+    function entEsc(t) { return $('<div>').text(t == null ? '' : t).html(); }
+    var entreesTable = null;
+    if ($.fn.DataTable && $('#entreesDirectesTable').length) {
+        entreesTable = $('#entreesDirectesTable').DataTable({
+            processing: true,
+            serverSide: true,
+            ajax: {url: '{% url "centremedical:entrees_directes_data" %}',
+                   type: 'GET',
+                   data: function (d) {
+                       d.date_debut = $('#entFiltreDu').val() || '';
+                       d.date_fin = $('#entFiltreAu').val() || '';
+                   }},
+            columns: [
+                {data: 'date'},
+                {data: 'reference'},
+                {data: 'produit'},
+                {data: 'emballage'},
+                {data: 'quantite', className: 'text-right'},
+                {data: 'lot'},
+                {data: 'expiration'},
+                {data: 'agence'},
+                {data: 'user'},
+                {data: 'motif'},
+                {data: null, orderable: false, render: function (d, t, r) {
+                    return '<button type="button" class="btn btn-sm btn-outline-primary btn-modifier-entree"'
+                         + ' data-entree="' + r.id + '"'
+                         + ' data-produit="' + entEsc(r.article) + '"'
+                         + ' data-emballage="' + entEsc(r.emballage_id) + '"'
+                         + ' data-quantite="' + entEsc(r.quantite) + '"'
+                         + ' data-date="' + entEsc(r.date_iso) + '"'
+                         + ' data-lot="' + entEsc(r.lot_raw) + '"'
+                         + ' data-expiration="' + entEsc(r.expiration_iso) + '"'
+                         + ' data-motif="' + entEsc(r.motif) + '">'
+                         + '<i class="fas fa-pen"></i> Modifier</button>';
+                }}
+            ],
+            order: [[0, 'desc']],
+            pageLength: 25,
+            lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'Tout']],
+            language: {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'}
+        });
+    }
+    $('#entFiltreAppliquer').on('click', function () {
+        if (entreesTable) { entreesTable.ajax.reload(); }
+    });
+    // Un tableau construit dans un onglet masqué a des largeurs écrasées.
+    $('a[data-toggle="tab"]').on('shown.bs.tab', function (e) {
+        if ($(e.target).attr('href') === '#ongletEntreeDirecte' && entreesTable) {
+            entreesTable.columns.adjust();
+        }
+    });
+
+    function message(type, texte) {
+        $('#entreeMsg')
+            .removeClass('d-none alert alert-success alert-danger alert-warning')
+            .addClass('alert alert-' + type)
+            .text(texte);
+    }
+
+    function reinitialiserChamps() {
+        $('#entreeEmballage').val('');
+        $('#entreeStock').val('');
+        $('#entreeQuantite').val('');
+        $('#entreePrixCdf').val('');
+        $('#entreeMotif').val('');
+        $('#entreeLot').val('');
+        $('#entreeExpiration').val('');
+    }
+
+    // LE PRODUIT CHOISI COMMANDE L'EMBALLAGE ET LE STOCK : ils sont lus au
+    // serveur, jamais devinés à l'écran.
+    $('#produit').on('change', function () {
+        var code = $(this).val();
+        reinitialiserChamps();
+        if (!code) { return; }
+        $.getJSON('{% url "centremedical:entree_stock_produit" %}',
+                  {produit: code}, function (d) {
+            if (d.error) { message('danger', d.error); return; }
+            $('#entreeEmballage').val(d.emballage || d.emballage_id || '—');
+            $('#entreeStock').val(d.stock == null ? '—' : d.stock);
+            $('#entreePrixCdf').val(d.prix_achat_cdf == null ? '' : d.prix_achat_cdf);
+        }).fail(function (xhr) {
+            var d = xhr.responseJSON || {};
+            message('danger', d.error || "Le produit n'a pas pu être chargé.");
+        });
+    });
+
+    $('#entreeForm').on('submit', function (e) {
+        e.preventDefault();
+        var $btn = $('#entreeValider');
+        if ($btn.prop('disabled')) { return; }
+
+        var produit = $('#produit').val();
+        var quantite = $('#entreeQuantite').val();
+        var motif = $('#entreeMotif').val();
+        if (!produit) { message('danger', 'Sélectionnez un produit.'); return; }
+        if (!quantite) { message('danger', 'Saisissez la quantité reçue.'); return; }
+        if (!$.trim(motif)) { message('warning', 'Indiquez le motif ou la référence.'); return; }
+
+        $btn.prop('disabled', true).html(
+            '<i class="fas fa-spinner fa-spin"></i> Enregistrement…');
+
+        $.ajax({
+            url: '{% url "centremedical:entree_stock_directe" %}',
+            type: 'POST',
+            data: {
+                csrfmiddlewaretoken: $('input[name="csrfmiddlewaretoken"]').val(),
+                jeton: $('#entreeJeton').val(),
+                produit: produit,
+                quantite: quantite,
+                motif: motif,
+                numero_lot: $('#entreeLot').val(),
+                date_expiration: $('#entreeExpiration').val(),
+                date_reception: $('#entreeReception').val(),
+                prix_achat_cdf: $('#entreePrixCdf').val()
+            },
+            success: function (d) {
+                if (d.id !== '1') {
+                    message('danger', d.error || "L'entrée n'a pas été enregistrée.");
+                    return;
+                }
+                // Le stock affiché devient le stock APRÈS l'entrée, et un
+                // nouveau jeton permet une saisie suivante sans recharger.
+                $('#entreeStock').val(d.stock);
+                $('#entreeQuantite').val('');
+                $('#entreeMotif').val('');
+                $('#entreeJeton').val(d.jeton);
+                message('success', d.msg + ' Référence : ' + d.reference
+                        + ' — stock actuel : ' + d.stock + '.');
+                // TÂCHE 135 — la ligne du produit est immédiatement à jour.
+                if (stockTable) { stockTable.ajax.reload(null, false); }
+            },
+            error: function (xhr) {
+                var d = xhr.responseJSON || {};
+                message('danger', d.error || "L'entrée n'a pas été enregistrée.");
+            },
+            complete: function () {
+                $btn.prop('disabled', false).html(
+                    '<i class="fas fa-check"></i> Enregistrer l\'entrée');
+            }
+        });
+    });
+
+    // Réinitialiser vide le formulaire ; le stock affiché est rechargé pour
+    // rester juste après l'opération précédente.
+    $('#entreeReinitialiser').on('click', function () {
+        setTimeout(function () { $('#produit').trigger('change'); }, 0);
+    });
+
+    // ===== TÂCHE 145, ÉTAPE 4 — MODIFIER UNE ENTRÉE =====================
+    function majEmballageEdite() {
+        var $opt = $('#editProduit option:selected');
+        $('#editEmballage').val($opt.data('emballage-libelle') || $opt.data('emballage') || '—');
+    }
+
+    $(document).on('click', '.btn-modifier-entree', function () {
+        var $b = $(this);
+        $('#editEntreeId').val($b.data('entree'));
+        $('#editProduit').val(String($b.data('produit') || ''));
+        $('#editQuantite').val($b.data('quantite'));
+        $('#editDate').val($b.data('date') || '');
+        $('#editLot').val($b.data('lot') || '');
+        $('#editExpiration').val($b.data('expiration') || '');
+        $('#editMotif').val($b.data('motif') || '');
+        $('#editEntreeMsg').removeClass('text-danger text-success').text('');
+        majEmballageEdite();
+        $('#modalModifierEntree').modal('show');
+    });
+
+    $('#editProduit').on('change', majEmballageEdite);
+
+    $('#btnEnregistrerEntree').on('click', function () {
+        var $btn = $(this);
+        if ($btn.prop('disabled')) { return; }
+        var charge = {
+            entree_id: parseInt($('#editEntreeId').val(), 10),
+            produit: $('#editProduit').val() || '',
+            emballage: $('#editProduit option:selected').data('emballage') || '',
+            quantite: $('#editQuantite').val() || '',
+            date_reception: $('#editDate').val() || '',
+            numero_lot: $('#editLot').val() || '',
+            date_expiration: $('#editExpiration').val() || '',
+            motif: $('#editMotif').val() || ''
+        };
+        $btn.prop('disabled', true);
+        $.ajax({
+            url: '{% url "centremedical:modifier_entree_stock" %}',
+            type: 'POST',
+            contentType: 'application/json',
+            headers: {'X-CSRFToken': $('input[name="csrfmiddlewaretoken"]').val()},
+            data: JSON.stringify(charge)
+        }).done(function (d) {
+            if (d && d.error) {
+                $('#editEntreeMsg').addClass('text-danger').text(d.error);
+                return;
+            }
+            $('#modalModifierEntree').modal('hide');
+            window.location.reload();
+        }).fail(function (xhr) {
+            var m = (xhr.responseJSON && xhr.responseJSON.error)
+                  || "La correction de l'entrée a échoué.";
+            $('#editEntreeMsg').addClass('text-danger').text(m);
+        }).always(function () {
+            $btn.prop('disabled', false);
+        });
+    });
+});
+</script>
+{% endblock %}

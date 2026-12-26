@@ -1,0 +1,105 @@
+{% comment %}MENU DU MÉDECIN — ordre demandé : consultations, médecine du
+travail, rendez-vous, progression, prescriptions, examens, diagnostic, puis les
+regroupements Contrôle / Paramètres / Rapports. Aucun lien n'est supprimé et
+les conditions `peut_superviser` / `est_specialiste` restent seules juges.{% endcomment %}
+{% with url_courante=request.resolver_match.url_name %}
+<div class="dropdown show">
+    <a class="nav-link dropdown-toggle {% if url_courante == 'consultation' or url_courante == 'medecine_travail' %}active{% endif %}"
+       href="#" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+        <i class="fas fa-fw fa-thermometer-three-quarters"></i><span style="margin-left:5px">Mes consultations</span>
+    </a>
+    <ul class="dropdown-menu">
+        <li><a class="dropdown-item {% if url_courante == 'consultation' %}active{% endif %}"
+               href="{% url 'centremedical:consultation' %}"><i class="fas fa-fw fa-stethoscope mr-2"></i>Consultation classique</a></li>
+        <li><a class="dropdown-item {% if url_courante == 'medecine_travail' %}active{% endif %}"
+               href="{% url 'centremedical:medecine_travail' %}"><i class="fas fa-fw fa-briefcase-medical mr-2"></i>Médecine du travail</a></li>
+    </ul>
+</div>
+<a class="nav-link {% if url_courante == 'rendez_vous' %}active{% endif %}"
+   href="{% url 'centremedical:rendez_vous' %}">
+    <i class="fas fa-fw fa-calendar-check"></i><span>Rendez-vous</span>
+</a>
+<a class="nav-link {% if url_courante == 'consultations_en_cours' %}active{% endif %}"
+   href="{% url 'centremedical:consultations_en_cours' %}">
+    <i class="fa fa-folder-open"></i><span>Progression consultation</span>
+</a>
+<a class="nav-link {% if url_courante == 'mes_prescriptions' %}active{% endif %}"
+   href="{% url 'centremedical:mes_prescriptions' %}">
+    <i class="fas fa-fw fa-file-medical-alt"></i><span>Mes prescriptions</span>
+</a>
+
+<div class="dropdown show">
+    <a class="nav-link dropdown-toggle {% if url_courante == 'examenEff' or url_courante == 'mes_examens_affectes' %}active{% endif %}"
+       href="#" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+        <i class="fa fa-user-md"></i><span style="margin-left:5px">Mes examens</span>
+    </a>
+    <ul class="dropdown-menu">
+        <li><a class="dropdown-item {% if url_courante == 'examenEff' %}active{% endif %}"
+               href="{% url 'centremedical:examenEff' %}">Examens</a></li>
+        {% if est_specialiste %}
+        <li><a class="dropdown-item {% if url_courante == 'mes_examens_affectes' %}active{% endif %}"
+               href="{% url 'centremedical:mes_examens_affectes' %}">Protocoles</a></li>
+        <li><a class="dropdown-item {% if url_courante == 'rapports_specialiste' %}active{% endif %}"
+               href="{% url 'centremedical:rapports_specialiste' %}"><i class="fa fa-file-pdf mr-1 text-danger"></i>Rapports spécialisés</a></li>
+        {% endif %}
+    </ul>
+</div>
+
+<a class="nav-link {% if url_courante == 'diagnostiques' %}active{% endif %}"
+   href="{% url 'centremedical:diagnostiques' %}">
+    <i class="fa fa-medkit"></i><span>Diagnostic et décision</span>
+</a>
+
+<div class="dropdown show">
+    <a class="nav-link dropdown-toggle {% if url_courante == 'suivi_medecin' or url_courante == 'supervision_prescriptions' or url_courante == 'feuille_surveillance' %}active{% endif %}"
+       href="#" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+        <i class="fas fa-fw fa-clipboard-check"></i><span style="margin-left:5px">Contrôle</span>
+    </a>
+    <ul class="dropdown-menu">
+        <li><a class="dropdown-item {% if url_courante == 'suivi_medecin' %}active{% endif %}"
+               href="{% url 'centremedical:suivi_medecin' %}"><i class="fas fa-fw fa-check-double mr-2"></i>Suivi des tâches</a></li>
+        {% if peut_superviser %}
+        <li><a class="dropdown-item {% if url_courante == 'supervision_prescriptions' %}active{% endif %}"
+               href="{% url 'centremedical:supervision_prescriptions' %}"><i class="fas fa-fw fa-user-shield mr-2"></i>Supervision médecin</a></li>
+        <li><a class="dropdown-item {% if url_courante == 'supervision_services' %}active{% endif %}"
+               href="{% url 'centremedical:supervision_services' %}"><i class="fas fa-fw fa-chart-pie mr-2"></i>Supervision des services</a></li>
+        {% endif %}
+        <li><a class="dropdown-item {% if url_courante == 'feuille_surveillance' %}active{% endif %}"
+               href="{% url 'centremedical:feuille_surveillance' %}"><i class="fas fa-fw fa-heartbeat mr-2"></i>Feuille de surveillance</a></li>
+    </ul>
+</div>
+
+<div class="dropdown show">
+    <a class="nav-link dropdown-toggle {% if url_courante == 'antecedent_options' %}active{% endif %}"
+       href="#" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+        <i class="fas fa-fw fa-cog"></i><span style="margin-left:5px">Paramètres</span>
+    </a>
+    <ul class="dropdown-menu">
+        <li><a class="dropdown-item {% if url_courante == 'antecedent_options' %}active{% endif %}"
+               href="{% url 'centremedical:antecedent_options' %}"><i class="fas fa-fw fa-list mr-2"></i>Gestion des antécédents</a></li>
+    </ul>
+</div>
+
+<div class="dropdown show">
+    <a class="nav-link dropdown-toggle {% if url_courante == 'rapport_produits' or url_courante == 'rapport_catalogue_examens' or url_courante == 'rapport_examens_effectues' or url_courante == 'rapport_malades' or url_courante == 'rapport_patients' or url_courante == 'rapport_consultations' or url_courante == 'dossier_patient' %}active{% endif %}"
+       href="#" role="button" data-toggle="dropdown"
+       aria-haspopup="true" aria-expanded="false">
+        <i class="fa fa-book"></i><span style="margin-left:5px">Rapports</span>
+    </a>
+    <ul class="dropdown-menu">
+        <li><a class="dropdown-item" href="{% url 'centremedical:rapport_produits' %}"><i class="fa fa-cubes mr-2 text-purple"></i>Liste Produit</a></li>
+        <li><hr class="dropdown-divider"></li>
+        <li class="dropdown-header"><i class="fa fa-flask mr-1"></i> Examens</li>
+        <li><a class="dropdown-item" href="{% url 'centremedical:rapport_catalogue_examens' %}"><i class="fa fa-book mr-2 text-success"></i>Catalogue Examens</a></li>
+        <li><a class="dropdown-item" href="{% url 'centremedical:rapport_examens_effectues' %}"><i class="fa fa-flask mr-2 text-primary"></i>Examens Effectués</a></li>
+        <li><hr class="dropdown-divider"></li>
+        <li><a class="dropdown-item" href="{% url 'centremedical:rapport_malades' %}"><i class="fa fa-bed mr-2 text-danger"></i>Liste Malade</a></li>
+        <li><hr class="dropdown-divider"></li>
+        <li class="dropdown-header"><i class="fa fa-users mr-1"></i> Patients</li>
+        <li><a class="dropdown-item" href="{% url 'centremedical:rapport_patients' %}"><i class="fa fa-users mr-2 text-info"></i>Liste Patient</a></li>
+        <li><a class="dropdown-item" href="{% url 'centremedical:rapport_consultations' %}"><i class="fa fa-stethoscope mr-2 text-secondary"></i>Liste Consultations</a></li>
+        <li><hr class="dropdown-divider"></li>
+        <li><a class="dropdown-item" href="{% url 'centremedical:dossier_patient' %}"><i class="fa fa-file-pdf-o mr-2 text-danger"></i><strong>Dossier Patient Complet</strong></a></li>
+    </ul>
+</div>
+{% endwith %}

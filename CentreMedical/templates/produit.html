@@ -1,0 +1,1004 @@
+ {% extends 'main.html' %}
+{% load static %}
+
+
+{% block style %}
+            <link href="{% static 'assets/vendor_components/select2/dist/css/select2.min.css' %}" rel="stylesheet">
+            {% comment %} <link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet"> {% endcomment %}
+
+        {% endblock %}
+ {% block title %}
+
+
+         
+            <h3>
+        Mise à Jour Produits
+        </h3>
+        <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item" aria-current="page">Produit</li>
+       
+        </ol>
+
+          {% endblock %}
+
+{% block content %}
+
+	<div class="col-12 container-fluid">
+        {% comment %}TÂCHE 126 — sous-onglets de « Produits ».{% endcomment %}
+        <ul class="nav nav-tabs mb-3">
+            <li class="nav-item">
+                <a class="nav-link active" href="{% url 'centremedical:createproduit' %}">
+                    <i class="fas fa-fw fa-plus-circle"></i> Création produit
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link" href="{% url 'centremedical:entree_stock_directe' %}">
+                    <i class="fas fa-fw fa-arrow-down"></i> Entrée de stock
+                </a>
+            </li>
+        </ul>
+        {% block page %}
+        <h1 class="h3 mb-2 text-gray-800">Création Produit</h1>
+        {% endblock %}
+								
+			  <div class="box  " style="color:#fff;">
+				 
+				<div class="box-body">
+                <form action="#" id="fprm2" method="post" class="bg-primary p-2 rounded">
+                                {% csrf_token %}
+				  <!-- TÂCHE 125, §1 — GRILLE RESPONSIVE.
+				  La rangée unique dépassait 12 colonnes : les derniers champs
+				  passaient sous les précédents, et les boutons chevauchaient le
+				  taux. Trois rangées de 12 colonnes, avec des largeurs
+				  proportionnées aux libellés. Tous les champs, noms,
+				  identifiants et validations sont conservés à l'identique. -->
+				  <div class="form-row">
+                    <div class="col-12 col-md-3 mb-2">
+                        <label for="famille">Famille</label>
+                        <select name="famille" required id="famille" class="form-control select2 w-100">
+                            {% comment %}PAS DE FAMILLE CHOISIE PAR DÉFAUT.
+                            La première option était sélectionnée automatiquement
+                            (« Consommables ») : un produit créé sans y prêter
+                            attention était classé consommable et n'apparaissait
+                            JAMAIS dans la prescription. Le choix doit être
+                            explicite — la famille « Médicaments » est ce qui rend
+                            un article prescriptible.{% endcomment %}
+                            <option value="" selected>— Choisir une famille —</option>
+                            {% for i in famille  %}
+                                <option value="{{i.famille}}" >{{ i.designation}}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12 col-md-6 mb-2">
+                        <label for="designation">Libellé Produit</label>
+                        <input type="text" id="designation" style="text-transform:uppercase" required name="designation" class="form-control" >
+                        <input type="hidden" id="idpro" value="0" name="idpro" class="form-control" >
+                    </div>
+                    <div class="col-12 col-md-3 mb-2">
+                        <label for="emballage1">Emballage</label>
+                        <select name="emballage1" required id="emballage1" class="form-control select2 w-100">
+                            <option value="" ></option>
+                            {% for i in emballage  %}
+                                <option value="{{i.emballage}}" >{{ i.designation}}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+				  </div>
+
+				  <div class="form-row">
+                    <div class="col-12 col-sm-6 col-md-3 mb-2">
+                        <label for="pa1">P.Achat USD (calculé)</label>
+                        <input type="text" required readonly id="pa1" name="pa1" class="form-control pa" >
+                    </div>
+                    <div class="col-12 col-sm-6 col-md-3 mb-2">
+                        <label for="pa1cdf">P.Achat CDF (référence)</label>
+                        <input type="text" id="pa1cdf" value="0" name="pa1cdf" class="form-control pacdf" >
+                    </div>
+                    <div class="col-12 col-sm-6 col-md-3 mb-2">
+                        <label for="pv1">P.Vente USD (calculé)</label>
+                        <input type="text" required readonly id="pv1" value="0" name="pv1" class="form-control pv" >
+                    </div>
+                    <div class="col-12 col-sm-6 col-md-3 mb-2">
+                        <label for="pv1cdf">P.Vente CDF (calculé)</label>
+                        <input type="text" readonly id="pv1cdf" value="0" name="pv1cdf" class="form-control pvcdf" >
+                    </div>
+				  </div>
+
+				  <div class="form-row">
+                    <div class="col-12 col-sm-6 col-md-3 mb-2">
+                        <label for="taux">Taux</label>
+                        <input type="text" id="taux" value="{{floc.txchange}}" name="taux" class="form-control taux" >
+                    </div>
+                    <div class="col-12 col-sm-6 col-md-3 mb-2">
+                        <label for="indiceVente">Indice de vente</label>
+                        <input type="text" readonly id="indiceVente"
+                               value="{{ indice_vente|default:1 }}" class="form-control">
+                    </div>
+                    <div class="col-12 col-sm-6 col-md-3 mb-2">
+                        <label for="seuil">Seuil minimal de stock</label>
+                        <input type="text" id="seuil" name="seuil" value="0"
+                               class="form-control">
+                        <small class="text-white-50">Alerte dès que le stock
+                            est positif et atteint ce seuil.</small>
+                    </div>
+				  </div>
+
+				  <div class="form-row">
+                    <div class="col-12 d-flex flex-wrap align-items-center mb-2">
+                        <button id="ajoutarticle" type="submit" class="btn btn-success btn-primary mr-2 mb-2">Valider</button>
+                        <button id="deletearticle" onclick="deleteitem()" type="button" class="btn btn-danger mb-2">Supprimer</button>
+                    </div>
+				  </div>
+
+				  <!-- Champs conservés HORS DE L'ÉCRAN : ils gardent leurs noms et
+				  leurs valeurs, donc l'enregistrement est inchangé. -->
+				  <div class="d-none">
+                    <select name="classe" id="classe" class="form-control select2">
+                        {% for i in classe  %}
+                            <option value="{{i.classe}}" >{{ i.designation}}</option>
+                        {% endfor %}
+                    </select>
+                    <input type="hidden" required id="qte1" name="qte1" class="form-control" value="1" >
+				  </div>
+                <hr>
+                <div class="form-group row" style="display: none">
+
+                   
+
+
+					  <div class="col-sm-2">
+								<label>(%) Vente</label>
+{#                                <input type="text" readonly id="pourc1" value="{{floc.cptetaxe}}"   name="pourc1" class="form-control pourc" >#}
+                                <input type="text"  id="pourc1" value="0"    name="pourc1" class="form-control pourc" >
+
+					  </div>
+                        <div class="col-sm-2">
+								<label>Prix Vente USD</label>
+								<input type="text" required id="pv1" value="0"   name="pv1" class="form-control pvusd" >
+					  </div>
+                        <div class="col-sm-2">
+								<label>Prix Vente CDF</label>
+								<input type="text" required id="pv1cdf" value="0" class="form-control pvcdf" >
+								<input type="hidden" id="pv1cdf_" value="0" class="form-control pvcdf_" >
+					  </div>
+
+                </div>
+
+                <div class="form-group row" style="display:none">
+
+                  <div class="col-sm-2">
+								<label>Pcs.(Contient Combien d'emb3 ou emb2)</label>
+								<input type="text"   id="qte2"   name="qte2" class="form-control qte" >
+					</div>
+
+					   <div class="col-sm-2">
+								<label>Prix Achat</label>
+								<input type="text"   id="pa2"    name="pa2" class="form-control pa" >
+					  </div>
+
+					  <div class="col-sm-2">
+								<label>(%) Vente</label>
+{#                                <input type="text" readonly id="pourc2" value="{{floc.cptetaxev}}"   name="pourc2" class="form-control pourc" >#}
+                                <input type="text"  id="pourc2"     name="pourc2" class="form-control pourc" >
+
+					  </div>
+                        <div class="col-sm-2">
+								<label>Prix Vente USD</label>
+								<input type="text"    id="pv2" value="0"   name="pv2" class="form-control pvusd" >
+					  </div>
+                        <div class="col-sm-2">
+								<label>Prix Vente CDF</label>
+								<input type="text"  id="pv2cdf" value="0" class="form-control pvcdf" >
+								<input type="hidden"    id="pv2cdf_" value="0" class="form-control pvcdf_" >
+					  </div>
+
+                </div>
+
+                 <div class="form-group row" style="display:none" >
+					{% comment %} <div class="col-sm-2">
+								<label>Emb.3</label>
+								<select name="emballage3"   id="emballage3" class="form-control select2" >
+									<option value="" ></option>
+                                    {% for i in emballage  %}
+										<option value="{{i.emballage}}" >{{ i.designation}}</option>
+									{% endfor %}
+
+								</select>
+					</div>
+                  <div class="col-sm-2">
+								<label>Pcs.</label>
+								<input type="text"   id="qte3"  name="qte3" class="form-control qte" >
+					</div>
+ {% endcomment %}
+					   <div class="col-sm-2">
+								<label>Prix Achat</label>
+								<input type="text"   id="pa3"    name="pa3" class="form-control pa" >
+					  </div>
+
+					  <div class="col-sm-2">
+								<label>(%) Vente</label>
+{#                                <input type="text" readonly id="pourc3" value="{{floc.cptechf}}"   name="pourc3" class="form-control pourc" >#}
+                                <input type="text"   id="pourc3"    name="pourc3" class="form-control pourc" >
+
+					  </div>
+                        <div class="col-sm-2">
+								<label>Prix Vente USD</label>
+								<input type="text"     id="pv3" value="0"   name="pv3" class="form-control pvusd" >
+					  </div>
+                        <div class="col-sm-2">
+								<label>Prix Vente CDF</label>
+								<input type="text"    id="pv3cdf" value="0" class="form-control pvcdf" >
+								<input type="hidden"   id="pv3cdf_" value="0" class="form-control pvcdf_" >
+					  </div>
+
+                </div>
+
+                     <hr>
+             <div class="form-group row">
+					{% comment %} <div class="col-sm-2">
+								<label>Qté Alerte</label>
+								<input type="text" required name="seuil"  id="seuil" class="form-control">
+					</div> {% endcomment %}
+{#					<div class="col-sm-2">#}
+{#								<label>Catégorie</label>#}
+{#								<select name="categorie" id="categorie" class="form-control select2" >#}
+{#										<option value="0" >Stock</option>#}
+{#										<option value="1" >Point Vente</option>#}
+{##}
+{##}
+{#								</select>#}
+{#					</div>#}
+{#					<div class="col-sm-2">#}
+{#								<label>N° cpte.</label>#}
+{#								<input type="text" name="numcpt" id="numcpt" class="form-control">#}
+{#					</div>#}
+
+					
+					
+					<!-- /.input group -->
+				  </div>
+                 </form>
+				  <!-- /.form group -->
+
+				  <!-- time Picker -->
+	 <div class="card shadow  mt-5">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-primary">Liste Produits</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-striped"id="dataTable" width="100%" cellspacing="0">
+                                <thead class="bg-primary">
+                                    <tr class="text-white">
+                                        <th>#</th>
+                                        <th>Famille</th>
+                                        <th>Désignation</th>
+                                        <th>Date création</th>
+                                        <th>Créé par</th>
+                                        <th>Emb.1</th>
+                                        <th>PA</th>
+    						
+    
+                                        {% comment %} <th>Emb.2</th> {% endcomment %}
+    {#									<th>Pcs(Emb3)</th>#}
+    {#									<th>PA</th>#}
+    {#									<th>PV</th>#}
+    {##}
+    {#                                    #{<th>Emb.3</th>#}
+    {#									<th>Pcs</th>#}
+    {#									<th>PA</th>#}
+    {#									<th>PV</th>#}
+    
+                                        
+                                    </tr>
+                                </thead>
+                                <tfoot class="bg-primary">
+                                    <tr class="text-white">
+                                        <th>#</th>
+                                        <th>Famille</th>
+                                        <th>Désignation</th>
+                                        <th>Date création</th>
+                                        <th>Créé par</th>
+                                        <th>Emb.1</th>
+                                        <th>PA</th>
+    							
+    
+                                        {% comment %} <th>Emb.2</th> {% endcomment %}
+    {#									<th>Pcs(Emb3)</th>#}
+    {#									<th>PA</th>#}
+    {#									<th>PV</th>#}
+    {##}
+    {#                                    #{<th>Emb.3</th>#}
+    {#									<th>Pcs</th>#}
+    {#									<th>PA</th>#}
+    {#									<th>PV</th>#}
+    
+                                        
+                                    </tr>
+                                </tfoot>
+                                <tbody>
+                                   
+                                    
+                                   
+                                 </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+					<div class="form-group row">
+					  <div class="col-sm-12">
+
+					    <div class="box" style="background-color: #4b4b62;color:#ffca2c;font-weight: bold">
+					 
+					<!-- /.box-header -->
+					
+
+			</div>
+
+
+
+ {% endblock %}
+
+ {% block script %}
+
+           {% comment %} <script  src="{% static 'assets/vendor_components/bootstrap-select/dist/js/bootstrap-select.js' %}"></script> {% endcomment %}
+            <script src="{% static 'assets/vendor_components/select2/dist/js/select2.full.js' %}"></script>
+           {% comment %}  <script src="{% static 'assets/vendor_components/datatable/datatables.min.js' %}"></script> {% endcomment %}
+
+            	 <script>
+            $(document).ready(function() {
+
+
+             $('.ti-align-left,.mixitup-control-active').click();
+             // Si `select2_init.js` manque (statique non collecté), un appel nu
+             // lèverait `ReferenceError` et interromprait TOUT le reste de ce
+             // gestionnaire — y compris `affiche()`, donc la DataTable restait
+             // vide. Le garde limite la panne à l'absence de Select2.
+             if (typeof initSelect2 === 'function') { initSelect2(); }
+             $('#designation').select();
+
+             // P.ACHAT CDF (tâche 134) — DEUX DEVISES, UN SEUL TAUX.
+             //
+             // Le pharmacien connaît parfois le prix d'achat en CDF et pas sa
+             // conversion. Les deux champs restent donc solidaires : saisir
+             // l'un calcule l'autre avec le taux affiché. La valeur enregistrée
+             // reste `prix_achat` (USD) — aucun changement de modèle, de colonne
+             // ni de migration ; les rapports de stock continuent de lire
+             // `prix_achat` comme avant.
+             //
+             // `syncPa` coupe la ré-entrance : écrire dans `#pa1cdf` déclenche
+             // son gestionnaire, qui voudrait réécrire `#pa1`, etc.
+             var syncPa = 0;
+             function tauxSaisi() {
+                 var t = parseFloat(String($('#taux').val() || '0').replace(',', '.'));
+                 return (isFinite(t) && t > 0) ? t : 0;
+             }
+             function montantSaisi($input) {
+                 var v = parseFloat(String($input.val() || '0').replace(',', '.'));
+                 return isFinite(v) ? v : 0;
+             }
+             function arrondi2(v) { return Math.round(v * 100) / 100; }
+
+             $('#pa1').on('input change', function () {
+                 if (syncPa) { return; }
+                 var t = tauxSaisi();
+                 if (!t) { return; }
+                 syncPa = 1;
+                 $('#pa1cdf').val(arrondi2(montantSaisi($(this)) * t));
+                 syncPa = 0;
+             });
+             $('#pa1cdf').on('input change', function () {
+                 if (syncPa) { return; }
+                 var t = tauxSaisi();
+                 if (!t) { return; }
+                 syncPa = 1;
+                 $('#pa1').val(arrondi2(montantSaisi($(this)) / t));
+                 syncPa = 0;
+             });
+             // Changer le taux recale le CDF sur le prix d'achat USD déjà saisi.
+             $('#taux').on('input change', function () {
+                 $('#pa1').trigger('input');
+             });
+
+             // PRIX AUTOMATIQUES : le prix d'achat CDF est la référence.
+             // P.Vente CDF = P.Achat CDF × indice ; les USD suivent le taux.
+             function calculerPrixVente() {
+                 var cdf = parseFloat(String($('#pa1cdf').val() || '0').replace(',', '.')) || 0;
+                 var taux = parseFloat(String($('#taux').val() || '0').replace(',', '.')) || 0;
+                 var indice = parseFloat(String($('#indiceVente').val() || '1').replace(',', '.')) || 1;
+                 if (cdf > 0 && taux > 0) {
+                     var pvCdf = Math.round(cdf * indice * 100) / 100;
+                     $('#pv1cdf').val(pvCdf.toFixed(2));
+                     $('#pv1').val((pvCdf / taux).toFixed(2));
+                 }
+             }
+             $('#pa1cdf, #pa1, #taux, #indiceVente').on('input change', calculerPrixVente);
+             calculerPrixVente();
+
+             $('#example1').DataTable();
+
+
+             $(document).on("click", ".btnmodi", function () {
+                var id=$(this).data('id')
+                var designation=$(this).data('designation')
+                $('#designation').select()
+                $('#idpro').val(id)
+                $('#designation').val(designation)
+                $('#pa1').val($(this).data('prix'))
+                $('#emballage1').val($(this).data('emb'));
+                $('#emballage1').change();
+                // SEUIL MINIMAL (tâche 128) : la fiche modifiée reprend le
+                // seuil déjà enregistré, modifiable avant d'enregistrer.
+                var seuil = $(this).data('seuil');
+                $('#seuil').val(seuil === undefined || seuil === null ? 0 : seuil);
+                // PRIX DE VENTE (USD et CDF) : la fiche modifiée reprend les
+                // valeurs enregistrées. Le CDF reste un champ DISTINCT, saisi
+                // et enregistré tel quel (tâche 133).
+                $('#pv1').val($(this).data('pv1') || '0');
+                $('#pv1cdf').val($(this).data('pv1cdf') || '0');
+                // P.ACHAT CDF : la valeur ENREGISTRÉE prime. Les produits créés
+                // avant la tâche 134 n'en ont pas : dans ce cas seulement, on la
+                // dérive du prix USD et du taux (même règle que la saisie).
+                var paCdfEdit = $(this).data('pa1cdf');
+                if (paCdfEdit === undefined || paCdfEdit === null || paCdfEdit === '') {
+                    $('#pa1').trigger('input');
+                } else {
+                    $('#pa1cdf').val(paCdfEdit);
+                }
+
+                // REMONTER AU FORMULAIRE : la liste des produits est longue, et
+                // « Modifier » remplissait le formulaire resté hors écran. On y
+                // amène l'utilisateur, puis on place le curseur sur le libellé
+                // sans provoquer un second défilement.
+                var formulaire = document.getElementById('fprm2');
+                if (formulaire) {
+                    formulaire.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+                // Méthode native : jQuery `.focus()` ignore `preventScroll` et
+                // ferait un second saut de page.
+                var champ = document.getElementById('designation');
+                if (champ) { champ.focus({ preventScroll: true }); }
+
+                });
+             {#$(document).on("change", ".pa", function () {#}
+             {##}
+                    {#var pa=$(this).val()#}
+                    {#var pourc=$(this).closest('.row').find('.pourc').val()#}
+                    {#var pvusd=$(this).closest('.row').find('.pvusd')#}
+                    {#var pvcdf=$(this).closest('.row').find('.pvcdf')#}
+                    {#var taux= $('#taux').val()#}
+                    {#var pourcpa=(parseFloat(pa)*parseFloat(pourc))/100#}
+                    {##}
+                    {#if($.isNumeric(pa)){#}
+                    {#    try {#}
+                    {#    pvusd.val(parseFloat(pourcpa)+parseFloat(pa))#}
+                    {#    pvcdf.val(arondir(Math.trunc(parseFloat(taux)*parseFloat(pvusd.val()))))#}
+                    {#}catch (e) {#}
+                    {#    pvcdf.val(0)#}
+                    {#    pvusd.val(0)#}
+                    {#}#}
+                    {#}else {#}
+                    {#    pvcdf.val(0)#}
+                    {#    pvusd.val(0)#}
+                    {#}#}
+             {#       paall();#}
+             {#       qteall();#}
+             {##}
+             {##}
+             {##}
+             {#   });#}
+             {#$(document).on("change", ".pourc", function () {#}
+             {##}
+             {#       var pourc=$(this).val()#}
+             {#       var pa=$(this).closest('.row').find('.pa').val()#}
+             {#       var pvusd=$(this).closest('.row').find('.pvusd')#}
+             {#       var pvcdf=$(this).closest('.row').find('.pvcdf')#}
+             {#       var taux= $('#taux').val()#}
+             {#       var pourcpa=(parseFloat(pa)*parseFloat(pourc))/100#}
+             {##}
+             {#       if($.isNumeric(pourc)){#}
+             {#           try {#}
+             {#           pvusd.val(parseFloat(pourcpa)+parseFloat(pa))#}
+             {#           pvcdf.val(arondir(Math.trunc(parseFloat(taux)*parseFloat(pvusd.val()))))#}
+             {#       }catch (e) {#}
+             {#           pvcdf.val(0)#}
+             {#           pvusd.val(0)#}
+             {#       }#}
+             {#       }else {#}
+             {#           pvcdf.val(0)#}
+             {#           pvusd.val(0)#}
+             {#       }#}
+             {##}
+             {##}
+             {##}
+             {#   });#}
+             {#$(document).on("change", ".pvcdf", function () {#}
+             {##}
+             {#       var pvcdf=$(this).val()#}
+             {#       var pourc=$(this).closest('.row').find('.pourc')#}
+             {#       var pvusd=$(this).closest('.row').find('.pvusd')#}
+             {#       var pa=$(this).closest('.row').find('.pa').val()#}
+             {#       var pvcdf_=$(this).closest('.row').find('.pvcdf_').val()#}
+             {##}
+             {##}
+             {##}
+             {##}
+             {#       if($.isNumeric(pvcdf)){#}
+             {#           if(parseFloat(pvcdf)>=parseFloat(pvcdf_)){#}
+             {##}
+             {#               try {#}
+             {#                   pvusd.val(parseFloat(pvcdf)/parseFloat( $('#taux').val()))#}
+             {#                   var valeurv=parseFloat(pvusd.val())-parseFloat(pa)#}
+             {#                   pourc.val((parseFloat(valeurv)*100)/parseFloat(pa))#}
+             {#                   pourc.change()#}
+             {#                  $(this).closest('.row').find('.pvcdf_').val(pvcdf)#}
+             {##}
+             {#               }catch (e) {#}
+             {#                   $(this).val(pvcdf_)#}
+             {#               }#}
+             {#           }else {#}
+             {#           $(this).val(pvcdf_)#}
+             {#       }#}
+             {##}
+             {##}
+             {#       }else {#}
+             {#           $(this).val(pvcdf_)#}
+             {#       }#}
+             {##}
+             {##}
+             {##}
+             {#   });#}
+             {#$(document).on("change", ".pvusd", function () {#}
+             {##}
+             {#       var pvusd=$(this).val()#}
+             {#       var pa=$(this).closest('.row').find('.pa').val()#}
+             {#       var pourc=$(this).closest('.row').find('.pourc')#}
+             {##}
+             {#       if($.isNumeric(pvusd)){#}
+             {#           if(parseFloat(pvusd)>parseFloat(pa)){#}
+             {#               try {#}
+             {#                   var valeurv=parseFloat(pvusd)-parseFloat(pa)#}
+             {#                   pourc.val((parseFloat(valeurv)*100)/parseFloat(pa))#}
+             {#                   pourc.change()#}
+             {#               }catch (e) {#}
+             {#                   pvcdf.val(0)#}
+             {#                   pvusd.val(0)#}
+             {#               }#}
+             {#           }else {#}
+             {#           pvcdf.val(0)#}
+             {#           pvusd.val(0)#}
+             {#           pourc.val(0)#}
+             {#       }#}
+             {##}
+             {##}
+             {#       }else {#}
+             {#           pvcdf.val(0)#}
+             {#           pvusd.val(0)#}
+             {#       }#}
+             {##}
+             {##}
+             {##}
+             {#   });#}
+             {#$(document).on("change", ".qte", function () {#}
+             {##}
+             {#       var qte=$(this).val()#}
+             {#       var pa1= $('#pa1').val()#}
+             {#       var qte1= $('#qte1').val()#}
+             {#       var valeurunit=parseFloat(pa1)/parseFloat(qte1)#}
+             {#       var prix=$(this).closest('.row').find('.pa')#}
+             {#       prix.val(parseFloat(valeurunit)*parseFloat(qte))#}
+             {##}
+             {##}
+             {##}
+             {##}
+             {##}
+             {#   });#}
+
+              affiche();
+              $('#fprm2').submit(function (e) {
+                         e.preventDefault();
+                        // verification()
+                         console.log($(this).serialize())
+						if($('#seuil').val()=="0"){
+							 $.toast({
+                                    heading: 'Gestion de stock',
+                                    text: "Vérifier votre quantité seuil",
+                                    position: 'top-right',
+                                    loaderBg: '#ff6849',
+                                    icon: 'error',
+                                    hideAfter: 3500
+
+                                });
+			              return false;
+			            }
+                         $.ajax({
+                        url: '{% url 'centremedical:createproduit' %}',
+                        type: 'POST',
+                         data:$(this).serialize(),
+                        async: false,
+                        success: function (data) {
+                             $('#msx').show();
+                            if(data.id=="0"){
+
+                                 $.toast({
+                                    heading: 'Gestion de stock',
+                                    text: data.msg,
+                                    position: 'top-right',
+                                    loaderBg: '#ff6849',
+                                    icon: 'error',
+                                    hideAfter: 3500
+
+                                });
+                            }else{
+
+
+                                  $.toast({
+                                        heading: 'Gestion de stock',
+                                        text:data.msg,
+                                        position: 'top-right',
+                                        loaderBg: '#ff6849',
+                                        icon: 'success',
+                                        hideAfter: 3500,
+                                        stack: 6
+                                    });
+                                  effacer();
+                                affiche();
+                            }
+
+                        },error:function (data) {
+
+                            }
+                        });
+
+                        });
+
+                $('input').keydown( function(e) {
+                        var key = e.charCode ? e.charCode : e.keyCode ? e.keyCode : 0;
+                        if(key == 13) {
+                            e.preventDefault();
+                            var inputs = $(this).closest('form').find(':input:visible');
+                            inputs.eq( inputs.index(this)+ 1 ).focus();
+                        }
+                    });
+
+                $(document).on('focus', '.select2', function() {
+                    $(this).siblings('select').select2('open');
+                });
+
+               $("#emballage1").on("select2:close", function (e) {
+                    //e.target.focus();
+                    $("#qte1").focus();
+
+                });
+               $("#emballage2").on("select2:close", function (e) {
+                    //e.target.focus();
+                    $("#qte2").focus();
+
+                });
+               $("#emballage3").on("select2:close", function (e) {
+                    //e.target.focus();
+                    $("#qte3").focus();
+
+                });
+
+
+
+               $("#designation").on('change', function () {
+                        search_ajax($("#designation").val())
+                })
+
+              });
+
+            function affiche()
+    {
+
+    try{
+        var oTABLE=$('#dataTable').DataTable({
+            "bProcessing":true,
+            "sAjaxSource":"{% url 'gestionstock:getproduit' %}",
+            "columns":[
+        
+             {"data":'article','render':function (data, type, row, meta) {
+        
+                            return '<button type="button" data-emb="'+row.emballagee_id+'" data-prix="'+row.prix_achat+'" data-pa1cdf="'+(row.prix_achat_cdf == null ? '' : row.prix_achat_cdf)+'" data-pv1="'+(row.prix_vente == null ? 0 : row.prix_vente)+'" data-pv1cdf="'+(row.prix_vente_cdf == null ? 0 : row.prix_vente_cdf)+'" data-seuil="'+(row.qte_stock_minimal == null ? 0 : row.qte_stock_minimal)+'" data-id="'+data+'" data-designation="'+row.designation+'" class="btn btn-primary mb-2 btnmodi">Modifier</button>'
+                                + ' <button type="button" data-id="'+data+'" data-designation="'+row.designation+'" class="btn btn-danger mb-2 btnsuppr" title="Supprimer définitivement">Supprimer</button>'
+                        }},
+             {"data":'famille__designation'},
+             {"data":'designation'},
+             {"data":'created_at', 'render':function (data) {
+                 if (!data) { return '—'; }
+                 var d = new Date(data);
+                 if (isNaN(d.getTime())) { return data; }
+                 return d.toLocaleDateString('fr-FR') + ' ' +
+                        d.toLocaleTimeString('fr-FR', {hour:'2-digit', minute:'2-digit'});
+             }},
+             {"data": null, 'render':function (data, type, row) {
+                 return row.user__first_name || row.user__username || '—';
+             }},
+             {"data":'emballagee_id'},
+             {"data":'prix_achat'},
+             
+             {#{"data":'prix_vente'},#}
+        
+             {#{"data":'emballageu_id'},#}
+             {#{"data":'quantiteu'},#}
+             {#{"data":'pa'},#}
+             {#{"data":'prix_vente_cdf'},#}
+             {##}
+             {#{"data":'emballagea'},#}
+             {#{"data":'quantitea'},#}
+             {#{"data":'old_prix_achat'},#}
+             {#{"data":'old_prix_vente'},#}
+        
+             
+        
+            ],
+        
+            "bDestroy":true
+    });
+    //alert(data);
+    }catch(e){}
+    }
+
+
+    // SUPPRESSION DIRECTE DEPUIS LA LISTE, réservée à la pharmacie.
+    $(document).on('click', '.btnsuppr', function () {
+        var id = $(this).data('id');
+        var nom = $(this).data('designation') || id;
+        swal({
+            title: "Supprimer définitivement ?",
+            text: "Le produit « " + nom + " » sera supprimé du référentiel pharmacie.",
+            type: "warning",
+            showCancelButton: true,
+            confirmButtonColor: "#DD6B55",
+            confirmButtonText: "Supprimer",
+            cancelButtonText: "Annuler",
+            closeOnConfirm: false
+        }, function (confirme) {
+            if (!confirme) { return; }
+            $.ajax({
+                url: '{% url 'gestionstock:produit' %}',
+                type: 'POST',
+                data: {
+                    csrfmiddlewaretoken: '{{ csrf_token }}',
+                    delete_: 1,
+                    idpro: id
+                },
+                success: function (data) {
+                    if (data.id == "0") {
+                        swal("Suppression refusée", data.msg, "error");
+                    } else {
+                        swal("Supprimé", data.msg, "success");
+                        affiche();
+                    }
+                },
+                error: function () {
+                    swal("Erreur", "La suppression a échoué.", "error");
+                }
+            });
+        });
+    });
+
+    function deleteitem() {
+            	 var postData = $('#fprm2').serializeArray();
+            	 postData.push({name:'delete_',value:1 });
+		 swal({
+                                    title: "Confirmation ?",
+                                    text: "Voulez-vous vraiment Valider ?",
+                                    type: "warning",
+                                    showCancelButton: true,
+                                    confirmButtonColor: "#DD6B55",
+                                    confirmButtonText: "Valider",
+                                    cancelButtonText: "Annuler",
+                                    closeOnConfirm: false
+                                }, function(isConfirm){
+                                            if(isConfirm==true){
+
+                         $.ajax({
+                        url: '{% url 'gestionstock:produit' %}',
+                        type: 'POST',
+                         data:postData,
+                        async: true,
+                        success: function (data) {
+                             $('#msx').show();
+                            if(data.id=="0"){
+
+								swal("Valider !", data.msg, "error");
+                            }else{
+
+                            effacer();
+							affiche()
+                            swal("Valider !", data.msg, "success");
+
+
+                            }
+
+                        },error:function (data) {
+
+                            }
+                        });
+
+                         }
+
+
+                                });
+	}
+
+
+	function effacer() {
+         $('#designation').val('');
+                                   $('#designation').select();
+                                   $('#seuil').val('');
+                                   $('#qte1').val('');
+                                   $('#qte2').val('');
+                                   $('#qte3').val('');
+                                   $('#pa1').val('');
+                                   $('#pa1cdf').val('0');
+                                   $('#pa2').val('');
+                                   $('#pa3').val('');
+                                   $('#st1').val('');
+                                   $('#st2').val('');
+                                   $('#st3').val('');
+                                   $('#stn1').html('');
+                                   $('#stn2').html('');
+                                   $('#stn3').html('');
+                                   $('#pv1').val('0');
+                                   $('#pv2').val('0');
+                                   $('#pv3').val('0');
+                                   $('#pv1').val('0');
+                                   $('#pv2').val('0');
+                                   $('#pv3').val('0');
+                                    $('#pv1cdf').val('0');
+                                   $('#pv2cdf').val('0');
+                                   $('#pv3cdf').val('0');
+                                   $('#idpro').val('0');
+
+                                    $('#pourc1').val('');
+                                   $('#pourc2').val('');
+                                   $('#pourc3').val('');
+    }
+
+    function arondir(x) {
+
+        var v1=x.toString().slice(0,x.toString().length-3)//5958//9085
+
+        var v2=x.toString().slice(x.toString().length-3,x.toString().length)//958
+
+        p1=v2.slice(0,1)//9
+
+        p2=parseInt(v2.slice(1,3))//58
+
+
+        if (p2>=50){
+            v2=(parseInt(p1)+1)*100
+        }else{
+            if(parseInt(p1)==0){
+                v2='000'
+            }else{
+                v2=parseInt(p1)*100
+            }
+
+        }
+        return (parseInt(v1)*1000)+parseInt(v2)
+    }
+
+    function search_ajax(id) {
+         $.ajax({
+                        url: '{% url 'gestionstock:produit' %}',
+                        type: 'get',
+                         data: {
+                            'q':id
+                         },
+                        async: true,
+                        success: function (data) {
+                            if(data.data=='1'){
+                                 $('#designation').val('');
+                                 $('#designation').select();
+                                  $.toast({
+                                    heading: 'Gestion de stock',
+                                    text: 'Produit existe déjà.',
+                                    position: 'top-right',
+                                    loaderBg: '#ff6849',
+                                    icon: 'error',
+                                    hideAfter: 3500
+
+                                });
+                            }
+                            {#$('#replaceable-content').html(data.html_from_view)#}
+                        },error:function (data) {
+
+                            }
+                        });
+    }
+
+
+    function verification() {
+
+                if( $("#emballage1").val()=="" || $("#emballage2").val()=="" || $('#qte1').val()=='' ||  $('#qte1').val()=='0' || $('#pa1').val()=='' ||  $('#pa1').val()=='0'  ){
+                {#if( $("#emballage1").val()=="" || $('#qte1').val()=='' ||  $('#qte1').val()=='0' || $('#pa1').val()=='' ||  $('#pa1').val()=='0'  || $('#pv1').val()=='' ||  $('#pv1').val()=='0'  || $('#pv1cdf').val()=='' ||  $('#pv1cdf').val()=='0' ){#}
+                {#if( $("#emballage1").val()=="" || $('#qte1').val()=='' ||  $('#qte1').val()=='0' || $('#pa1').val()=='' ||  $('#pa1').val()=='0' || $('#pourc1').val()=='' ||  $('#pourc1').val()=='0' || $('#pv1').val()=='' ||  $('#pv1').val()=='0'  || $('#pv1cdf').val()=='' ||  $('#pv1cdf').val()=='0' ){#}
+                    $("#emballage1").val('')
+                    $("#emballage1").change()
+                    $('#qte1').val('')
+                    $('#pa1').val('')
+
+                }
+
+
+                {#if( $("#emballage2").val()=="" || $('#qte2').val()=='' ||  $('#qte2').val()=='0' || $('#pa2').val()=='' ||  $('#pa2').val()=='0' ||  $('#pv2').val()=='' ||  $('#pv2').val()=='0'  || $('#pv2cdf').val()=='' ||  $('#pv2cdf').val()=='0' ){#}
+                {#if( $("#emballage2").val()=="" || $('#qte2').val()=='' ||  $('#qte2').val()=='0' || $('#pa2').val()=='' ||  $('#pa2').val()=='0' || $('#pourc2').val()=='' ||  $('#pourc2').val()=='0' || $('#pv2').val()=='' ||  $('#pv2').val()=='0'  || $('#pv2cdf').val()=='' ||  $('#pv2cdf').val()=='0' ){#}
+                {#    $("#emballage2").val('')#}
+                {#    $("#emballage2").change()#}
+                {#    $('#qte2').val('')#}
+                {#    $('#pa2').val('')#}
+                {#    $('#pourc2').val('')#}
+                {#    $('#pv2').val('0')#}
+                {#    $('#pv2cdf').val('0')#}
+                {#}#}
+
+
+                {#if( $("#emballage3").val()=="" || $('#qte3').val()=='' ||  $('#qte3').val()=='0' || $('#pa3').val()=='' ||  $('#pa3').val()=='0' ||  $('#pv3').val()=='' ||  $('#pv3').val()=='0'  || $('#pv3cdf').val()=='' ||  $('#pv3cdf').val()=='0' ){#}
+                {#if( $("#emballage3").val()=="" || $('#qte3').val()=='' ||  $('#qte3').val()=='0' || $('#pa3').val()=='' ||  $('#pa3').val()=='0' || $('#pourc3').val()=='' ||  $('#pourc3').val()=='0' || $('#pv3').val()=='' ||  $('#pv3').val()=='0'  || $('#pv3cdf').val()=='' ||  $('#pv3cdf').val()=='0' ){#}
+                {#    $("#emballage3").val('')#}
+                {#    $("#emballage3").change()#}
+                {#    $('#qte3').val('')#}
+                {#    $('#pa3').val('')#}
+                {#    $('#pourc3').val('')#}
+                {#    $('#pv3').val('0')#}
+                {#    $('#pv3cdf').val('0')#}
+                {#}#}
+    }
+    
+    function qteall() {
+        $('.qte').each(function(){
+
+            var qte=$(this).val()
+            var pa1= $('#pa1').val()
+            var qte1= $('#qte1').val()
+
+            var prix=$(this).closest('.row').find('.pa')
+
+           if(prix.val()==='' || typeof prix.val()==='undefined' || qte==='' || typeof qte==='undefined'){
+
+           }else {
+                var valeurunit=parseFloat(pa1)/parseFloat(qte1)
+            prix.val(parseFloat(valeurunit)*parseFloat(qte))
+           }
+
+
+
+         });
+    }
+    function paall() {
+        $('.pa').each(function(){
+
+          var pa=$(this).val()
+                    var pourc=$(this).closest('.row').find('.pourc').val()
+                    var pvusd=$(this).closest('.row').find('.pvusd')
+                    var pvcdf=$(this).closest('.row').find('.pvcdf')
+                    var taux= $('#taux').val()
+                    var pourcpa=(parseFloat(pa)*parseFloat(pourc))/100
+
+                    if($.isNumeric(pa)){
+                        try {
+                        pvusd.val(parseFloat(pourcpa)+parseFloat(pa))
+                        pvcdf.val(arondir(Math.trunc(parseFloat(taux)*parseFloat(pvusd.val()))))
+                    }catch (e) {
+                        pvcdf.val(0)
+                        pvusd.val(0)
+                    }
+                    }else {
+                        pvcdf.val(0)
+                        pvusd.val(0)
+                    }
+
+
+         });
+    }
+
+
+
+ </script>
+
+ {% endblock %}

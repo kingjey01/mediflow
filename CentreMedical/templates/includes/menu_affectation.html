@@ -1,0 +1,52 @@
+{% comment %}MENU DU TRIAGE (AFFECTATION) — regroupé par activité, sans mélange
+avec les menus du médecin ou de la prise en charge. Tous les accès existants
+sont conservés et restent soumis aux mêmes contrôles backend.{% endcomment %}
+{% with url_courante=request.resolver_match.url_name %}
+<div class="dropdown show">
+    <a class="nav-link dropdown-toggle {% if url_courante == 'listePatient' or url_courante == 'rendez_vous' %}active{% endif %}"
+       href="#" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+        <i class="fas fa-fw fa-users"></i><span style="margin-left:5px">Patients</span>
+    </a>
+    <ul class="dropdown-menu">
+        <li><a class="dropdown-item {% if url_courante == 'listePatient' %}active{% endif %}"
+               href="{% url 'centremedical:listePatient' %}"><i class="fas fa-thermometer-half mr-2"></i>Liste des venues du jour</a></li>
+        <li><a class="dropdown-item {% if url_courante == 'rendez_vous' %}active{% endif %}"
+               href="{% url 'centremedical:rendez_vous' %}"><i class="fas fa-fw fa-calendar-check mr-2"></i>Rendez-vous</a></li>
+    </ul>
+</div>
+
+<div class="dropdown show">
+    <a class="nav-link dropdown-toggle {% if url_courante == 'consultations_en_cours' %}active{% endif %}"
+       href="#" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+        <i class="fa fa-folder-open"></i><span style="margin-left:5px">Consultations</span>
+    </a>
+    <ul class="dropdown-menu">
+        <li><a class="dropdown-item {% if url_courante == 'consultations_en_cours' %}active{% endif %}"
+               href="{% url 'centremedical:consultations_en_cours' %}"><i class="fa fa-folder-open mr-2"></i>Progression consultation</a></li>
+    </ul>
+</div>
+
+<div class="dropdown show">
+    <a class="nav-link dropdown-toggle {% if url_courante == 'feuille_surveillance' %}active{% endif %}"
+       href="#" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+        <i class="fas fa-fw fa-heartbeat"></i><span style="margin-left:5px">Contrôle</span>
+    </a>
+    <ul class="dropdown-menu">
+        <li><a class="dropdown-item {% if url_courante == 'feuille_surveillance' %}active{% endif %}"
+               href="{% url 'centremedical:feuille_surveillance' %}"><i class="fas fa-fw fa-heartbeat mr-2"></i>Feuille de surveillance</a></li>
+    </ul>
+</div>
+
+<div class="dropdown show">
+    <a class="nav-link dropdown-toggle {% if url_courante == 'motifs_passage_creer' or url_courante == 'antecedent_options' %}active{% endif %}"
+       href="#" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+        <i class="fas fa-fw fa-cog"></i><span style="margin-left:5px">Paramètres</span>
+    </a>
+    <ul class="dropdown-menu">
+        <li><a class="dropdown-item {% if url_courante == 'motifs_passage_creer' %}active{% endif %}"
+               href="{% url 'centremedical:motifs_passage_creer' %}"><i class="fas fa-fw fa-list mr-2"></i>Création des motifs</a></li>
+        <li><a class="dropdown-item {% if url_courante == 'antecedent_options' %}active{% endif %}"
+               href="{% url 'centremedical:antecedent_options' %}"><i class="fas fa-fw fa-list mr-2"></i>Gestion des antécédents</a></li>
+    </ul>
+</div>
+{% endwith %}

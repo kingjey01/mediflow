@@ -1,0 +1,119 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% comment %}SUPERVISION MÉDECIN — RUBRIQUE « PRESCRIPTIONS » (tâche 65, §3).
+
+Espace SÉPARÉ, et non « Mes prescriptions » élargi (§2) : ici le médecin
+superviseur lit les prescriptions des AUTRES ; ses propres prescriptions restent
+dans « Mes prescriptions ». Les deux écrans ne se confondent pas, et le menu les
+présente côte à côte plutôt que de mélanger les deux lectures.
+
+STRICTEMENT LECTURE SEULE. La table est le bloc PARTAGÉ
+(`includes/prescriptions_table.html`), appelé avec `lecture_seule`, ce qui en
+retire « Modifier », « Observation » et « Imprimer » — le serveur refuserait les
+trois sur l'ordonnance d'un confrère. Seul « Voir » demeure, avec la fenêtre de
+détail partagée.
+
+Le périmètre est décidé par le BACKEND (`_prescriptions_supervision`) : la
+SUCCURSALE du superviseur, tous prescripteurs confondus. L'écran ne filtre rien
+lui-même.{% endcomment %}
+
+{% block style %}
+    <link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet">
+    <style>
+        /* z-index sous la barre superieure (1045) : le menu utilisateur reste
+           cliquable pendant que le masque est affiche. Memes valeurs que
+           `mes_prescriptions.html` — la fenetre de detail est la MEME. */
+        .pres-mask { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 1040;
+                     display: none; align-items: center; justify-content: center; }
+        .pres-box { background: #fff; color: #212529; border-radius: 8px; width: 94%;
+                    max-width: 700px; max-height: 86vh; display: flex; flex-direction: column;
+                    box-shadow: 0 5px 25px rgba(0,0,0,.35); }
+        .pres-head { display: flex; justify-content: space-between; align-items: center;
+                     padding: 12px 16px; background: #17a2b8; color: #fff; border-radius: 8px 8px 0 0; font-weight: 600; }
+        .pres-x { background: none; border: 0; color: #fff; font-size: 26px; line-height: 1; cursor: pointer; }
+        .pres-body { padding: 16px; overflow: auto; }
+        .pres-foot { padding: 12px 16px; text-align: right; border-top: 1px solid #eee; }
+        .pres-body p { margin: 0; white-space: pre-wrap; word-break: break-word; }
+        .pres-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+                     overflow: hidden; max-width: 320px; word-break: break-word; }
+    </style>
+{% endblock %}
+
+{% block title %}
+    <h3><i class="fas fa-user-shield text-primary"></i> Supervision médecin — Prescriptions</h3>
+    <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Supervision médecin</li>
+    </ol>
+{% endblock %}
+
+{% block content %}
+<div class="col-12">
+    {% comment %}Le bandeau dit ce que l'écran EST, parce que c'est le seul
+    moyen de ne pas confondre cette liste avec « Mes prescriptions » : même
+    table, mêmes colonnes, périmètre tout autre. Un médecin qui se tromperait
+    croirait voir son travail.{% endcomment %}
+    <div class="alert alert-info d-flex align-items-center" role="alert">
+        <i class="fas fa-user-shield fa-2x mr-3"></i>
+        <div>
+            <strong>Supervision médecin — lecture seule.</strong><br>
+            <small>Prescriptions de <strong>tous les médecins</strong> de votre succursale.
+            Consultation uniquement : aucune modification, suppression ni impression n'est possible ici.</small>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 d-flex flex-wrap justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-file-medical-alt"></i> Prescriptions de la succursale ({{ liste|length }})
+            </h6>
+            <button type="button" class="btn btn-outline-primary btn-sm" onclick="window.location.reload()" title="Actualiser la liste">
+                <i class="fa fa-refresh"></i> Actualiser
+            </button>
+        </div>
+        <div class="card-body">
+            {% comment %}Les rubriques de l'espace : « Prescriptions » (ici) et
+            « Consultations » (tâche 65, §2 à §4).{% endcomment %}
+            {% include 'includes/supervision_onglets.html' with actif='prescriptions' %}
+            {% comment %}Tâche 93 : les deux filtres, posés AVANT la liste qu'ils
+            restreignent. Sans filtre, ils rendent exactement la liste d'avant.{% endcomment %}
+            {% include 'includes/supervision_filtres.html' %}
+            {% comment %}`lecture_seule=True` : la table perd ses actions d'écriture.
+            C'est le gabarit qui les retire, à partir de la décision du backend —
+            l'écran ne réécrit pas la règle.{% endcomment %}
+            {% include 'includes/prescriptions_table.html' with table_id='supPresTable' liste=liste lecture_seule=True %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script src="{% static 'assets/vendor_components/datatable/datatables.min.js' %}"></script>
+
+{% comment %}La fenêtre de détail est le bloc PARTAGÉ : la même que
+« Mes prescriptions » (tâche 65). Elle est en lecture seule par construction —
+elle ne fait qu'afficher le JSON de `prescription_detail`.{% endcomment %}
+{% include 'includes/prescriptions_detail.html' %}
+
+<script>
+$(document).ready(function(){
+    if ($.fn.DataTable) {
+        $('#supPresTable').DataTable({
+            // La plus récente en premier : le tri est celui de la BASE
+            // (`-date_prescription`, `-id`), et la colonne 0 porte la date.
+            order: [[0, 'desc']],
+            pageLength: 10,
+            lengthMenu: [10, 25, 50, 100],
+            language: {
+                zeroRecords: "Aucune prescription dans votre succursale.",
+                search: "Rechercher:",
+                lengthMenu: "Afficher _MENU_ lignes",
+                info: "Affichage _START_ à _END_ sur _TOTAL_",
+                paginate: { first: "Premier", previous: "Précédent", next: "Suivant", last: "Dernier" }
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

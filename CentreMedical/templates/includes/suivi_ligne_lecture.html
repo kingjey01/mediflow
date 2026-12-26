@@ -1,0 +1,159 @@
+{% comment %}UNE LIGNE DE TRAITEMENT EN LECTURE SEULE — bloc PARTAGÉ par les trois
+vues de l'écran médecin : « Par patient », « Historique par patient » et
+« Vue globale historique ».
+
+Il est extrait ici parce que les trois vues montrent EXACTEMENT la même ligne, à
+partir des mêmes clés produites par `_groupes_suivi`. Recopier ce bloc trois fois
+aurait garanti qu'une correction d'affichage faite d'un côté reste fausse des deux
+autres — même raison, et même remède, que le bloc partagé de l'écran infirmier
+(`includes/suivi_groupe_cards.html`), dont celui-ci est le pendant.
+
+LECTURE SEULE, et c'est la première garantie de la tâche 53 : aucun bouton
+d'administration, aucun champ de motif, aucun sélecteur d'état. Le médecin
+consulte ; c'est l'infirmière qui administre, depuis SON écran. Aucune des
+classes `btn-act`, `st-btn`, `motif-box`, `motif-input` ni aucun `data-rattrapage`
+ne doit apparaître ici — c'est vérifié par les tests des lots 52 et 53 sur la
+page entière.
+
+Paramètre attendu : `l` — une ligne construite par `_groupes_suivi`.{% endcomment %}
+<div class="row align-items-center mb-2">
+    <div class="col-md-3">
+        <div class="small text-muted" style="line-height:1.25;">
+            Prescrit le {{ l.prescrite_le }}{% if l.prescrite_a %} à {{ l.prescrite_a }}{% endif %}
+            {% comment %}FENÊTRE PRESCRITE, EN CLAIR — même ligne, mêmes
+            libellés que la carte de l'infirmier (`suivi_groupe_cards.html`),
+            dont ce fragment est le pendant. Le médecin lit ici ce que
+            l'infirmière lit là : un début et une fin qui ne se déduisent pas de
+            la date de prescription (fenêtre différée, intervalle).{% endcomment %}
+            {% if l.suivi_jours.date_debut %}
+                <br><span class="badge badge-light border" title="Période couverte par la prescription">
+                    <i class="fa fa-calendar"></i>
+                    {% if l.suivi_jours.date_fin and l.suivi_jours.date_fin != l.suivi_jours.date_debut %}
+                        Du {{ l.suivi_jours.date_debut|date:'d/m/Y' }} au {{ l.suivi_jours.date_fin|date:'d/m/Y' }}
+                    {% else %}
+                        Le {{ l.suivi_jours.date_debut|date:'d/m/Y' }}
+                    {% endif %}
+                </span>
+            {% endif %}
+            {% if l.jour_courant.connu %}
+                <br><span class="badge badge-light border">
+                    Jour {{ l.jour_courant.numero }} / {{ l.jour_courant.total }} jour{{ l.jour_courant.total|pluralize }}
+                </span>
+            {% endif %}
+        </div>
+        <strong>{{ l.medicament }}</strong>
+        {% comment %}ATTENTION — BRANCHEMENT MORT, CONSERVÉ TEL QUEL.
+        La clé `forme` n'existe PAS dans le dictionnaire de `_groupes_suivi` :
+        ce badge ne s'est jamais affiché. La forme / unité prescrite vit dans
+        `l.ligne.emballage` (le `Prefetch` de l'emballage est déjà posé par les
+        vues, mais aucun gabarit de suivi ne le lit).
+        Corriger changerait l'affichage — hors du périmètre de la tâche 55, qui
+        ne touche qu'au filtrage. À trancher séparément.{% endcomment %}
+        {% if l.forme %}<span class="badge badge-light border">{{ l.forme }}</span>{% endif %}
+        {% comment %}MODE D'ADMINISTRATION (tâche 52) : injection ou comprimé.
+        L'information vient de la PRESCRIPTION, l'écran ne la devine pas.{% endcomment %}
+        {% if l.injectable %}
+            <span class="badge badge-danger" title="Traitement administré par injection">
+                <i class="fa fa-syringe"></i> Injection
+            </span>
+        {% else %}
+            <span class="badge badge-light border" title="Traitement non injectable">Comprimé / autre</span>
+        {% endif %}
+        <br>
+        <small class="text-muted">{{ l.posologie }}{% if l.quantite %} · {{ l.quantite }}{% endif %}</small>
+        <br>
+        {% comment %}« Détails / historique » : LECTURE SEULE. Il ouvre la modale
+        d'origine du traitement, qui montre de quelle consultation, de quelle
+        venue et de quelle étape il vient, et ce qui a déjà été administré. Aucune
+        action n'y figure non plus.{% endcomment %}
+        <button type="button" class="btn btn-outline-info btn-sm ligne-detail"
+                data-ligne="{{ l.ligne.id }}">
+            <i class="fa fa-info-circle"></i> Détails / historique
+        </button>
+    </div>
+    <div class="col-md-4">
+        <div class="d-flex justify-content-between small">
+            <span>{{ l.progression }} administrations</span>
+            <span>{% if l.etat == 'COMPLET' %}✓ Journée complète
+                  {% elif l.etat == 'INCOMPLET' %}⚠ Incomplète
+                  {% elif l.etat == 'EN_ATTENTE' %}○ À faire
+                  {% else %}… En cours{% endif %}</span>
+        </div>
+        {% if l.prevu %}
+        <div class="progress">
+            <div class="progress-bar {% if l.etat == 'INCOMPLET' %}bg-warning{% else %}bg-success{% endif %}"
+                 style="width: {% widthratio l.effectue l.prevu 100 %}%;"></div>
+        </div>
+        {% elif l.progression_traitement.termine %}
+        <span class="text-muted small">Traitement terminé — plus d'acte attendu</span>
+        {% else %}<span class="text-muted small">aucun moment prévu</span>{% endif %}
+
+        {% comment %}Avancement sur la DURÉE prescrite : un traitement n'est pas
+        terminé parce que la journée l'est.{% endcomment %}
+        {% if l.progression_traitement.attendu %}
+        <div class="d-flex justify-content-between small mt-1">
+            <span>Administrations : {{ l.progression_traitement.effectue }}/{{ l.progression_traitement.attendu }}</span>
+            <span class="badge badge-light">reste {{ l.progression_traitement.restant }}</span>
+        </div>
+        <div class="progress" style="height: 8px;">
+            {% for seg in l.progression_traitement.segments %}
+                <div class="progress-bar
+                            {% if seg == 'EFFECTUE' %}bg-success
+                            {% elif seg == 'NON_EFFECTUE' %}bg-danger
+                            {% else %}bg-secondary{% endif %}"
+                     style="width: {% widthratio 1 l.progression_traitement.attendu 100 %}%;"></div>
+            {% endfor %}
+        </div>
+        {% endif %}
+        <div class="mt-1">{% include 'includes/suivi_jours.html' with jours=l.suivi_jours %}</div>
+    </div>
+    <div class="col-md-5 moments-col">
+        {% comment %}MOMENTS, EN LECTURE SEULE (tâche 53, §5 et §7). Le statut,
+        son auteur, l'heure, le motif et l'observation sont affichés — mais AUCUN
+        bouton : le médecin ne coche pas un moment.
+
+        La mise en page vient de `.moment-chip` (bloc style de la page), qui
+        passe à la ligne au lieu de déborder de la colonne.{% endcomment %}
+        {% for m in l.moments %}
+        <span class="moment-chip
+            {% if m.statut == 'EFFECTUE' %}st-effectue
+            {% elif m.statut == 'NON_EFFECTUE' %}st-noneffectue
+            {% elif m.statut == 'EN_ATTENTE' %}st-attente{% else %}st-cours{% endif %}">
+            <span>{{ m.libelle }}</span>
+            {% if m.hors_planning %}
+                <span class="badge badge-secondary" title="Hors du planning prescrit">
+                    <i class="fa fa-undo"></i> hors planning
+                </span>
+            {% endif %}
+            {% if m.statut == 'EFFECTUE' %}
+                <i class="fa fa-check"></i> <b>Effectué</b>
+                {% if m.effectue_par %}<small>{{ m.effectue_par }} {{ m.date_heure }}</small>{% endif %}
+                {% if m.reprise %}
+                    <span class="badge badge-success" title="Déclaré non effectué, puis repris et finalement fait">
+                        <i class="fa fa-check"></i> reprise effectuée
+                    </span>
+                {% endif %}
+                {% if m.hors_delai or m.rattrapage %}
+                    <span class="badge badge-success" title="Administré hors du créneau prévu">
+                        <i class="fa fa-undo"></i> hors délai
+                    </span>
+                {% endif %}
+                {% if m.observation %}<small class="text-muted">({{ m.observation|truncatechars:30 }})</small>{% endif %}
+            {% elif m.statut == 'NON_EFFECTUE' %}
+                {% if m.motif == 'Date dépassée' %}
+                    <i class="fa fa-clock-o"></i> <span class="badge badge-warning">Hors délai</span>
+                    {% if m.echeance %}<small title="Aucun acte enregistré avant l'échéance">échéance {{ m.echeance }}</small>{% endif %}
+                {% else %}
+                    <i class="fa fa-times"></i>
+                    <small>{% if m.effectue_par %}par {{ m.effectue_par }} · {% endif %}{{ m.motif|truncatechars:30 }}</small>
+                {% endif %}
+            {% else %}
+                <i class="fa fa-circle-o"></i> <small class="text-muted">à faire</small>
+            {% endif %}
+            {% if m.etat_final %}
+                <span class="badge badge-secondary" title="Le traitement n'attend plus rien">état final</span>
+            {% endif %}
+        </span>
+        {% endfor %}
+    </div>
+</div>

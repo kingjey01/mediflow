@@ -1,0 +1,477 @@
+<div class="col-12 labo-ecran">
+    <div class="card shadow mb-4 labo-no-print">
+        <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">
+            <i class="fas fa-filter"></i> Filtres — {{ periode_libelle }}
+        </h6></div>
+        <div class="card-body">
+            <form method="get" class="labo-filtres">
+                {% if supervision_laboratoire %}
+                <input type="hidden" name="onglet" value="laboratoire">
+                {% endif %}
+                <div class="row">
+                    <div class="form-group col-lg-3 col-md-6 mb-2">
+                        <label>Période</label>
+                        <select name="periode" class="form-control"
+                                onchange="this.form.submit()">
+                            <option value="aujourdhui" {% if periode == 'aujourdhui' %}selected{% endif %}>Aujourd'hui</option>
+                            <option value="hier" {% if periode == 'hier' %}selected{% endif %}>Hier</option>
+                            <option value="semaine" {% if periode == 'semaine' %}selected{% endif %}>Cette semaine</option>
+                            <option value="mois" {% if periode == 'mois' %}selected{% endif %}>Ce mois</option>
+                            <option value="annee" {% if periode == 'annee' %}selected{% endif %}>Cette année</option>
+                            <option value="personnalise" {% if periode == 'personnalise' %}selected{% endif %}>Période personnalisée</option>
+                        </select>
+                    </div>
+                    <div class="form-group col-lg-3 col-md-6 mb-2">
+                        <label>Date de début</label>
+                        <input type="date" name="date_debut" class="form-control"
+                               value="{{ debut|date:'Y-m-d' }}"
+                               onchange="this.form.submit()">
+                    </div>
+                    <div class="form-group col-lg-3 col-md-6 mb-2">
+                        <label>Date de fin</label>
+                        <input type="date" name="date_fin" class="form-control"
+                               value="{{ fin|date:'Y-m-d' }}"
+                               onchange="this.form.submit()">
+                    </div>
+                    <div class="form-group col-lg-3 col-md-6 mb-2">
+                        <label>Catégorie d'examen</label>
+                        <select name="categorie" class="form-control"
+                                onchange="this.form.submit()">
+                            <option value="">Toutes</option>
+                            {% for c in categories %}
+                            <option value="{{ c.id }}" {% if categorie_id == c.id|stringformat:'s' %}selected{% endif %}>
+                                {{ c.designation }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group col-lg-3 col-md-6 mb-2">
+                        <label>Service demandeur</label>
+                        <select name="service" class="form-control"
+                                onchange="this.form.submit()">
+                            <option value="">Tous</option>
+                            {% for s in services %}
+                            <option value="{{ s.id }}" {% if service_id == s.id|stringformat:'s' %}selected{% endif %}>
+                                {{ s.designation }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group col-lg-3 col-md-6 mb-2">
+                        <label>Utilisateur du laboratoire</label>
+                        <select name="utilisateur" class="form-control"
+                                onchange="this.form.submit()">
+                            <option value="">Tous</option>
+                            {% for u in utilisateurs %}
+                            <option value="{{ u.id }}" {% if utilisateur_id == u.id|stringformat:'s' %}selected{% endif %}>
+                                {{ u.get_full_name|default:u.username }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group col-lg-3 col-md-6 mb-2 d-flex align-items-end">
+                        <a href="{% url 'gestionstock:home' %}"
+                           class="btn btn-outline-secondary">
+                            <i class="fa fa-undo"></i> Réinitialiser
+                        </a>
+                    </div>
+                </div>
+                <small class="text-muted">
+                    Les dates ne s'appliquent qu'avec la période « personnalisée ».
+                </small>
+            </form>
+        </div>
+    </div>
+
+    {% comment %}IMPRESSION : le PDF est produit par le système commun des
+    rapports (en-tête, logo, pied de page et cachet de la société).{% endcomment %}
+    <div class="d-flex justify-content-end mb-2">
+        <a href="{% url 'centremedical:rapports_laboratoire' %}"
+           class="btn btn-outline-primary mr-2">
+            <i class="fas fa-file-medical-alt"></i> Rapports du laboratoire
+        </a>
+        <a href="{% url 'centremedical:labo_rapport' %}{% if query_string %}?{{ query_string }}{% endif %}"
+           target="_blank" class="btn btn-danger">
+            <i class="fa fa-print"></i> Imprimer le rapport statistique
+        </a>
+        <a href="{% url 'centremedical:rapport_service_detail' 'laboratoire' 'mensuel_complet' %}"
+           class="btn btn-success ml-2">
+            <i class="fa fa-calendar-alt"></i> Rapport mensuel
+        </a>
+        <a href="{% url 'centremedical:rapport_service_pdf' 'laboratoire' 'mensuel_complet' %}"
+           target="_blank" class="btn btn-danger ml-2">
+            <i class="fa fa-print"></i> Imprimer le rapport mensuel
+        </a>
+    </div>
+
+    {% comment %}CARTES — chacune ouvre la liste correspondante{% endcomment %}
+    <h6 class="font-weight-bold text-primary text-uppercase mt-3 mb-2">
+        <i class="fas fa-chart-pie"></i> Vue générale
+    </h6>
+    <div class="row labo-no-print">
+        <div class="col-xl-3 col-md-6 mb-3">
+            <a class="card border-left-primary shadow h-100 py-2 labo-card"
+               href="?{% if query_string %}{{ query_string }}&{% endif %}detail=jour">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div><div class="libelle text-primary">Examens du jour</div>
+                        <div class="valeur">{{ cartes.jour }}</div></div>
+                    <i class="fas fa-calendar-day fa-2x text-primary"></i>
+                </div>
+            </a>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-3">
+            <a class="card border-left-info shadow h-100 py-2 labo-card"
+               href="?{% if query_string %}{{ query_string }}&{% endif %}detail=demandes">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div><div class="libelle text-info">Examens demandés</div>
+                        <div class="valeur">{{ cartes.demandes }}</div></div>
+                    <i class="fas fa-file-medical fa-2x text-info"></i>
+                </div>
+            </a>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-3">
+            <a class="card border-left-success shadow h-100 py-2 labo-card"
+               href="?{% if query_string %}{{ query_string }}&{% endif %}detail=effectues">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div><div class="libelle text-success">Examens effectués</div>
+                        <div class="valeur">{{ cartes.effectues }}</div></div>
+                    <i class="fas fa-check-circle fa-2x text-success"></i>
+                </div>
+            </a>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-3">
+            <a class="card border-left-warning shadow h-100 py-2 labo-card"
+               href="?{% if query_string %}{{ query_string }}&{% endif %}detail=en_attente">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div><div class="libelle text-warning">Examens en attente</div>
+                        <div class="valeur">{{ cartes.en_attente }}</div></div>
+                    <i class="fas fa-hourglass-half fa-2x text-warning"></i>
+                </div>
+            </a>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-3">
+            <a class="card border-left-secondary shadow h-100 py-2 labo-card"
+               href="?{% if query_string %}{{ query_string }}&{% endif %}detail=en_cours">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div><div class="libelle text-secondary">Examens en cours</div>
+                        <div class="valeur">{{ cartes.en_cours }}</div></div>
+                    <i class="fas fa-spinner fa-2x text-secondary"></i>
+                </div>
+            </a>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-3">
+            <a class="card border-left-success shadow h-100 py-2 labo-card"
+               href="?{% if query_string %}{{ query_string }}&{% endif %}detail=disponibles">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div><div class="libelle text-success">Résultats disponibles</div>
+                        <div class="valeur">{{ cartes.disponibles }}</div></div>
+                    <i class="fas fa-file-alt fa-2x text-success"></i>
+                </div>
+            </a>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-3">
+            <a class="card border-left-warning shadow h-100 py-2 labo-card"
+               href="?{% if query_string %}{{ query_string }}&{% endif %}detail=validation">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div><div class="libelle text-warning">Attente de validation</div>
+                        <div class="valeur">{{ cartes.validation }}</div></div>
+                    <i class="fas fa-clock fa-2x text-warning"></i>
+                </div>
+            </a>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-3">
+            <a class="card border-left-danger shadow h-100 py-2 labo-card"
+               href="?{% if query_string %}{{ query_string }}&{% endif %}detail=annules">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <div><div class="libelle text-danger">Examens annulés</div>
+                        <div class="valeur">{{ cartes.annules }}</div></div>
+                    <i class="fas fa-ban fa-2x text-danger"></i>
+                </div>
+            </a>
+        </div>
+    </div>
+
+    <h6 class="font-weight-bold text-success text-uppercase mt-3 mb-2">
+        <i class="fas fa-coins"></i> Vue financière
+    </h6>
+    <div class="row labo-no-print">
+        <div class="col-xl-3 col-md-6 mb-3">
+            <div class="card border-left-primary shadow h-100 py-2" id="financeLaboCard" style="cursor:pointer;">
+                <div class="card-body">
+                    <div class="libelle text-primary">Examens réalisés</div>
+                    <div class="valeur">{{ finance_labo.realises }}</div>
+                    <div class="small text-muted">{{ finance_labo.patients }} patient(s) concerné(s)</div>
+                    <div class="small text-muted">Facturé : {{ finance_labo.facture_usd|floatformat:2 }} USD / {{ finance_labo.facture_cdf|floatformat:2 }} CDF</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-3">
+            <div class="card border-left-info shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="libelle text-info">Montant facturé</div>
+                    <div class="valeur">{{ finance_labo.facture_usd|floatformat:2 }} USD</div>
+                    <div class="small text-muted">{{ finance_labo.facture_cdf|floatformat:2 }} CDF</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-3">
+            <div class="card border-left-success shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="libelle text-success">Encaissé</div>
+                    <div class="valeur">{{ finance_labo.encaisse_usd|floatformat:2 }} USD</div>
+                    <div class="small text-muted">{{ finance_labo.encaisse_cdf|floatformat:2 }} CDF</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-3">
+            <div class="card border-left-warning shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="libelle text-warning">Impayé</div>
+                    <div class="valeur">{{ finance_labo.impaye_usd|floatformat:2 }} USD</div>
+                    <div class="small text-muted">{{ finance_labo.impaye_cdf|floatformat:2 }} CDF</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-3">
+            <div class="card border-left-info shadow h-100 py-2">
+                <div class="card-body">
+                    <div class="libelle text-info">Détail par catégorie</div>
+                    <a href="#" id="financeLaboDetail" class="small">Ouvrir la répartition</a>
+                    {% if finance_labo.cdf_indisponible %}
+                    <div class="small text-warning">{{ finance_labo.cdf_indisponible }} examen(s) sans taux historique : CDF non disponible</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="financeLaboModal" tabindex="-1" role="dialog" aria-hidden="true">
+        <div class="modal-dialog modal-xl" role="document">
+            <div class="modal-content">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title">Répartition financière du laboratoire par catégorie</h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" data-bs-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted">Période : {{ periode_libelle }} — données agrégées, sans information nominative.</p>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-striped">
+                            <thead><tr><th>Catégorie</th><th class="text-right">Patients</th><th class="text-right">Examens</th><th class="text-right">Facturé USD</th><th class="text-right">Facturé CDF</th><th class="text-right">Encaissé USD</th><th class="text-right">Encaissé CDF</th><th class="text-right">Impayé USD</th><th class="text-right">Impayé CDF</th></tr></thead>
+                            <tbody>
+                            {% for c in finance_labo.categories %}
+                                <tr><td>{{ c.label }}</td><td class="text-right">{{ c.patients }}</td><td class="text-right">{{ c.realises }}</td><td class="text-right">{{ c.montant_usd|floatformat:2 }}</td><td class="text-right">{{ c.montant_cdf|floatformat:2 }}{% if c.cdf_indisponible %}<div class="small text-warning">{{ c.cdf_indisponible }} sans taux</div>{% endif %}</td><td class="text-right">{{ c.encaisse_usd|floatformat:2 }}</td><td class="text-right">{{ c.encaisse_cdf|floatformat:2 }}</td><td class="text-right">{{ c.impaye_usd|floatformat:2 }}</td><td class="text-right">{{ c.impaye_cdf|floatformat:2 }}</td></tr>
+                            {% empty %}
+                                <tr><td colspan="9" class="text-muted">Aucune donnée pour cette période.</td></tr>
+                            {% endfor %}
+                            </tbody>
+                            <tfoot>
+                                <tr class="font-weight-bold"><td>Total</td><td class="text-right">{{ finance_labo.patients }}</td><td class="text-right">{{ finance_labo.realises }}</td><td class="text-right">{{ finance_labo.facture_usd|floatformat:2 }}</td><td class="text-right">{{ finance_labo.facture_cdf|floatformat:2 }}</td><td class="text-right">{{ finance_labo.encaisse_usd|floatformat:2 }}</td><td class="text-right">{{ finance_labo.encaisse_cdf|floatformat:2 }}</td><td class="text-right">{{ finance_labo.impaye_usd|floatformat:2 }}</td><td class="text-right">{{ finance_labo.impaye_cdf|floatformat:2 }}</td></tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <a class="btn btn-danger" target="_blank"
+                       href="{% url 'centremedical:rapport_service_pdf' 'laboratoire' 'financier' %}?date_debut={{ debut|date:'Y-m-d' }}&date_fin={{ fin|date:'Y-m-d' }}">
+                        <i class="fa fa-print"></i> Imprimer le récapitulatif financier
+                    </a>
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal" data-bs-dismiss="modal">Fermer</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+    document.addEventListener('DOMContentLoaded', function () {
+        function ouvrirFinance(e) {
+            if (e) { e.preventDefault(); }
+            if (window.jQuery) { window.jQuery('#financeLaboModal').modal('show'); }
+        }
+        var carte = document.getElementById('financeLaboCard');
+        var lien = document.getElementById('financeLaboDetail');
+        if (carte) { carte.addEventListener('click', ouvrirFinance); }
+        if (lien) { lien.addEventListener('click', ouvrirFinance); }
+    });
+    </script>
+
+
+
+    <div class="row labo-no-print">
+        <div class="col-xl-8 mb-4">
+            <div class="card shadow h-100">
+                <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">
+                    Évolution des examens ({{ granularite }})
+                </h6></div>
+                <div class="card-body"><div class="labo-chart-box">
+                    <canvas id="chartEvolution"></canvas>
+                </div></div>
+            </div>
+        </div>
+        <div class="col-xl-4 mb-4">
+            <div class="card shadow h-100">
+                <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">
+                    Répartition par statut
+                </h6></div>
+                <div class="card-body"><div class="labo-chart-box">
+                    <canvas id="chartStatuts"></canvas>
+                </div></div>
+            </div>
+        </div>
+        <div class="col-xl-6 mb-4">
+            <div class="card shadow h-100">
+                <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">
+                    Examens par catégorie
+                </h6></div>
+                <div class="card-body"><div class="labo-chart-box">
+                    <canvas id="chartCategories"></canvas>
+                </div></div>
+            </div>
+        </div>
+        <div class="col-xl-6 mb-4">
+            <div class="card shadow h-100">
+                <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">
+                    Examens par service demandeur
+                </h6></div>
+                <div class="card-body"><div class="labo-chart-box">
+                    <canvas id="chartServices"></canvas>
+                </div></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row labo-no-print">
+        <div class="col-lg-6 mb-4">
+            <div class="card shadow h-100">
+                <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">
+                    Examens les plus demandés
+                </h6></div>
+                <div class="card-body p-0">
+                    <table class="table table-sm table-striped mb-0 labo-datatable">
+                        <thead class="thead-light"><tr><th>Examen</th><th class="text-right">Nombre</th></tr></thead>
+                        <tbody>
+                            {% for l in top_demandes %}
+                            <tr><td>{{ l.examen__examen|default:'—' }}</td><td class="text-right">{{ l.n }}</td></tr>
+                            {% empty %}<tr><td colspan="2" class="text-muted">Aucune donnée.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6 mb-4">
+            <div class="card shadow h-100">
+                <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">
+                    Examens les plus effectués
+                </h6></div>
+                <div class="card-body p-0">
+                    <table class="table table-sm table-striped mb-0 labo-datatable">
+                        <thead class="thead-light"><tr><th>Examen</th><th class="text-right">Nombre</th></tr></thead>
+                        <tbody>
+                            {% for l in top_effectues %}
+                            <tr><td>{{ l.examen__examen|default:'—' }}</td><td class="text-right">{{ l.n }}</td></tr>
+                            {% empty %}<tr><td colspan="2" class="text-muted">Aucune donnée.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6 mb-4">
+            <div class="card shadow h-100">
+                <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">
+                    Services les plus demandeurs
+                </h6></div>
+                <div class="card-body p-0">
+                    <table class="table table-sm table-striped mb-0 labo-datatable">
+                        <thead class="thead-light"><tr><th>Service</th><th class="text-right">Nombre</th></tr></thead>
+                        <tbody>
+                            {% for l in top_services %}
+                            <tr><td>{{ l.consultation__service_soin__designation|default:'Non renseigné' }}</td><td class="text-right">{{ l.n }}</td></tr>
+                            {% empty %}<tr><td colspan="2" class="text-muted">Aucune donnée.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6 mb-4">
+            <div class="card shadow h-100">
+                <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">
+                    Activité des utilisateurs du laboratoire
+                </h6></div>
+                <div class="card-body p-0">
+                    <table class="table table-sm table-striped mb-0 labo-datatable">
+                        <thead class="thead-light"><tr><th>Utilisateur</th><th class="text-right">Examens traités</th></tr></thead>
+                        <tbody>
+                            {% for l in activite_users %}
+                            <tr><td>{{ l.nom }}</td><td class="text-right">{{ l.n }}</td></tr>
+                            {% empty %}<tr><td colspan="2" class="text-muted">Aucune donnée.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+
+    {% if detail_code %}
+    <div class="card shadow mb-4 labo-detail">
+        <div class="card-header py-3 d-flex justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-list"></i> {{ detail_titre }} — {{ detail_total }} examen(s)
+            </h6>
+            <a href="{% url 'centremedical:labo_rapport' %}?{% if query_string %}{{ query_string }}&{% endif %}detail={{ detail_code }}"
+               target="_blank" class="btn btn-sm btn-danger">
+                <i class="fa fa-print"></i> Imprimer la liste
+            </a>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered table-sm labo-detail-table" id="laboDetailTable">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Patient</th>
+                            <th>Examen</th>
+                            <th>Catégorie</th>
+                            <th>Service</th>
+                            <th>Demandé le</th>
+                            <th>Statut</th>
+                            <th>Motif</th>
+                            <th>Validé le</th>
+                            <th>Agent</th>
+                            <th>Résultat</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for l in detail_rows %}
+                        <tr>
+                            <td>{{ l.patient }}</td>
+                            <td>{{ l.examen }}</td>
+                            <td>{{ l.categorie }}</td>
+                            <td>{{ l.service }}</td>
+                            <td>{{ l.date_demande }}</td>
+                            <td>{{ l.statut }}</td>
+                            <td>{{ l.motif|default:'—' }}</td>
+                            <td>{{ l.date_validation }}</td>
+                            <td>{{ l.agent }}</td>
+                            <td>{{ l.resultat|truncatechars:80|default:'—' }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="10" class="text-center text-muted">Aucun examen pour ces filtres.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot>
+                        <tr class="labo-detail-total">
+                            <td colspan="10" class="text-right">
+                                TOTAL : {{ detail_total }} examen(s)
+                            </td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+{{ evolution|json_script:"laboEvolution" }}
+{{ statuts|json_script:"laboStatuts" }}
+{{ categories_chart|json_script:"laboCategories" }}
+{{ services_chart|json_script:"laboServices" }}

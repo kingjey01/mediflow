@@ -1,0 +1,145 @@
+{% comment %}TABLE DES PRESCRIPTIONS — bloc PARTAGÉ par les quatre rubriques de
+« Mes prescriptions » (tâche 56, §3) et par l'espace « Prescriptions /
+Ordonnances » (§4).
+
+Il est extrait ici pour la raison de toujours : les rubriques montrent EXACTEMENT
+la même table, avec les mêmes colonnes et les mêmes actions, à partir d'un
+queryset différent. Recopier ce bloc quatre fois aurait garanti qu'une correction
+d'action faite dans une rubrique reste fausse dans les trois autres.
+
+Paramètres attendus :
+  * `table_id` : l'identifiant de la table. UN PAR RUBRIQUE — DataTables
+    n'accepte qu'une seule table par identifiant, et deux tables partageant le
+    même se piloteraient l'une l'autre ;
+  * `liste` : le queryset de la rubrique ;
+  * `medecin_connecte`, `peut_modifier` : les règles d'action, telles que le
+    backend les applique ;
+  * `lecture_seule` : OPTIONNEL (tâche 65). Quand il est vrai, la table perd
+    TOUTES ses actions sauf « Voir » — c'est l'espace « Supervision médecin »,
+    où le serveur refuse la correction, la surveillance et l'impression de
+    l'ordonnance d'un confrère. Un appelant qui ne le passe pas garde
+    exactement le comportement d'avant : la variable est alors absente, donc
+    fausse.
+
+Les actions sont posées en `onclick` sur des fonctions GLOBALES
+(`presOpenDetail`, `obsOpen`) : elles valent donc pour les quatre tables sans
+qu'un gestionnaire ait à être rebranché.{% endcomment %}
+<div class="table-responsive">
+    <table class="table table-bordered table-striped" id="{{ table_id }}">
+        <thead class="bg-primary text-white">
+            <tr>
+                <th>Date / Heure</th>
+                <th>N° fiche</th>
+                <th>Patient</th>
+                <th>Étape</th>
+                <th>Prescription</th>
+                <th>Médecin prescripteur</th>
+                <th>Emplacement</th>
+                {% if delegation_ui and not lecture_seule %}
+                <th style="width:40px" title="Sélection pour délégation">
+                    <input type="checkbox" class="pres-deleg-select-all">
+                </th>
+                {% endif %}
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for p in liste %}
+            <tr>
+                <td data-order="{{ p.date_prescription|date:'Y-m-d H:i:s' }}">{{ p.date_prescription|date:'d/m/Y H:i' }}</td>
+                {% comment %}N° de fiche et ÉTAPE : deux repères qui
+                répondent à « d'où vient cette ordonnance ? ». L'étape
+                est vide pour les prescriptions antérieures au lien
+                (tâche 35) — on affiche alors un tiret, jamais une
+                valeur inventée.{% endcomment %}
+                <td>{{ p.consultation.numero_fiche_affiche|default:'—' }}</td>
+                <td><strong>{{ p.consultation.patient.nom|default:'—' }}</strong>
+                    {% if p.delegation_recue %}
+                    <span class="badge badge-success" title="Prescription reçue par délégation">
+                        <i class="fa fa-share"></i> Délégation reçue
+                        {% if p.delegation_recue.infirmiere_origine %}
+                        — de {{ p.delegation_recue.infirmiere_origine.get_full_name|default:p.delegation_recue.infirmiere_origine.username }}
+                        {% endif %}
+                    </span>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if p.etape and p.etape.etape %}
+                        <span class="badge badge-info">{{ p.etape.etape.designation }}</span>
+                    {% else %}
+                        <span class="text-muted">—</span>
+                    {% endif %}
+                </td>
+                <td class="pres-text" title="{{ p.prescription|default:'' }}">{{ p.prescription|default:'—' }}</td>
+                <td>{{ p.medecin.Nom|default:'—' }}</td>
+                <td>{% if p.emplacement %}{{ p.emplacement.libelle }}{% else %}—{% endif %}</td>
+                {% if delegation_ui and not lecture_seule %}
+                <td class="text-center">
+                    <input type="checkbox" class="pres-deleg-check" value="{{ p.id }}">
+                </td>
+                {% endif %}
+                <td class="text-nowrap">
+                    <button type="button" class="btn btn-info btn-sm" onclick="presOpenDetail({{ p.id }})">
+                        <i class="fa fa-eye"></i> Voir
+                    </button>
+                    {% comment %}« Modifier » n'est proposé qu'au médecin
+                    PRESCRIPTEUR (ou au superutilisateur) : le serveur
+                    applique la même règle et refuse les autres. Le
+                    même formulaire que la consultation est réutilisé
+                    — il n'existe pas de seconde interface de
+                    prescription.{% endcomment %}
+                    {% if peut_modifier and not lecture_seule %}
+                        {% if p.medecin_id == medecin_connecte.id or request.user.is_superuser %}
+                            <a class="btn btn-warning btn-sm"
+                               href="{% url 'centremedical:consultation' %}?consultation_id={{ p.consultation_id }}&prescription_id={{ p.id }}"
+                               title="Corriger cette prescription dans le formulaire de consultation">
+                                <i class="fa fa-edit"></i> Modifier
+                            </a>
+                        {% endif %}
+                    {% endif %}
+                    {% comment %}« Observation » est l'acte de
+                    l'INFIRMIÈRE (feuille de surveillance / DAR) :
+                    elle seule le voit, pour ne pas mélanger les gestes
+                    des deux métiers sur le même écran. Le serveur
+                    accepte aussi un médecin — cet écran ne le lui
+                    propose pas.
+                    Pas d'exception pour le superutilisateur : ce
+                    bouton est un geste de soin, pas une soupape
+                    d'administration, et un compte administrateur qui
+                    consulte l'écran n'a pas à enregistrer de
+                    surveillance infirmière.{% endcomment %}
+                    {% if session_module == "INFIRMIER" and not lecture_seule %}
+                        <button type="button" class="btn btn-primary btn-sm" onclick="obsOpen({{ p.id }})">
+                            <i class="fa fa-stethoscope"></i> Observation
+                        </button>
+                    {% endif %}
+                    {% comment %}« Imprimer » : un MÉDECIN n'imprime
+                    que SES ordonnances (tâche 52). La liste est déjà
+                    filtrée sur les siennes, mais le contrôle est
+                    répété ici — un changement de périmètre ne doit
+                    pas rouvrir l'action en silence. Les autres postes
+                    gardent l'accès : l'ordonnance est un document de
+                    travail pour l'infirmière.
+
+                    EN SUPERVISION (tâche 65), LA QUESTION NE SE POSE PAS :
+                    l'écran est en session MÉDECIN et montre les ordonnances
+                    d'AUTRES prescripteurs — le serveur refuserait chaque
+                    impression. Le bouton est donc retiré d'emblée, plutôt que
+                    proposé pour échouer.{% endcomment %}
+                    {% if not lecture_seule %}
+                        {% if session_module != "MEDECIN" or p.medecin_id == medecin_connecte.id or request.user.is_superuser %}
+                            <a class="btn btn-success btn-sm" target="_blank" href="{% url 'centremedical:imprimer_prescription' p.id %}">
+                                <i class="fa fa-print"></i> Imprimer
+                            </a>
+                        {% endif %}
+                    {% endif %}
+                </td>
+            </tr>
+            {% comment %}Pas de ligne <td colspan> : DataTables indexe chaque
+            ligne par position de cellule, une cellule unique déclenche
+            « Requested unknown parameter ». Le message vient de
+            language.zeroRecords.{% endcomment %}
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

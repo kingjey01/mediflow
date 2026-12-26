@@ -1,0 +1,296 @@
+{% comment %}Cartes de l'accueil pour le POSTE AFFECTATION IMAGERIE (tâche 100, §3).
+
+Ce poste n'a PAS les mêmes cartes que le spécialiste : il répartit les demandes,
+il n'exécute pas les examens. Trois mesures restent distinctes et ne se déduisent
+jamais l'une de l'autre :
+
+  * une AFFECTATION = une ligne d'examen confiée à un spécialiste ;
+  * un GROUPE DE DEMANDES = les lignes d'un même code pour un même patient ;
+  * un PATIENT = un dossier.
+
+Le serveur calcule tout sur le périmètre de l'affectateur (société, famille
+Imagerie) ; ce gabarit ne filtre rien.{% endcomment %}
+                  <div class="d-flex justify-content-end mb-2" style="gap:.5rem">
+                      <a href="{% url 'centremedical:rapports_imagerie' %}"
+                         class="btn btn-outline-primary btn-sm">
+                          <i class="fas fa-file-medical-alt"></i> Rapports de l’imagerie
+                      </a>
+                      <a href="{% url 'centremedical:rapport_service_detail' 'imagerie' 'mensuel_complet' %}"
+                         class="btn btn-success btn-sm">
+                          <i class="fas fa-calendar-alt"></i> Rapport mensuel
+                      </a>
+                      <a href="{% url 'centremedical:rapport_service_pdf' 'imagerie' 'mensuel_complet' %}"
+                         target="_blank" class="btn btn-danger btn-sm">
+                          <i class="fas fa-print"></i> Imprimer
+                      </a>
+                  </div>
+                  <h6 class="font-weight-bold text-primary text-uppercase mb-2">
+                      <i class="fas fa-chart-pie"></i> Vue générale
+                  </h6>
+                  <div class="row">
+
+                      <!-- Examens du jour -->
+                      <div class="col-xl-4 col-md-6 mb-4">
+                          <div class="card border-left-primary shadow h-100 py-2 stats-card"
+                               data-stat-type="examens_du_jour"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">Examens du jour
+                                          </div>
+                                          <div class="h5 mb-0 font-weight-bold text-gray-800">{{examens_du_jour|default:0}}</div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-calendar-day fa-2x text-primary"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Affectations du jour -->
+                      <div class="col-xl-4 col-md-6 mb-4">
+                          <div class="card border-left-success shadow h-100 py-2 stats-card"
+                               data-stat-type="affectations_du_jour"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Affectations du jour
+                                          </div>
+                                          <div class="h5 mb-0 font-weight-bold text-gray-800">{{affectations_du_jour|default:0}}</div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-tasks fa-2x text-success"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Historique des affectations -->
+                      <div class="col-xl-4 col-md-6 mb-4">
+                          <div class="card border-left-secondary shadow h-100 py-2 stats-card"
+                               data-stat-type="historique_affectations"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-secondary text-uppercase mb-1">Historique des affectations
+                                          </div>
+                                          <div class="h5 mb-0 font-weight-bold text-gray-800">{{historique_affectations|default:0}}</div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-history fa-2x text-secondary"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Patients à affecter -->
+                      <div class="col-xl-4 col-md-6 mb-4">
+                          <div class="card border-left-warning shadow h-100 py-2 stats-card"
+                               data-stat-type="patients_a_affecter"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">Patients à affecter
+                                          </div>
+                                          <div class="h5 mb-0 font-weight-bold text-gray-800">{{patients_a_affecter|default:0}}</div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-users fa-2x text-warning"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Examens demandés -->
+                      <div class="col-xl-4 col-md-6 mb-4">
+                          <div class="card border-left-info shadow h-100 py-2 stats-card"
+                               data-stat-type="examens_demandes"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Examens demandés
+                                          </div>
+                                          <div class="h5 mb-0 font-weight-bold text-gray-800">{{examens_demandes|default:0}}</div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-file-medical fa-2x text-info"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Patients externes -->
+                      <div class="col-xl-4 col-md-6 mb-4">
+                          <div class="card border-left-danger shadow h-100 py-2 stats-card"
+                               data-stat-type="patients_externes"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-danger text-uppercase mb-1">Patients externes
+                                          </div>
+                                          <div class="h5 mb-0 font-weight-bold text-gray-800">{{patients_externes|default:0}}</div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-user-plus fa-2x text-danger"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Examens réalisés -->
+                      <div class="col-xl-4 col-md-6 mb-4">
+                          <div class="card border-left-success shadow h-100 py-2 stats-card"
+                               data-stat-type="examens_realises"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Examens réalisés
+                                          </div>
+                                          <div class="h5 mb-0 font-weight-bold text-gray-800">{{examens_realises|default:0}}</div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-check-circle fa-2x text-success"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+
+                  <h6 class="font-weight-bold text-success text-uppercase mt-3 mb-2">
+                      <i class="fas fa-coins"></i> Vue financière
+                  </h6>
+                  <div class="card border-left-success shadow mb-4">
+                      <div class="card-body">
+                          <form method="get" class="form-row align-items-end mb-3">
+                              <div class="form-group col-md-3 mb-0">
+                                  <label class="small">Du</label>
+                                  <input type="date" name="date_debut" class="form-control form-control-sm"
+                                         value="{{ finance_imagerie.filtres.date_debut|date:'Y-m-d' }}">
+                              </div>
+                              <div class="form-group col-md-3 mb-0">
+                                  <label class="small">Au</label>
+                                  <input type="date" name="date_fin" class="form-control form-control-sm"
+                                         value="{{ finance_imagerie.filtres.date_fin|date:'Y-m-d' }}">
+                              </div>
+                              <div class="form-group col-md-4 mb-0">
+                                  <button type="submit" class="btn btn-success btn-sm">
+                                      <i class="fa fa-filter"></i> Appliquer la période
+                                  </button>
+                                  <a class="btn btn-outline-danger btn-sm"
+                                     target="_blank"
+                                     href="{% url 'centremedical:rapport_service_pdf' 'imagerie' 'financier' %}?date_debut={{ finance_imagerie.filtres.date_debut|date:'Y-m-d' }}&date_fin={{ finance_imagerie.filtres.date_fin|date:'Y-m-d' }}">
+                                      <i class="fa fa-print"></i> Imprimer
+                                  </a>
+                              </div>
+                          </form>
+                          <div class="row">
+                              <div class="col-xl-6 col-md-6 mb-2">
+                                  <div class="card border-left-primary h-100 py-2"
+                                       id="financeImagerieCard" style="cursor:pointer;">
+                                      <div class="card-body">
+                                          <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                                              Valeur financière des examens réalisés
+                                          </div>
+                                          <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                              {{ finance_imagerie.recettes_usd|floatformat:2 }} USD
+                                          </div>
+                                          <div class="small text-muted mt-1">
+                                              {{ finance_imagerie.recettes_cdf|floatformat:2 }} CDF
+                                              {% if finance_imagerie.cdf_indisponible %}
+                                              <span class="text-warning d-block">
+                                                  {{ finance_imagerie.cdf_indisponible }} examen(s)
+                                                  sans taux historique : CDF non disponible
+                                              </span>
+                                              {% endif %}
+                                          </div>
+                                          <div class="small text-muted mt-1">
+                                              Période : {{ finance_imagerie.periode_libelle }}
+                                          </div>
+                                      </div>
+                                  </div>
+                              </div>
+                              <div class="col-xl-3 col-md-6 mb-2">
+                                  <div class="card border-left-info h-100 py-2">
+                                      <div class="card-body">
+                                          <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Examens réalisés</div>
+                                          <div class="h5 mb-0 font-weight-bold">{{ finance_imagerie.realises }}</div>
+                                      </div>
+                                  </div>
+                              </div>
+                              <div class="col-xl-3 col-md-6 mb-2">
+                                  <div class="card border-left-secondary h-100 py-2">
+                                      <div class="card-body">
+                                          <div class="text-xs font-weight-bold text-secondary text-uppercase mb-1">Examens annulés</div>
+                                          <div class="h5 mb-0 font-weight-bold">{{ finance_imagerie.annules }}</div>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+                  </div>
+
+                  <div class="modal fade" id="financeImagerieModal" tabindex="-1" role="dialog" aria-hidden="true">
+                      <div class="modal-dialog modal-lg" role="document">
+                          <div class="modal-content">
+                              <div class="modal-header bg-success text-white">
+                                  <h5 class="modal-title">Répartition financière par catégorie</h5>
+                                  <button type="button" class="close text-white" data-dismiss="modal" data-bs-dismiss="modal"><span>&times;</span></button>
+                              </div>
+                              <div class="modal-body">
+                                  <p class="small text-muted">
+                                      Période : {{ finance_imagerie.periode_libelle }} —
+                                      montants des examens réalisés, hors données nominatives.
+                                  </p>
+                                  <div class="row">
+                                      {% for c in finance_imagerie.categories_combinees %}
+                                      <div class="col-md-4 mb-2">
+                                          <div class="border rounded p-2 h-100">
+                                              <strong>{{ c.label }}</strong>
+                                              <div>{{ c.realises }} examen(s)</div>
+                                              <div class="text-success">{{ c.montant_realise_usd|floatformat:2 }} USD</div>
+                                              <div class="small text-muted">{{ c.montant_realise_cdf|floatformat:2 }} CDF</div>
+                                              {% if c.cdf_indisponible %}
+                                              <div class="small text-warning">{{ c.cdf_indisponible }} sans taux historique</div>
+                                              {% endif %}
+                                          </div>
+                                      </div>
+                                      {% empty %}
+                                      <div class="col-12 text-muted">Aucune donnée pour cette période.</div>
+                                      {% endfor %}
+                                  </div>
+                              </div>
+                              <div class="modal-footer">
+                                  <a class="btn btn-danger" target="_blank"
+                                     href="{% url 'centremedical:rapport_service_pdf' 'imagerie' 'financier' %}?date_debut={{ finance_imagerie.filtres.date_debut|date:'Y-m-d' }}&date_fin={{ finance_imagerie.filtres.date_fin|date:'Y-m-d' }}">
+                                      <i class="fa fa-print"></i> Imprimer le récapitulatif
+                                  </a>
+                                  <button type="button" class="btn btn-secondary" data-dismiss="modal" data-bs-dismiss="modal">Fermer</button>
+                              </div>
+                          </div>
+                      </div>
+                  </div>
+                  <script>
+                  document.addEventListener('DOMContentLoaded', function () {
+                      var card = document.getElementById('financeImagerieCard');
+                      if (card && window.jQuery) {
+                          card.addEventListener('click', function () {
+                              window.jQuery('#financeImagerieModal').modal('show');
+                          });
+                      }
+                  });
+                  </script>
+                  </div>

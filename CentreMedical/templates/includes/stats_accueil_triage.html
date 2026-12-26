@@ -1,0 +1,28 @@
+{% comment %}TRIAGE (poste AFFECTATION) — indicateurs et répartitions.
+Toutes les cartes ouvrent une liste détaillée via `data-stat-type`.{% endcomment %}
+<div class="mb-3">
+    <h6 class="font-weight-bold text-primary text-uppercase mb-2">
+        <i class="fas fa-stethoscope"></i> Évaluation et orientation
+    </h6>
+    <div class="row">
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-warning shadow h-100 py-2 stats-card" data-stat-type="triage_attente" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-warning text-uppercase mb-1">Patients en attente de triage</div><div class="h5 mb-0 font-weight-bold">{{ triage_attente|default:0 }}</div></div></div></div>
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-info shadow h-100 py-2 stats-card" data-stat-type="triage_evalues" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-info text-uppercase mb-1">Patients évalués aujourd’hui</div><div class="h5 mb-0 font-weight-bold">{{ triage_evalues|default:0 }}</div></div></div></div>
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-success shadow h-100 py-2 stats-card" data-stat-type="triage_pris_en_charge" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-success text-uppercase mb-1">Patients pris en charge au triage</div><div class="h5 mb-0 font-weight-bold">{{ triage_pris_en_charge|default:0 }}</div></div></div></div>
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-primary shadow h-100 py-2 stats-card" data-stat-type="triage_affectes_service" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-primary text-uppercase mb-1">Patients affectés à un service</div><div class="h5 mb-0 font-weight-bold">{{ triage_affectes_service|default:0 }}</div></div></div></div>
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-primary shadow h-100 py-2 stats-card" data-stat-type="triage_affectes_medecin" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-primary text-uppercase mb-1">Patients affectés à un médecin</div><div class="h5 mb-0 font-weight-bold">{{ triage_affectes_medecin|default:0 }}</div></div></div></div>
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-danger shadow h-100 py-2 stats-card" data-stat-type="triage_evalues_non_orientes" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-danger text-uppercase mb-1">Évalués non encore orientés</div><div class="h5 mb-0 font-weight-bold">{{ triage_evalues_non_orientes|default:0 }}</div></div></div></div>
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-success shadow h-100 py-2 stats-card" data-stat-type="triage_affectations_jour" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-success text-uppercase mb-1">Affectations effectuées aujourd’hui</div><div class="h5 mb-0 font-weight-bold">{{ triage_affectations_jour|default:0 }}</div></div></div></div>
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-secondary shadow h-100 py-2 stats-card" data-stat-type="triage_reorientations" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-secondary text-uppercase mb-1">Réorientations enregistrées</div><div class="h5 mb-0 font-weight-bold">{{ triage_reorientations|default:0 }}</div></div></div></div>
+    </div>
+</div>
+
+<div class="mb-3">
+    <h6 class="font-weight-bold text-primary text-uppercase mb-2">
+        <i class="fas fa-share-alt"></i> Répartition des affectations
+    </h6>
+    <div class="row">
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-info shadow h-100 py-2 stats-card" data-stat-type="triage_par_service" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-info text-uppercase mb-1">Services concernés</div><div class="h5 mb-0 font-weight-bold">{{ triage_par_service|default:0 }}</div></div></div></div>
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-info shadow h-100 py-2 stats-card" data-stat-type="triage_par_medecin" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-info text-uppercase mb-1">Médecins concernés</div><div class="h5 mb-0 font-weight-bold">{{ triage_par_medecin|default:0 }}</div></div></div></div>
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-secondary shadow h-100 py-2 stats-card" data-stat-type="triage_historique" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-secondary text-uppercase mb-1">Historique des évaluations</div><div class="h5 mb-0 font-weight-bold">Ouvrir</div></div></div></div>
+    </div>
+</div>

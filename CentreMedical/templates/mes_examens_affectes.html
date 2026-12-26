@@ -1,0 +1,682 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% comment %}TÂCHE 97/98 — ÉCRAN DU MÉDECIN SPÉCIALISTE EN IMAGERIE.
+
+Le praticien connecté n'y voit QUE les demandes d'imagerie qui LUI ont été
+confiées. Le filtre est porté par le serveur, sur sa fiche praticien : ce n'est
+pas un tri d'affichage.
+
+DATATABLE, ET PAGINATION DU SERVEUR (tâche 98, §1.B et §2.C). Le tableau est
+bien un DataTable — c'est ce qui donne la présentation du module médecin et fait
+fonctionner `js/datatables_texte_long.js` — mais SA pagination et SA recherche
+sont désactivées. Ce ne sont pas elles qui commandent : une recherche locale ne
+porterait que sur les lignes déjà chargées, et trouverait « rien » là où il y a
+cinq cents examens. La recherche et le découpage viennent donc du serveur, et le
+DataTable ne fait que rendre et tronquer ce qu'il reçoit.
+
+CHARGEMENT PAR LOTS DE CINQ, comme chez l'affectateur : même état, mêmes
+précautions contre les doublons.
+
+LIBELLÉS (tâche 98, §2.A) : le document rédigé par le spécialiste s'appelle
+« Protocole », et la pièce jointe « Fichier ». Les noms TECHNIQUES ne changent
+pas (`resultat`, `fichier`) — seuls les mots visibles, pour ne pas casser les
+pièces déjà déposées.
+{% endcomment %}
+
+{% block style %}
+    {{ block.super }}{% comment %}TÂCHE 134 — conserve `select2.min.css` du parent.{% endcomment %}
+    <link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet">
+    <style>
+        /* LE GABARIT EST FIXE, ET C'EST LA CONDITION DU §3 (tâche 100).
+           Le greffon de troncature lit `td.clientWidth` — la largeur que la
+           cellule occupe DÉJÀ APRÈS mise en page — puis la reporte en
+           `max-width` sur son conteneur. Autrement dit : si le contenu a élargi
+           la colonne, il n'a plus rien à couper, et le tableau déborde.
+
+           Sous `table-layout: auto` (le défaut), la largeur d'une colonne suit
+           son contenu le plus long. Sous `table-layout: fixed`, elle suit les
+           largeurs DÉCLARÉES ci-dessous : le texte est alors réellement coupé,
+           les colonnes ne bougent plus, et les boutons restent à l'écran.
+
+           Le décalage en-tête / cellules constaté auparavant venait d'autre
+           chose : les largeurs n'étaient déclarées NULLE PART, et DataTables
+           calculait les siennes de son côté. Ici, chaque colonne porte la sienne
+           dans l'en-tête, et `autoWidth: false` empêche le greffon de les
+           recalculer. */
+        /* TÂCHE 103, §3 — UN PLANCHER DE LARGEUR, POUR QUE LE TABLEAU DÉFILE.
+           Sous `table-layout: fixed` et `width: 100%`, le tableau ne peut jamais
+           dépasser son conteneur : les colonnes se compriment, et un bouton trop
+           large pour la sienne déborde. Avec `min-width`, le tableau GARDE sa
+           largeur utile sur un écran étroit, et c'est le conteneur
+           `table-responsive` qui fait apparaître la barre de défilement — plutôt
+           que de couper « Protocole » ou « Fichier ». */
+        #mesExamTable { table-layout: fixed; width: 100%; min-width: 1340px; }
+        /* PAS DE `overflow: hidden` SUR TOUTES LES CELLULES (tâche 101, §3).
+           Je l'avais posé pour garantir la coupe ; il coupait aussi ce qu'il
+           fallait garder — un badge « Validé » ou un bouton « Protocole » plus
+           large que sa colonne disparaissait à moitié. La coupe des textes longs
+           est déjà faite par `.dt-clip` (voir main.html), sur les SEULES
+           cellules marquées `data-dt-tronque` : les colonnes Statut et Action,
+           qui ne le sont pas, gardent donc leur contenu entier. */
+        #mesCharge { min-height: 40px; }
+    </style>
+{% endblock %}
+
+{% block title %}
+    <h3><i class="fas fa-x-ray text-primary"></i> Protocoles</h3>
+    <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Protocoles</li>
+    </ol>
+{% endblock %}
+
+{% block content %}
+{% url 'gestionstock:home' as retour_parent %}
+<div class="mb-2">{% include 'includes/bouton_retour.html' with retour_url=retour_parent %}</div>
+
+<div class="col-12">
+    <div class="alert alert-info d-flex align-items-center" role="alert">
+        <i class="fas fa-x-ray fa-2x mr-3"></i>
+        <div>
+            <strong>Examens d'imagerie qui vous sont confiés.</strong><br>
+            <small>Seuls les examens qui vous ont été affectés figurent ici. La
+            Le protocole peut être saisi directement ; un fichier reste possible.</small>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 d-flex flex-wrap justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-list"></i> Mes examens
+            </h6>
+            {% comment %}TÂCHE 100, §2 — TROIS MESURES, JAMAIS CONFONDUES :
+            les DEMANDES (groupes de code), les PATIENTS distincts et les
+            EXAMENS (lignes). Un patient à quatre examens reste un patient.{% endcomment %}
+            <div>
+                <span class="badge badge-primary">Demandes à traiter : {{ nb_demandes_a_traiter }}</span>
+                <span class="badge badge-info ml-1">Patients à examiner : {{ nb_patients_a_examiner }}</span>
+                <span class="badge badge-warning ml-1">Examens à traiter : {{ nb_a_traiter }}</span>
+            </div>
+        </div>
+        <div class="card-body">
+
+            <ul class="nav nav-tabs mb-3" role="tablist">
+                <li class="nav-item">
+                    <a class="nav-link active mes-onglet" href="#" data-onglet="jour">
+                        <i class="fas fa-calendar-day"></i> Examens du jour
+                    </a>
+                </li>
+                {% comment %}TÂCHE 157 — LES DEMANDES ENCORE À TRAITER, TOUTES
+                DATES CONFONDUES. L'onglet « Jour » ne montre que la date du
+                jour ; une demande oubliée la veille n'y apparaît plus. Celui-ci
+                exclut uniquement les examens REALISE, et se place donc AVANT
+                l'historique.{% endcomment %}
+                <li class="nav-item">
+                    <a class="nav-link mes-onglet" href="#" data-onglet="a_traiter">
+                        <i class="fas fa-tasks"></i> Demandes non traitées
+                        <span class="badge badge-warning ml-1">{{ nb_a_traiter }}</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link mes-onglet" href="#" data-onglet="historique">
+                        <i class="fas fa-history"></i> Historique
+                    </a>
+                </li>
+            </ul>
+
+            {% comment %}FILTRES EN FLEX, PLUS EN GRILLE (tâche 102, §5).
+
+            La grille `col-*` de Bootstrap laissait les champs se chevaucher : ses
+            colonnes portent des marges NÉGATIVES, et il suffit qu'un contrôle
+            rende plus large que sa colonne — une liste déroulante native, un
+            libellé long — pour que le débordement empiète sur le voisin.
+
+            En `flex-wrap`, le chevauchement est IMPOSSIBLE par construction : un
+            élément prend sa base, et s'il n'y a plus la place, il descend à la
+            ligne SUIVANTE. `flex-basis` fixe la largeur souhaitée, `flex-grow`
+            laisse la recherche s'étirer quand il y a de la place. C'est aussi ce
+            que demande la tâche : « une disposition flexible avec un retour à la
+            ligne maîtrisé ».{% endcomment %}
+            <div class="d-flex flex-wrap align-items-end mb-3">
+                <div class="mr-3 mb-2" style="flex: 1 1 260px; min-width: 0;">
+                    <label class="mb-1">Recherche</label>
+                    <input type="text" class="form-control form-control-sm" id="mesQ"
+                           placeholder="Patient, examen ou médecin…">
+                </div>
+                {% comment %}TÂCHE 100, §7 — FILTRE PAR MÉDECIN DEMANDEUR,
+                appliqué en BASE sur le prescripteur (`ExamEffectuez.user`) et
+                non sur le spécialiste affecté.{% endcomment %}
+                <div class="mr-3 mb-2" style="flex: 1 1 200px; min-width: 0;">
+                    <label class="mb-1">Médecin demandeur</label>
+                    <input type="text" class="form-control form-control-sm" id="mesDemandeur"
+                           placeholder="Nom du prescripteur…">
+                </div>
+                <div class="mr-3 mb-2" style="flex: 0 1 170px; min-width: 0;">
+                    <label class="mb-1">Statut</label>
+                    <select class="form-control form-control-sm" id="mesFiltreStatut" data-select2="no">
+                        <option value="">Tous</option>
+                        {% for code, libelle in statuts %}
+                        <option value="{{ code }}">{{ libelle }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mr-3 mb-2" style="flex: 0 1 170px; min-width: 0;">
+                    <label class="mb-1">Urgence</label>
+                    <select class="form-control form-control-sm" id="mesFiltreUrgence" data-select2="no">
+                        <option value="">Toutes</option>
+                        {% for code, libelle in urgences %}
+                        <option value="{{ code }}">{{ libelle }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% comment %}« RÉINITIALISER » RESTE AVEC LES AUTRES ACTIONS DE
+                FILTRAGE (tâche 102, §5) : c'est un geste sur les filtres, et le
+                placer dans l'en-tête l'aurait séparé des champs qu'il efface.
+                `ml-auto` le pousse à droite quand la ligne a de la place, et il
+                descend avec les autres sinon.{% endcomment %}
+                <div class="mb-2 ml-auto">
+                    <button type="button" class="btn btn-outline-secondary btn-sm text-nowrap"
+                            id="mesReinit">
+                        <i class="fa fa-times"></i> Réinitialiser
+                    </button>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table class="table table-bordered table-striped" id="mesExamTable">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                            {% comment %}TOUTES LES COLONNES PORTENT LEUR LARGEUR
+                            (tâche 100, §3), et en POURCENTAGES qui totalisent
+                            100 % : sous `table-layout: fixed`, c'est la seule
+                            façon d'être sûr que la somme retombe juste quelle
+                            que soit la largeur de l'écran. Un mélange de pixels
+                            et de pourcentages laissait les trois colonnes de
+                            texte se partager un reste imprévisible.{% endcomment %}
+                            {% comment %}STATUT ET ACTION PRENNENT LA PLACE NÉCESSAIRE
+                            (tâches 101, §3, et 102, §4) : un badge « En attente » et
+                            deux boutons (« Protocole », « Fichier ») ne tiennent ni
+                            dans 7 % ni dans 15 %. Les colonnes descriptives leur
+                            cèdent la largeur — elles, elles ont le repli par
+                            troncature, dont Statut et Action ne bénéficient pas.
+
+                            La somme reste 100 %, donc l'alignement en-tête/cellules
+                            et le responsive sont préservés.{% endcomment %}
+                            <th style="width:5%">Urgence</th>
+                            {% comment %}ÉTABLISSEMENT (tâche 105, §2) — le
+                            spécialiste doit savoir si l'examen se fait DANS le
+                            centre ou chez un prestataire extérieur : cela change
+                            l'endroit où il se rend, et ce qu'il y trouve.
+
+                            Les pourcentages ont été repris sur les colonnes
+                            DESCRIPTIVES, jamais sur Statut ni Action : ce sont
+                            elles qui ont le repli par troncature, et ce sont
+                            Statut et Action que les tâches 101 à 103 ont
+                            précisément demandé de garder entièrement lisibles.{% endcomment %}
+                            <th style="width:8%">Établissement</th>
+                            <th style="width:10%">Examen</th>
+                            <th style="width:7%">Patient</th>
+                            <th style="width:7%">Demandé par</th>
+                            {% comment %}`data-dt-tronque` : le greffon coupe le
+                            texte au-delà de la largeur, montre le texte entier au
+                            survol, et le fige au double-clic (tâche 98, §2.B).{% endcomment %}
+                            <th style="width:10%" data-dt-tronque>Commentaire clinique</th>
+                            <th style="width:9%" data-dt-tronque>But</th>
+                            <th style="width:10%" data-dt-tronque>Consigne d'affectation</th>
+                            <th style="width:10%">Statut</th>
+                            {% comment %}TÂCHE 154, §6 — LA COLONNE ACTION EST
+                            ÉLARGIE. Trois boutons (« Corriger », « Fichier »,
+                            « Imprimer ») ne tenaient pas dans 20 % et
+                            débordaient du tableau. Les quatre points pris aux
+                            colonnes descriptives viennent de CELLES QUI ONT LE
+                            REPLI PAR TRONCATURE ; Statut, lui, garde sa largeur
+                            entière. La somme reste 100 %.{% endcomment %}
+                            <th style="width:24%">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="mesExamBody"></tbody>
+                </table>
+            </div>
+            <div id="mesCharge" class="text-center text-muted py-3"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Fenêtre : saisie et validation du protocole -->
+<div class="modal fade" id="mesModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="fa fa-upload"></i>
+                    Protocole — <span id="mesModalNom">—</span></h5>
+                <button type="button" class="close text-white" data-dismiss="modal"
+                        aria-label="Fermer" onclick="$('#mesModal').modal('hide');">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div id="mesMsg"></div>
+                <input type="hidden" id="mesExamenId" value="">
+
+                {% comment %}CONTEXTE DE LA DEMANDE (demande utilisateur).
+
+                LE SPÉCIALISTE DOIT SAVOIR POURQUOI IL RÉDIGE CE PROTOCOLE. Il
+                n'a pas suivi la consultation : sans ces informations, il ne voit
+                qu'un libellé d'examen et un nom de patient, et doit deviner ce
+                que le médecin demandeur cherchait.
+
+                Les trois textes viennent de la DEMANDE elle-même — la clinique et
+                le but inscrits par le prescripteur — et sont mis en LECTURE
+                SEULE : le spécialiste ne les corrige pas, il y répond. Les
+                modifier réécrirait la parole du médecin demandeur.
+
+                Le bloc est rempli à l'OUVERTURE, depuis les données déjà
+                chargées pour le tableau : aucune requête supplémentaire.
+
+                `white-space: pre-wrap` : la clinique et le but sont des phrases,
+                parfois sur plusieurs lignes ; sans cela, un retour à la ligne
+                saisi par le médecin disparaîtrait à l'affichage.{% endcomment %}
+                <div class="border rounded bg-light p-2 mb-3">
+                    <div class="row">
+                        <div class="col-md-6 mb-1">
+                            <strong>Patient :</strong> <span id="mesCtxPatient">—</span>
+                        </div>
+                        <div class="col-md-6 mb-1">
+                            <strong>Examen :</strong> <span id="mesCtxExamen">—</span>
+                        </div>
+                        <div class="col-md-6 mb-1">
+                            <strong>Médecin demandeur :</strong> <span id="mesCtxDemandeur">—</span>
+                        </div>
+                        <div class="col-md-4 mb-1">
+                            <strong>Âge :</strong> <span id="mesCtxAge">—</span>
+                        </div>
+                        <div class="col-md-4 mb-1">
+                            <strong>Groupe sanguin :</strong> <span id="mesCtxGroupe">—</span>
+                        </div>
+                        <div class="col-md-4 mb-1">
+                            <strong>Catégorie :</strong> <span id="mesCtxCategorie">—</span>
+                        </div>
+                    </div>
+                    <div class="mt-2">
+                        <strong>Clinique :</strong>
+                        <div class="text-muted" id="mesCtxClinique"
+                             style="white-space:pre-wrap;">—</div>
+                    </div>
+                    <div class="mt-2">
+                        <strong>But :</strong>
+                        <div class="text-muted" id="mesCtxBut"
+                             style="white-space:pre-wrap;">—</div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="mesFichier">
+                        Fichier / protocole importé
+                    </label>
+                    <input type="file" class="form-control-file" id="mesFichier" name="fichier">
+                    <small class="text-muted">
+                        Facultatif si le protocole est rédigé ci-dessous.
+                    </small>
+                </div>
+
+                <div class="form-group">
+                    <label for="mesResultat">Protocole <span class="text-danger">*</span></label>
+                    <textarea class="form-control" id="mesResultat" rows="4"></textarea>
+                </div>
+
+                <div class="form-group mb-0">
+                    <label for="mesInterpretation">Interprétation (optionnel)</label>
+                    <textarea class="form-control" id="mesInterpretation" rows="3"></textarea>
+                </div>
+
+                <div id="mesFichierActuel" class="mt-2"></div>
+            </div>
+            <div class="modal-footer">
+                <a class="btn btn-outline-danger d-none" id="mesVoirRapport"
+                   target="_blank" rel="noopener">
+                    <i class="fa fa-file-pdf-o"></i> Voir / imprimer le rapport
+                </a>
+                <button type="button" class="btn btn-secondary" data-dismiss="modal"
+                        onclick="$('#mesModal').modal('hide');">Fermer</button>
+                <button type="button" class="btn btn-success" id="mesValider">
+                    <i class="fa fa-check"></i> Valider le protocole
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script src="{% static 'assets/vendor_components/datatable/datatables.min.js' %}"></script>
+<script>
+// =============================================================================
+// CHARGEMENT PROGRESSIF — cinq examens à la fois (tâche 98, §2.C)
+// =============================================================================
+var MES = {
+    offset: 0,
+    suivant: true,
+    chargement: false,
+    onglet: 'jour',
+    donnees: {},     // id de demande -> données du dernier lot reçu
+    table: null
+};
+
+function mesEsc(valeur) {
+    return $('<div>').text(valeur == null ? '' : valeur).html();
+}
+
+function mesParametres() {
+    return {
+        onglet: MES.onglet,
+        q: $('#mesQ').val() || '',
+        demandeur: $('#mesDemandeur').val() || '',
+        statut: $('#mesFiltreStatut').val() || '',
+        urgence: $('#mesFiltreUrgence').val() || '',
+        offset: MES.offset,
+        limit: {{ lot }}
+    };
+}
+
+function mesBadgeUrgence(urgence) {
+    if (urgence === 'ELEVE') { return '<span class="badge badge-danger">Élevé</span>'; }
+    if (urgence === 'MOYEN') { return '<span class="badge badge-warning">Moyen</span>'; }
+    if (urgence === 'FAIBLE') { return '<span class="badge badge-secondary">Faible</span>'; }
+    return '<span class="text-muted">—</span>';
+}
+
+// LE BADGE D'ÉTABLISSEMENT (tâche 105, §2) : Interne ou Externe.
+//
+// EXTERNE EST EN ORANGE : l'examen se fait ailleurs, et le spécialiste doit le
+// savoir avant de préparer quoi que ce soit. La valeur vient du SERVEUR
+// (`etablissement_libelle`), jamais d'une traduction faite ici.
+function mesBadgeEtablissement(d) {
+    var externe = (d.etablissement === 'EXTERNE');
+    return $('<span>')
+        .addClass('badge ' + (externe ? 'badge-warning' : 'badge-info'))
+        .attr('title', externe ? 'Examen confié à un prestataire extérieur'
+                               : 'Examen réalisé dans le centre')
+        .text(d.etablissement_libelle || (externe ? 'Externe' : 'Interne'));
+}
+
+function mesLigne(d) {
+    MES.donnees[d.id] = d;
+
+    var statut = d.realise
+        ? '<span class="badge badge-success">Validé</span>'
+        : '<span class="badge badge-warning">' + mesEsc(d.statut_libelle || 'À traiter') + '</span>';
+
+    // TÂCHE 103, §3 — LES BOUTONS SUR UNE SEULE LIGNE.
+    // Ils étaient empilés par un `mt-1`, et le second (« Fichier ») débordait de
+    // la colonne. Dans un conteneur `d-flex flex-nowrap`, ils restent côte à côte
+    // et la colonne s'élargit d'autant ; c'est le TABLEAU qui défile si l'ensemble
+    // ne tient plus (voir le `min-width` sur `#mesExamTable`).
+    var action = '<div class="d-flex flex-wrap align-items-center">'
+               + '<button type="button" class="btn btn-info btn-sm mes-saisir mr-1 mb-1"'
+               + ' data-examen="' + d.id + '">'
+               + '<i class="fa fa-upload"></i> ' + (d.realise ? 'Corriger' : 'Protocole')
+               + '</button>';
+    if (d.fichier) {
+        action += '<a class="btn btn-outline-secondary btn-sm mr-1 mb-1" href="' + mesEsc(d.fichier)
+                + '" target="_blank" rel="noopener"><i class="fa fa-eye"></i> Fichier</a>';
+    }
+    if (d.rapport_url) {
+        // UN SEUL BOUTON D'IMPRESSION (tâche 154, §5). « Rapport » et
+        // « Imprimer » ouvraient le même PDF : le second suffit. Le PDF est
+        // servi `inline`, donc le lecteur du navigateur fait à la fois l'aperçu
+        // et l'impression ; le serveur le génère à la demande s'il manque.
+        //
+        // `flex-wrap` ET NON `flex-nowrap` (§6) : trois boutons ne tiennent pas
+        // toujours dans la colonne Action d'un écran étroit. Ils passent à la
+        // ligne DANS la cellule au lieu d'en sortir.
+        action += '<a class="btn btn-outline-primary btn-sm mr-1 mb-1" href="' + mesEsc(d.rapport_url)
+                + '" target="_blank" rel="noopener" title="Prévisualiser et imprimer le rapport">'
+                + '<i class="fa fa-print"></i> Imprimer</a>';
+    }
+    action += '</div>';
+
+    // Le texte des cellules longues est mis EN ENTIER : c'est le greffon qui le
+    // coupe à la largeur de la colonne. Le tronquer ici l'aurait perdu.
+    return $('<tr>').append(
+        $('<td>').addClass('text-nowrap').html(mesBadgeUrgence(d.urgence)),
+        // ÉTABLISSEMENT (tâche 105, §2), juste après l'urgence : les deux
+        // qualifient la MÊME demande, et se lisent ensemble avant l'examen.
+        $('<td>').addClass('text-nowrap').html(mesBadgeEtablissement(d)),
+        $('<td>').append($('<strong>').text(d.examen || '—')),
+        $('<td>').text(d.patient || '—'),
+        $('<td>').append($('<div>').text(d.demandeur || '—'),
+                         $('<div>').addClass('small text-muted').text(d.demande_le || '')),
+        $('<td data-dt-tronque>').text(d.commentaire_clinique || '—'),
+        $('<td data-dt-tronque>').text(d.but || '—'),
+        $('<td data-dt-tronque>').text(d.commentaire_affectation || '—'),
+        $('<td>').html(statut),
+        $('<td>').addClass('text-nowrap').html(action)
+    );
+}
+
+function mesChargerSuite() {
+    if (MES.chargement || !MES.suivant) { return; }
+    MES.chargement = true;
+    $('#mesCharge').html('<i class="fa fa-spinner fa-spin"></i> Chargement…');
+
+    $.getJSON('{% url "centremedical:mes_examens_affectes_lignes" %}', mesParametres(),
+        function (d) {
+            var $lignes = $();
+            $.each(d.lignes || [], function (i, ligne) {
+                $lignes = $lignes.add(mesLigne(ligne));
+            });
+            if ($lignes.length) {
+                // `rows.add().draw()` et NON un simple `append` : c'est le `draw`
+                // qui déclenche le greffon de troncature sur les nouvelles
+                // cellules (`draw.dt`), et qui tient le DataTable au courant de
+                // son propre contenu.
+                MES.table.rows.add($lignes).draw(false);
+            }
+            MES.offset = d.offset + (d.rendus || 0);
+            MES.suivant = !!d.suivant;
+            mesEtatVide();
+        })
+        .fail(function () {
+            $('#mesCharge').html('<div class="alert alert-danger py-2 mb-0">'
+                                 + 'Les examens n\'ont pas pu être chargés.</div>');
+        })
+        .always(function () { MES.chargement = false; });
+}
+
+function mesEtatVide() {
+    if (MES.offset === 0) {
+        $('#mesCharge').empty().append(
+            $('<div>').addClass('alert alert-light border mb-0')
+                      .text(MES.onglet === 'jour'
+                            ? "Aucun examen à traiter aujourd'hui pour ces critères."
+                            : "Aucun examen dans l'historique pour ces critères."));
+        return;
+    }
+    // DEUX FAÇONS D'ALLER PLUS LOIN, et le texte le dit : la PAGINATION
+    // (les numéros en bas du tableau) découpe ce qui est chargé, et le
+    // DÉFILEMENT en charge davantage. Ne mentionner que le second laissait
+    // croire qu'il n'y avait pas de pages.
+    $('#mesCharge').empty().append(
+        MES.suivant
+        ? $('<div>').addClass('text-muted')
+                    .text("D'autres examens restent à charger : "
+                          + "changez de page, ou faites défiler.")
+        : $('<div>').addClass('text-muted').text('Tous les examens sont chargés.'));
+}
+
+function mesReinitialiser() {
+    MES.offset = 0;
+    MES.suivant = true;
+    MES.donnees = {};
+    // `clear()` vide le corps ET l'état interne du DataTable : vider le DOM à la
+    // main laisserait le plugin croire à des lignes encore présentes.
+    MES.table.clear().draw(false);
+    mesChargerSuite();
+}
+
+$(function () {
+    // LE DATATABLE EST UN RENDU, PAS UN MOTEUR. Sa pagination, sa recherche et
+    // son tri sont désactivés : ce sont ceux du serveur, seuls capables de
+    // porter sur la totalité des examens et non sur le seul lot chargé.
+    MES.table = $('#mesExamTable').DataTable({
+        // PAGINATION ACTIVÉE (demande utilisateur).
+        //
+        // Le tableau ÉTAIT DÉJÀ un DataTable, mais sa pagination était désactivée
+        // (`paging: false`) : elle aurait fait doublon avec le chargement par
+        // lots, qui commandait seul l'affichage. Le tableau se comportait donc
+        // comme une liste ordinaire, sans numéros de page — d'où la demande.
+        //
+        // Les deux mécanismes COHABITENT désormais, et sans se contredire :
+        // les pages découpent ce qui est CHARGÉ, et le défilement étend ce qui
+        // est chargé. Chaque lot reçu ajoute donc des pages au lieu de lignes
+        // au bas d'une liste interminable.
+        paging: true,
+        pageLength: 5,
+        lengthMenu: [5, 10, 25, 50],
+        // LA RECHERCHE RESTE CELLE DU SERVEUR : une recherche locale ne
+        // porterait que sur les examens déjà chargés, et trouverait « rien » là
+        // où il y en a cinquante. Elle est donc désactivée ici, et pilotée par
+        // le champ de recherche au-dessus du tableau.
+        searching: false,
+        info: true,
+        ordering: false,
+        // `autoWidth: false` EST INDISPENSABLE ICI (tâche 100, §3). Par défaut,
+        // DataTables recalcule la largeur des colonnes d'après leur contenu et
+        // écrase celles déclarées dans l'en-tête — un commentaire de 200
+        // caractères élargirait alors sa colonne et pousserait les boutons hors
+        // de l'écran. On lui dit de respecter le gabarit, et c'est le greffon de
+        // troncature qui borne le texte à la place.
+        autoWidth: false,
+        language: {
+            emptyTable: '', zeroRecords: '',
+            // La pagination se lit en français, comme le reste de l'écran.
+            lengthMenu: 'Afficher _MENU_ lignes',
+            info: 'Affichage _START_ à _END_ sur _TOTAL_',
+            infoEmpty: 'Aucun examen',
+            infoFiltered: '(filtré sur _MAX_ examens)',
+            zeroRecords: "Aucun examen pour ces critères.",
+            paginate: {first: 'Premier', previous: 'Précédent',
+                       next: 'Suivant', last: 'Dernier'}
+        }
+    });
+    mesReinitialiser();
+
+    if (window.IntersectionObserver) {
+        new IntersectionObserver(function (entrees) {
+            $.each(entrees, function (i, e) { if (e.isIntersecting) { mesChargerSuite(); } });
+        }, {rootMargin: '120px'}).observe(document.getElementById('mesCharge'));
+    }
+
+    var minuteur = null;
+    $(document).on('input', '#mesQ, #mesDemandeur', function () {
+        window.clearTimeout(minuteur);
+        minuteur = window.setTimeout(mesReinitialiser, 350);
+    });
+    $(document).on('change', '#mesFiltreStatut, #mesFiltreUrgence', mesReinitialiser);
+    $(document).on('click', '#mesReinit', function () {
+        $('#mesQ, #mesDemandeur').val('');
+        $('#mesFiltreStatut, #mesFiltreUrgence').val('');
+        mesReinitialiser();
+    });
+    $(document).on('click', '.mes-onglet', function (ev) {
+        ev.preventDefault();
+        MES.onglet = $(this).data('onglet');
+        $('.mes-onglet').removeClass('active');
+        $(this).addClass('active');
+        mesReinitialiser();
+    });
+
+    // ===== Fenêtre du protocole =============================================
+    $(document).on('click', '.mes-saisir', function () {
+        var d = MES.donnees[$(this).data('examen')];
+        if (!d) { return; }
+        $('#mesExamenId').val(d.id);
+        $('#mesModalNom').text(d.examen || '—');
+
+        // LE CONTEXTE DE LA DEMANDE (demande utilisateur) : ce que le médecin
+        // demandeur a écrit — sa clinique, son but — et qui il est. Le
+        // spécialiste n'a pas suivi la consultation ; sans cela, il rédige son
+        // protocole sans savoir ce qu'on cherchait.
+        //
+        // `.text()` ET NON `.html()` : ces valeurs viennent de la base, et un
+        // texte contenant « < » casserait le fragment injecté.
+        //
+        // Un texte absent affiche « — » plutôt qu'un vide : un cadre blanc se
+        // lirait comme une information perdue, alors qu'elle n'a simplement pas
+        // été saisie.
+        $('#mesCtxPatient').text(d.patient || '—');
+        $('#mesCtxExamen').text(d.examen || '—');
+        $('#mesCtxDemandeur').text(d.demandeur || '—');
+        $('#mesCtxAge').text(d.patient_age || '—');
+        $('#mesCtxGroupe').text(d.patient_groupe_sanguin || '—');
+        $('#mesCtxCategorie').text(d.patient_categorie || '—');
+        $('#mesCtxClinique').text(d.commentaire_clinique || '—');
+        $('#mesCtxBut').text(d.but || '—');
+
+        $('#mesResultat').val(d.resultat || '');
+        $('#mesInterpretation').val(d.interpretation || '');
+        $('#mesFichier').val('');
+        $('#mesMsg').empty();
+        $('#mesFichierActuel').empty();
+        // LE RAPPORT DÉJÀ GÉNÉRÉ RESTE ACCESSIBLE DEPUIS LA FENÊTRE (tâche 152,
+        // §5) : le spécialiste peut relire ou imprimer son protocole sans
+        // refermer la fenêtre ni repasser par le tableau.
+        var $voirRapport = $('#mesVoirRapport');
+        if (d.rapport_url) {
+            $voirRapport.attr('href', d.rapport_url).removeClass('d-none');
+        } else {
+            $voirRapport.addClass('d-none').attr('href', '');
+        }
+        if (d.fichier) {
+            $('#mesFichierActuel').append(
+                $('<small>').addClass('text-muted').append(
+                    $('<span>').text('Fichier déjà déposé : '),
+                    $('<a>').attr({href: d.fichier, target: '_blank', rel: 'noopener'})
+                            .text('le consulter')));
+        }
+        $('#mesModal').modal('show');
+    });
+
+    $('#mesValider').on('click', function () {
+        var id = $('#mesExamenId').val();
+        var fichier = $('#mesFichier')[0].files[0];
+        var protocole = ($('#mesResultat').val() || '').trim();
+        var conclusion = ($('#mesInterpretation').val() || '').trim();
+        if (!fichier && !protocole && !conclusion) {
+            $('#mesMsg').html('<div class="alert alert-danger py-2 mb-2">'
+                              + 'Saisissez le protocole, la conclusion, ou joignez un fichier.</div>');
+            return;
+        }
+        var fd = new FormData();
+        fd.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+        fd.append('examen', id);
+        if (fichier) { fd.append('fichier', fichier); }
+        fd.append('resultat', protocole);
+        fd.append('interpretation', conclusion);
+
+        var $btn = $(this).prop('disabled', true);
+        $.ajax({
+            url: '{% url "centremedical:examen_affecte_resultat" %}',
+            type: 'POST', data: fd, processData: false, contentType: false,
+            success: function (rep) {
+                $('#mesMsg').html('<div class="alert alert-success py-2 mb-2">'
+                                  + mesEsc(rep.message || 'Protocole validé.') + '</div>');
+                // Rechargement de la LISTE, pas de la page : les filtres, l'onglet
+                // et la position de défilement sont conservés.
+                window.setTimeout(function () {
+                    $('#mesModal').modal('hide');
+                    mesReinitialiser();
+                }, 600);
+            },
+            error: function (xhr) {
+                $('#mesMsg').html('<div class="alert alert-danger py-2 mb-2">'
+                                  + mesEsc((xhr.responseJSON && xhr.responseJSON.error)
+                                           || "La validation a échoué.") + '</div>');
+            },
+            complete: function () { $btn.prop('disabled', false); }
+        });
+    });
+});
+</script>
+{% endblock %}

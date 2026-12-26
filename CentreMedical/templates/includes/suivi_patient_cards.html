@@ -1,0 +1,32 @@
+{% comment %}UNE CARTE PAR PATIENT — bloc PARTAGÉ par « Par patient » (traitements
+ACTIFS) et « Historique par patient » (TOUT le dossier du patient).
+
+Les deux onglets ne diffèrent QUE par le jeu de données qu'on leur passe : la
+façon de le rendre est définie une seule fois, ici, donc ils ne peuvent pas
+diverger. C'est la tâche 53, §8 et §9 — une carte par patient, qui contient ses
+prescriptions, au lieu d'une carte par prescription.
+
+Le `data-search` porte le nom du patient, les numéros de prescription, les types
+et les médicaments : c'est ce que la recherche globale de la page interroge.
+
+Paramètres attendus :
+  * `patients` : les cartes patient à rendre (`_groupes_par_patient`) ;
+  * `vide`     : le message affiché quand il n'y a rien.{% endcomment %}
+{% for pat in patients %}
+<div class="card border mb-3 patient-card"
+     data-search="{{ pat.patient|lower }} {% for pr in pat.prescriptions %}{{ pr.prescription.id }} {{ pr.type_traitement|lower }} {% for l in pr.lignes %}{{ l.medicament|lower }} {% endfor %}{% endfor %}">
+    <div class="card-header py-2">
+        <strong><i class="fa fa-user"></i> {{ pat.patient }}</strong>
+        <small class="text-muted ml-2">
+            Service : {{ pat.service }} &nbsp;·&nbsp;
+            {{ pat.nb_prescriptions }} prescription{{ pat.nb_prescriptions|pluralize }}
+            &nbsp;·&nbsp; {{ pat.nb_lignes }} traitement{{ pat.nb_lignes|pluralize }}
+        </small>
+    </div>
+    <div class="card-body py-2">
+        {% for g in pat.prescriptions %}
+            {% include 'includes/suivi_groupe_lecture.html' with g=g %}
+        {% endfor %}
+    </div>
+</div>
+{% empty %}<div class="alert alert-light">{{ vide|default:"Aucune prescription à suivre pour ce jour." }}</div>{% endfor %}

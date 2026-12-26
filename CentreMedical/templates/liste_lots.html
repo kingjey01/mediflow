@@ -1,0 +1,348 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block title %}
+<h3>Liste des lots de produits</h3>
+<ol class="breadcrumb" style="background: transparent">
+    <li class="breadcrumb-item"><a href="{% url 'gestionstock:home' %}"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+    <li class="breadcrumb-item"><a href="{% url 'centremedical:pharmatie' %}">Pharmacie</a></li>
+    <li class="breadcrumb-item active">Liste des lots</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <input type="hidden" id="lotsCsrf" value="{{ csrf_token }}">
+    <input type="hidden" id="lotsTaux" value="{{ taux }}">
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+        <h4 class="mb-2"><i class="fas fa-boxes text-primary"></i> Liste des lots de produits</h4>
+        <a href="{% url 'centremedical:pharmatie' %}" class="btn btn-outline-secondary mb-2">
+            <i class="fas fa-arrow-left"></i> Retour Pharmacie
+        </a>
+    </div>
+
+    <div class="card shadow mb-4" id="panierCard">
+        <div class="card-header py-3 d-flex justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary"><i class="fas fa-shopping-cart"></i> Panier de vente</h6>
+            <button type="button" id="panierVider" class="btn btn-sm btn-outline-danger">
+                <i class="fas fa-trash"></i> Vider
+            </button>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered" style="width:100%">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Produit</th>
+                            <th>Lot</th>
+                            <th>Conditionnement</th>
+                            <th class="text-right">Prix unitaire</th>
+                            <th style="width:110px">Quantité</th>
+                            <th class="text-right">Sous-total</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="panierLignes"></tbody>
+                    <tfoot>
+                        <tr>
+                            <th colspan="5" class="text-right">Total</th>
+                            <th class="text-right" id="panierTotal">0.00 USD</th>
+                            <th></th>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+
+            <div class="form-row mt-3">
+                <div class="col-md-6 mb-3">
+                    <label class="small mb-1" for="panierPatient">Patient (facultatif)</label>
+                    <select id="panierPatient" class="form-control form-control-sm select2">
+                        <option value="">— Aucun patient —</option>
+                        {% for p in patients %}
+                        <option value="{{ p.id }}">{{ p.nom }} — {{ p.email|default:p.id }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="small mb-1" for="panierAcheteur">Facturation / Acheteur (facultatif)</label>
+                    <input type="text" id="panierAcheteur" class="form-control form-control-sm" maxlength="150">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="col-md-6 mb-3">
+                    <label class="small mb-1" for="panierDevise">Devise</label>
+                    <select id="panierDevise" class="form-control form-control-sm">
+                        <option value="USD">USD</option>
+                        <option value="CDF">CDF</option>
+                    </select>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="small mb-1" for="panierMontant">Montant à payer</label>
+                    <input type="text" id="panierMontant" class="form-control form-control-sm">
+                </div>
+            </div>
+            <div class="form-row">
+                <div class="col-md-6 mb-3">
+                    <label class="small mb-1" for="panierTaux">Taux de change (1 USD = … CDF)</label>
+                    <input type="text" id="panierTaux" class="form-control form-control-sm"
+                           value="{{ taux|floatformat:'-2' }}">
+                </div>
+                <div class="col-md-6 mb-3 d-flex align-items-end">
+                    <button type="button" id="panierConfirmer" class="btn btn-success w-100">
+                        <i class="fas fa-check"></i> Confirmer la vente
+                    </button>
+                </div>
+            </div>
+            <div id="panierMsg" class="small mt-2"></div>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-body">
+            <div class="form-row align-items-end mb-3">
+                <div class="col-12 col-md-3 mb-2">
+                    <label class="small mb-1" for="lotProduit">Produit</label>
+                    <select id="lotProduit" class="form-control form-control-sm select2">
+                        <option value="">— Tous —</option>
+                        {% for p in produits %}
+                        <option value="{{ p.article }}">{{ p.designation }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-12 col-md-3 mb-2">
+                    <label class="small mb-1" for="lotAgence">Agence</label>
+                    <select id="lotAgence" class="form-control form-control-sm select2">
+                        <option value="">— Toutes —</option>
+                        {% for a in agences %}
+                        <option value="{{ a.id }}">{{ a.designation }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-12 col-md-3 mb-2">
+                    <label class="small mb-1" for="lotFiltre">État du lot</label>
+                    <select id="lotFiltre" class="form-control form-control-sm">
+                        <option value="">— Tous —</option>
+                        <option value="disponibles">Disponibles</option>
+                        <option value="proches">Expirent bientôt (5 jours)</option>
+                        <option value="perimes">Périmés</option>
+                        <option value="epuises">Épuisés</option>
+                    </select>
+                </div>
+                <div class="col-12 col-md-3 mb-2">
+                    <button type="button" id="lotFiltreAppliquer" class="btn btn-primary btn-sm">
+                        <i class="fas fa-filter"></i> Filtrer
+                    </button>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table id="lotsTable" class="table table-bordered table-striped table-hover"
+                       style="width:100%">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                            <th>Produit</th>
+                            <th>Lot</th>
+                            <th>Enregistré le</th>
+                            <th>Opération</th>
+                            <th>Péremption</th>
+                            <th class="text-right">Initial</th>
+                            <th class="text-right">Disponible</th>
+                            <th>Agence</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+$(function () {
+    if (typeof initSelect2 === 'function') { initSelect2(); }
+    var CLE_PANIER = 'apexmed_lots_panier_v1';
+    var panier = [];
+    try { panier = JSON.parse(localStorage.getItem(CLE_PANIER) || '[]') || []; }
+    catch (e) { panier = []; }
+
+    function esc(t) { return $('<div>').text(t == null ? '' : t).html(); }
+    function sauver() {
+        try { localStorage.setItem(CLE_PANIER, JSON.stringify(panier)); } catch (e) {}
+    }
+    function prixLigne(l) {
+        var usd = parseFloat(l.prix_usd || 0) * parseFloat(l.quantite || 0);
+        var cdf = parseFloat(l.prix_cdf || 0) * parseFloat(l.quantite || 0);
+        return {usd: usd, cdf: cdf};
+    }
+    function totaux() {
+        var t = {usd: 0, cdf: 0};
+        $.each(panier, function (_, l) {
+            var p = prixLigne(l); t.usd += p.usd; t.cdf += p.cdf;
+        });
+        return t;
+    }
+    function rendrePanier() {
+        var h = '';
+        $.each(panier, function (i, l) {
+            var p = prixLigne(l);
+            var prixTxt = (parseFloat(l.prix_usd || 0) > 0
+                ? parseFloat(l.prix_usd).toFixed(2) + ' USD'
+                : (parseFloat(l.prix_cdf || 0).toFixed(0) + ' CDF'));
+            h += '<tr>'
+               + '<td>' + esc(l.produit) + '</td>'
+               + '<td>' + esc(l.numero_lot) + '</td>'
+               + '<td>' + esc(l.emballage) + '</td>'
+               + '<td class="text-right">' + esc(prixTxt) + '</td>'
+               + '<td><input type="number" min="0" step="1" class="form-control form-control-sm panier-qte"'
+               + ' data-index="' + i + '" value="' + esc(l.quantite) + '"></td>'
+               + '<td class="text-right">' + (p.usd > 0 ? p.usd.toFixed(2) + ' USD' : p.cdf.toFixed(0) + ' CDF') + '</td>'
+               + '<td class="text-center"><button type="button" class="btn btn-sm btn-link text-danger panier-retirer"'
+               + ' data-index="' + i + '"><i class="fas fa-times"></i></button></td></tr>';
+        });
+        $('#panierLignes').html(h || '<tr><td colspan="7" class="text-muted">Le panier est vide.</td></tr>');
+        var t = totaux();
+        $('#panierTotal').text(t.usd.toFixed(2) + ' USD / ' + t.cdf.toFixed(0) + ' CDF');
+        var devise = $('#panierDevise').val();
+        $('#panierMontant').val((devise === 'CDF' ? t.cdf : t.usd).toFixed(2));
+    }
+    function ajouterAuPanier(ligne) {
+        var trouve = -1;
+        $.each(panier, function (i, l) {
+            if (String(l.lot_id) === String(ligne.lot_id)) { trouve = i; return false; }
+        });
+        if (trouve >= 0) {
+            panier[trouve].quantite = parseFloat(panier[trouve].quantite) + 1;
+        } else {
+            panier.push(ligne);
+        }
+        sauver(); rendrePanier();
+    }
+
+    var lotsTable = $('#lotsTable').DataTable({
+        processing: true,
+        serverSide: true,
+        ajax: {url: '{% url "centremedical:lots_data" %}', type: 'GET',
+               data: function (d) {
+                   d.produit = $('#lotProduit').val() || '';
+                   d.agence = $('#lotAgence').val() || '';
+                   d.filtre = $('#lotFiltre').val() || '';
+               }},
+        columns: [
+            {data: 'produit'},
+            {data: 'numero_lot'},
+            {data: 'date_enregistrement'},
+            {data: 'date_operation'},
+            {data: 'date_expiration'},
+            {data: 'quantite_initiale', className: 'text-right'},
+            {data: 'quantite_disponible', className: 'text-right'},
+            {data: 'agence'},
+            {data: null, orderable: false, render: function (d, t, r) {
+                if (!r.disponible) {
+                    return '<span class="badge badge-danger">Indisponible</span>';
+                }
+                return '<button type="button" class="btn btn-sm btn-success panier-ajouter"'
+                     + ' data-lot="' + r.id + '" data-article="' + esc(r.article) + '"'
+                     + ' data-produit="' + esc(r.produit) + '" data-numero="' + esc(r.numero_lot) + '"'
+                     + ' data-expiration="' + esc(r.date_expiration) + '"'
+                     + ' data-emballage="' + esc(r.emballage) + '"'
+                     + ' data-prix-usd="' + r.prix_vente + '"'
+                     + ' data-prix-cdf="' + r.prix_vente_cdf + '">'
+                     + '<i class="fas fa-cart-plus"></i> Panier</button>';
+            }}
+        ],
+        order: [[4, 'asc']],
+        pageLength: 25,
+        lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'Tout']],
+        language: {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'}
+    });
+    $('#lotFiltreAppliquer').on('click', function () { lotsTable.ajax.reload(); });
+
+    $(document).on('click', '.panier-ajouter', function () {
+        var $b = $(this);
+        ajouterAuPanier({
+            lot_id: parseInt($b.data('lot'), 10),
+            article: String($b.data('article')),
+            produit: String($b.data('produit')),
+            numero_lot: String($b.data('numero')),
+            expiration: String($b.data('expiration')),
+            emballage: String($b.data('emballage')),
+            prix_usd: parseFloat($b.data('prix-usd') || 0),
+            prix_cdf: parseFloat($b.data('prix-cdf') || 0),
+            quantite: 1
+        });
+    });
+    $(document).on('change', '.panier-qte', function () {
+        var i = parseInt($(this).data('index'), 10);
+        var q = parseFloat($(this).val() || 0);
+        if (!isFinite(q) || q <= 0) { panier.splice(i, 1); }
+        else { panier[i].quantite = q; }
+        sauver(); rendrePanier();
+    });
+    $(document).on('click', '.panier-retirer', function () {
+        panier.splice(parseInt($(this).data('index'), 10), 1);
+        sauver(); rendrePanier();
+    });
+    $('#panierVider').on('click', function () {
+        panier = []; sauver(); rendrePanier();
+    });
+    $('#panierDevise').on('change', rendrePanier);
+
+    $('#panierConfirmer').on('click', function () {
+        if (!panier.length) {
+            $('#panierMsg').addClass('text-danger').text('Le panier est vide.');
+            return;
+        }
+        var devise = $('#panierDevise').val();
+        var taux = parseFloat($('#panierTaux').val() || 0);
+        if (!taux || taux <= 0) {
+            $('#panierMsg').addClass('text-danger').text('Le taux de change doit être supérieur à zéro.');
+            return;
+        }
+        var jeton = (window.crypto && crypto.randomUUID)
+            ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
+        var charge = {
+            jeton: jeton,
+            patient_id: $('#panierPatient').val() || null,
+            acheteur_nom: $('#panierAcheteur').val() || '',
+            taux: taux,
+            devise_paiement: devise,
+            montant_paye: parseFloat($('#panierMontant').val() || 0),
+            lignes: panier.map(function (l) {
+                return {article: l.article, lot_id: l.lot_id, quantite: l.quantite};
+            })
+        };
+        var $btn = $(this);
+        if ($btn.prop('disabled')) { return; }
+        $btn.prop('disabled', true);
+        $('#panierMsg').removeClass('text-danger text-success').text('Enregistrement…');
+        $.ajax({
+            url: '{% url "centremedical:vente_externe_enregistrer" %}',
+            type: 'POST',
+            contentType: 'application/json',
+            headers: {'X-CSRFToken': $('#lotsCsrf').val()},
+            data: JSON.stringify(charge)
+        }).done(function (d) {
+            if (d && d.error) {
+                $('#panierMsg').addClass('text-danger').text(d.error);
+                return;
+            }
+            panier = []; sauver(); rendrePanier();
+            $('#panierMsg').addClass('text-success').text('Vente enregistrée. Facture : ' + (d.reference || ''));
+            if (d.facture_url) { window.open(d.facture_url, '_blank'); }
+            lotsTable.ajax.reload(null, false);
+        }).fail(function (xhr) {
+            var m = (xhr.responseJSON && xhr.responseJSON.error)
+                  || "La vente a échoué.";
+            $('#panierMsg').addClass('text-danger').text(m);
+        }).always(function () { $btn.prop('disabled', false); });
+    });
+
+    rendrePanier();
+});
+</script>
+{% endblock %}

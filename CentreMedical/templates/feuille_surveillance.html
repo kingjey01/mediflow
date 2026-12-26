@@ -1,0 +1,738 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% comment %}FEUILLE DE SURVEILLANCE DES SIGNES VITAUX (tâches 66, 67 et 68).
+
+DISPOSITION EN UN SEUL PANNEAU (tâche 67, §1). L'écran tient dans une colonne
+verticale, dans cet ordre :
+
+    1. FORMULAIRE — nouvelle mesure (patient, consultation, constantes) ;
+    2. DATATABLE DES CONSULTATIONS du patient, ouvertes comme clôturées ;
+    3. MESURES INDÉPENDANTES, à part — elles n'appartiennent à aucune
+       consultation et ne peuvent donc pas figurer dans le tableau ci-dessus ;
+    4. MODAL DE DÉTAIL, ouvert par l'action « Voir » — jamais un second panneau.
+
+Le patient est choisi dans le formulaire ; la page est alors rechargée avec son
+identifiant, et le tableau comme la liste des consultations se remplissent côté
+serveur. Aucun état n'est deviné par le navigateur.
+
+LA CONSULTATION EST FACULTATIVE, LE PATIENT EST OBLIGATOIRE (tâche 68) : c'est
+le modèle qui le permet, `MesureSignesVitaux.consultation` étant nullable.
+{% endcomment %}
+
+{% block style %}
+{% comment %}LES FEUILLES DE STYLE À RECHARGER ICI.
+
+Redéfinir `{% block style %}` REMPLACE intégralement celui de `main.html`, et
+non ne le complète : tout ce qu'il contenait disparaît de la page. Le lien vers
+le CSS Select2 s'y trouvait — sans lui, Select2 ne masque plus le `<select>`
+d'origine, le select natif reste affiché et le widget se dessine EN DESSOUS.
+
+C'est le motif qu'emploient déjà `liste_patient.html`, `create_patient.html` et
+`consultation.html` : chaque écran qui ouvre ce bloc y remet les feuilles dont
+il a besoin.{% endcomment %}
+<link href="{% static 'assets/vendor_components/select2/dist/css/select2.min.css' %}" rel="stylesheet">
+<link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet">
+<style>
+    .fsv-mesures td, .fsv-mesures th { font-size: .82rem; white-space: nowrap; }
+    .fsv-mesures td.fsv-obs { white-space: normal; min-width: 150px; }
+    .fsv-identite { background: #EDF1F7; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% url 'gestionstock:home' as retour_parent %}
+<div class="mb-2">{% include 'includes/bouton_retour.html' with retour_url=retour_parent %}</div>
+
+<div class="container-fluid">
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h4 class="mb-0"><i class="fa fa-heartbeat"></i> Feuille de surveillance des signes vitaux</h4>
+        {% if patient %}
+        <div>
+            {% comment %}L'HISTORIQUE COMPLET DU PATIENT. On ne reconstruit RIEN
+            ici : le dossier patient existe déjà (historique médical, diagnostics,
+            examens, transferts, ordonnances), et c'est lui qu'on ouvre.{% endcomment %}
+            <a class="btn btn-outline-secondary" target="_blank"
+               href="{% url 'centremedical:print_patient_report' patient.id %}">
+                <i class="fa fa-folder-open"></i> Dossier complet (historique)
+            </a>
+            <a class="btn btn-primary" target="_blank"
+               href="{% url 'centremedical:feuille_surveillance_imprimer' patient.id %}">
+                <i class="fa fa-print"></i> Imprimer
+            </a>
+        </div>
+        {% endif %}
+    </div>
+
+    {% comment %}=============================================================
+    0. CHOIX DU PATIENT — TOUJOURS VISIBLE (tâche 67, §2)
+
+    Hors du bloc d'écriture, et c'est ESSENTIEL : le médecin ne saisit pas de
+    mesure, mais il doit pouvoir CHOISIR un patient pour consulter sa feuille.
+    Placé dans le bloc réservé à la saisie, ce sélecteur disparaissait pour lui,
+    et l'écran devenait inutilisable — sinon par une URL forgée.
+
+    Le changement RECHARGE la page : c'est le serveur qui remplit ensuite le
+    tableau des consultations et la liste déroulante. Aucun filtre n'est fait en
+    JavaScript, donc aucun patient hors périmètre ne peut être proposé.
+    ============================================================={% endcomment %}
+    <div class="card shadow mb-3">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">Patient</h6>
+        </div>
+        <div class="card-body">
+            <div class="form-row">
+                <div class="col-md-6 form-group mb-0">
+                    <label for="fsvPatient">Choisir un patient *</label>
+                    <select class="form-control select2" id="fsvPatient">
+                        <option value="">— Choisir un patient —</option>
+                        {% for p in patients %}
+                        <option value="{{ p.id }}"
+                            {% if patient and patient.id == p.id %}selected{% endif %}>{{ p.nom }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% if patient %}
+                <div class="col-md-6 d-flex align-items-center">
+                    <div class="alert fsv-identite py-2 mb-0 w-100">
+                        <strong>{{ patient.nom }}</strong>
+                        {% if patient.categorie_malade %} — {{ patient.categorie_malade.designation }}{% endif %}
+                        {% if patient.service_soin %} — Service : {{ patient.service_soin.designation }}{% endif %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {% comment %}NAVIGATION ENTRE LES DEUX RUBRIQUES (tâche 67, complément).
+    Même composant que les autres écrans à onglets (`liste_patient.html`,
+    `caisse.html`) : `nav-tabs` + `data-toggle="tab"`. Le choix du patient est
+    au-dessus, donc COMMUN aux deux rubriques — on ne le refait pas dans
+    chacune.{% endcomment %}
+    <ul class="nav nav-tabs mb-3" id="fsvOnglets" role="tablist">
+        <li class="nav-item" role="presentation">
+            <a class="nav-link active" id="lien-fsv-consultations" data-toggle="tab"
+               href="#fsv-onglet-consultations" role="tab">
+                <i class="fa fa-folder-open"></i> Consultations
+            </a>
+        </li>
+        <li class="nav-item" role="presentation">
+            <a class="nav-link" id="lien-fsv-mesures" data-toggle="tab"
+               href="#fsv-onglet-mesures" role="tab">
+                <i class="fa fa-heartbeat"></i> Mesures enregistrées
+            </a>
+        </li>
+    </ul>
+
+    <div class="tab-content" id="fsvOngletsContenu">
+    <div class="tab-pane fade show active" id="fsv-onglet-consultations"
+         role="tabpanel" aria-labelledby="lien-fsv-consultations">
+
+    {% comment %}=============================================================
+    1. FORMULAIRE — NOUVELLE MESURE (tâche 67, §2 ; tâche 68)
+
+    Réservé aux postes qui RELÈVENT les constantes. Le médecin consulte et
+    imprime ; l'écriture est de toute façon refusée par la vue.
+    ============================================================={% endcomment %}
+    {% if peut_saisir %}
+    <div class="card shadow mb-3">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">Nouvelle mesure</h6>
+        </div>
+        <div class="card-body">
+            <form id="fsvFormMesure">
+                {% csrf_token %}
+                <div class="form-row">
+                    <div class="col-md-6 form-group">
+                        <label for="fsvConsultation">Consultation</label>
+                        <select class="form-control select2" id="fsvConsultation"
+                                {% if not patient %}disabled{% endif %}>
+                            <option value="">— Aucune (mesure indépendante) —</option>
+                            {% for c in consultations_ouvertes %}
+                            <option value="{{ c.id }}">
+                                Consultation #{{ c.id }} — {{ c.created_at|date:'d/m/Y' }}{% if c.medecin %} — Dr. {{ c.medecin.Nom }}{% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
+                        {% comment %}« Aucune » N'EST PAS UNE ERREUR (tâche 68) :
+                        la mesure est alors enregistrée avec `consultation_id`
+                        à NULL, rattachée au seul patient.{% endcomment %}
+                    </div>
+                    <div class="col-md-6 form-group d-flex align-items-end">
+                        {% if patient and not consultations_ouvertes %}
+                        <div class="alert alert-warning py-2 mb-0 w-100">
+                            Aucune consultation ouverte : la mesure sera enregistrée
+                            comme <strong>mesure indépendante</strong>.
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="col-md-3 form-group">
+                        <label for="fsvDate">Date *</label>
+                        <input type="date" class="form-control" id="fsvDate"
+                               value="{{ aujourd_hui|date:'Y-m-d' }}" required>
+                    </div>
+                    <div class="col-md-3 form-group">
+                        <label for="fsvHeure">Heure</label>
+                        <input type="time" class="form-control" id="fsvHeure">
+                    </div>
+                    <div class="col-md-2 form-group">
+                        <label for="fsvTemperature">To C</label>
+                        <input type="text" inputmode="decimal" class="form-control" id="fsvTemperature">
+                    </div>
+                    <div class="col-md-2 form-group">
+                        <label for="fsvTention">T.A mm/Hg</label>
+                        <input type="text" class="form-control" id="fsvTention" placeholder="12/8">
+                    </div>
+                    <div class="col-md-2 form-group">
+                        <label for="fsvPouls">Pouls b/m</label>
+                        <input type="text" inputmode="decimal" class="form-control" id="fsvPouls">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="col-md-3 form-group">
+                        <label for="fsvFR">FR c/m</label>
+                        <input type="text" inputmode="decimal" class="form-control" id="fsvFR">
+                    </div>
+                    <div class="col-md-3 form-group">
+                        <label for="fsvSaturation">SPO2 %</label>
+                        <input type="text" inputmode="decimal" class="form-control" id="fsvSaturation">
+                    </div>
+                    <div class="col-md-6 form-group">
+                        <label for="fsvInfirmiere">Nom infirmier</label>
+                        {% comment %}Liste FERMÉE des infirmier(ère)s du service :
+                        le modèle porte une clé vers le compte, pas un nom
+                        recopié — un nom saisi à la main ne se rattache à aucun
+                        compte, et le rapport ne saurait plus qui a relevé.
+
+                        DEUX CORRECTIONS (demande utilisateur), et elles sont
+                        dans `_infirmieres_utilisables` — pas ici :
+
+                          * la liste ne contient plus TOUTES les infirmier(ère)s
+                            de la société, mais celles de LA SUCCURSALE
+                            concernée ;
+                          * L'UTILISATEUR CONNECTÉ y figure toujours, même sans
+                            l'affectation INFIRMIER. C'est lui qui remplit la
+                            feuille, et le champ doit pouvoir porter SON nom.
+
+                        C'est ce second point qui donne son effet à la
+                        présélection ci-dessous : elle existait déjà, mais un
+                        compte absent de la liste ne peut pas être
+                        présélectionné, et le champ retombait sur le premier
+                        nom — celui de quelqu'un d'autre.{% endcomment %}
+                        <select class="form-control" id="fsvInfirmiere">
+                            {% for inf in infirmieres %}
+                            <option value="{{ inf.id }}"
+                                {% if inf.id == request.user.id %}selected{% endif %}>
+                                {{ inf.get_full_name|default:inf.username }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="col-md-10 form-group">
+                        <label for="fsvObs">OBS</label>
+                        <textarea class="form-control" id="fsvObs" rows="2"></textarea>
+                    </div>
+                    <div class="col-md-2 form-group d-flex align-items-end">
+                        <button type="submit" class="btn btn-success btn-block">
+                            <i class="fa fa-plus"></i> Enregistrer
+                        </button>
+                    </div>
+                </div>
+                <div id="fsvMessage" class="small"></div>
+            </form>
+        </div>
+    </div>
+    {% endif %}
+
+    {% comment %}=============================================================
+    2. DATATABLE DES CONSULTATIONS DU PATIENT (tâche 67, §3 et §4)
+    ============================================================={% endcomment %}
+    {% if not patient %}
+    <div class="alert alert-info">
+        Choisissez un patient pour afficher ses consultations et sa feuille de surveillance.
+        La liste ne contient que les patients de votre périmètre.
+    </div>
+    {% else %}
+    <div class="card shadow mb-3">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Consultations de {{ patient.nom }}
+            </h6>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered" id="fsvConsultations" width="100%" cellspacing="0">
+                    <thead>
+                        <tr>
+                            <th>Patient</th>
+                            <th>Consultation</th>
+                            <th>Date</th>
+                            <th>Passages</th>
+                            <th>Statut</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for c in consultations %}
+                        <tr>
+                            <td>{{ patient.nom }}</td>
+                            <td>#{{ c.id }}{% if c.service_soin %} — {{ c.service_soin.designation }}{% endif %}</td>
+                            <td data-order="{{ c.created_at|date:'Y-m-d H:i' }}">{{ c.created_at|date:'d/m/Y' }}</td>
+                            <td>{{ c.nb_passages }}</td>
+                            <td>
+                                {% if c.statut == 'EN_COURS' %}
+                                <span class="badge badge-success">En cours</span>
+                                {% else %}
+                                <span class="badge badge-secondary">{{ c.get_statut_display }}</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% comment %}Le gestionnaire est DÉLÉGUÉ au
+                                document : DataTables recrée les lignes, et un
+                                gestionnaire posé en direct mourrait avec
+                                elles.{% endcomment %}
+                                <button type="button" class="btn btn-sm btn-outline-info fsv-voir"
+                                        data-consult="{{ c.id }}"
+                                        data-nom="{{ patient.nom }}">
+                                    <i class="fa fa-eye"></i> Voir
+                                </button>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    {% comment %}=============================================================
+    3. MESURES INDÉPENDANTES (tâche 68)
+
+    Elles ne sont rattachées à AUCUNE consultation : le tableau ci-dessus ne
+    peut pas les montrer, mais elles doivent rester dans l'historique de
+    surveillance du patient. Elles sont donc rendues à part, dans la MÊME
+    présentation.
+    ============================================================={% endcomment %}
+    {% if independantes %}
+    <div class="card shadow mb-3">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Mesures indépendantes <small class="text-muted">(hors consultation)</small>
+            </h6>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered fsv-mesures mb-0">
+                    <thead>
+                        <tr>
+                            {% for cle, libelle in colonnes %}<th>{{ libelle }}</th>{% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                    {% for m in independantes %}
+                        <tr>
+                            <td>{{ m.date|default:'—' }}</td>
+                            <td>{{ m.heure|default:'—' }}</td>
+                            <td>{{ m.temperature|default:'—' }}</td>
+                            <td>{{ m.tention|default:'—' }}</td>
+                            <td>{{ m.pouls|default:'—' }}</td>
+                            <td>{{ m.frequence_respiratoire|default:'—' }}</td>
+                            <td>{{ m.saturation|default:'—' }}</td>
+                            <td class="fsv-obs">{{ m.obs|default:'—' }}</td>
+                            <td>{{ m.infirmiere|default:'—' }}</td>
+                            <td>{# La signature se fait à la main sur le papier. #}</td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+    {% endif %}
+
+    </div>{# fin de l'onglet « Consultations » #}
+
+    {% comment %}=============================================================
+    RUBRIQUE 2 — MESURES ENREGISTRÉES
+
+    TOUTES les mesures du patient, dans une disposition HORIZONTALE identique à
+    la rubrique précédente : une ligne par mesure, les constantes en colonnes.
+    C'est la vue exhaustive — la rubrique « Consultations » ne peut montrer que
+    ce qui est rattaché à un épisode.
+    ============================================================={% endcomment %}
+    <div class="tab-pane fade" id="fsv-onglet-mesures" role="tabpanel"
+         aria-labelledby="lien-fsv-mesures">
+        {% if not patient %}
+        <div class="alert alert-info">
+            Choisissez un patient pour afficher ses mesures enregistrées.
+        </div>
+        {% else %}
+        <div class="card shadow mb-3">
+            <div class="card-header py-3">
+                <h6 class="m-0 font-weight-bold text-primary">
+                    Mesures enregistrées de {{ patient.nom }}
+                    <small class="text-muted">({{ mesures_patient|length }})</small>
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-bordered fsv-mesures" id="fsvMesures"
+                           width="100%" cellspacing="0">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Heure</th>
+                                <th>To C</th>
+                                <th>T.A mm/Hg</th>
+                                <th>Pouls b/m</th>
+                                <th>FR c/m</th>
+                                <th>SPO2 %</th>
+                                <th>OBS</th>
+                                <th>Nom infirmier</th>
+                                <th>Origine</th>
+                                <th>Consultation</th>
+                                <th>Venue</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        {% for m in mesures_patient %}
+                            <tr>
+                                <td data-order="{{ m.date }}{{ m.heure }}">{{ m.date|default:'—' }}</td>
+                                <td>{{ m.heure|default:'—' }}</td>
+                                <td>{{ m.temperature|default:'—' }}</td>
+                                <td>{{ m.tention|default:'—' }}</td>
+                                <td>{{ m.pouls|default:'—' }}</td>
+                                <td>{{ m.frequence_respiratoire|default:'—' }}</td>
+                                <td>{{ m.saturation|default:'—' }}</td>
+                                <td class="fsv-obs">{{ m.obs|default:'—' }}</td>
+                                <td>{{ m.infirmiere|default:'—' }}</td>
+                                <td>
+                                    {% if m.consultation == '—' %}
+                                    <span class="badge badge-info">Indépendante</span>
+                                    {% else %}
+                                    <span class="badge badge-secondary">De passage</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ m.consultation }}</td>
+                                <td>{{ m.passage }}</td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>{# fin de l'onglet « Mesures enregistrées » #}
+
+    </div>{# fin du tab-content #}
+</div>
+
+{% comment %}=============================================================
+4. MODAL DE DÉTAIL (tâche 67, §4 à §6)
+
+Alimenté par `mesures_consultation_detail`, qui lit la MÊME source que l'écran
+(`MesureSignesVitaux`) : une mesure indépendante rattachée à la consultation y
+apparaît donc aussi. Le mécanisme — modal + `$.getJSON` — est celui d'« Évolution
+consultation ».
+============================================================={% endcomment %}
+<div class="modal fade" id="fsvModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">
+                    Consultation <span id="fsvModalNum">—</span> — <span id="fsvModalPatient">—</span>
+                </h5>
+                <button type="button" class="close text-white" data-dismiss="modal"
+                        data-bs-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body" id="fsvModalBody">
+                <p class="text-muted">Chargement…</p>
+            </div>
+            <div class="modal-footer">
+                {% if patient %}
+                <a class="btn btn-outline-secondary" target="_blank"
+                   href="{% url 'centremedical:print_patient_report' patient.id %}">
+                    <i class="fa fa-folder-open"></i> Dossier complet
+                </a>
+                <a class="btn btn-primary" target="_blank"
+                   href="{% url 'centremedical:feuille_surveillance_imprimer' patient.id %}">
+                    <i class="fa fa-print"></i> Imprimer
+                </a>
+                {% endif %}
+                <button type="button" class="btn btn-secondary"
+                        data-dismiss="modal" data-bs-dismiss="modal">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+(function () {
+    function esc(txt) {
+        return String(txt === null || txt === undefined ? '' : txt)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    // SELECT2 — NE PAS L'INITIALISER À LA MAIN.
+    //
+    // `main.html` charge `js/select2_init.js`, qui transforme déjà tous les
+    // `select.form-control` au chargement, avec DEUX réglages qu'un appel manuel
+    // n'a pas :
+    //
+    //   * `minimumResultsForSearch: 0` — sans lui, Select2 MASQUE la zone de
+    //     recherche dès qu'il y a moins d'une dizaine d'options. Le sélecteur de
+    //     patient perdait donc sa recherche, ce qui le rendait inutilisable ;
+    //   * `dropdownParent` — ancre la liste au contenu de la modale au lieu du
+    //     `<body>`, où elle s'affiche derrière.
+    //
+    // Et un appel manuel FIGE le select : l'initialiseur global saute ensuite
+    // tout élément déjà transformé (`$sel.data('select2') !== undefined`), si
+    // bien que ses réglages ne s'appliquent jamais. Les listes de cet écran
+    // portent la classe `form-control`, elles sont donc déjà prises en charge.
+    //
+    // Cet appel n'est là que pour les selects ajoutés APRÈS le chargement
+    // (il est idempotent) — jamais pour remplacer l'initialiseur global.
+    if (typeof window.initSelect2 === 'function') {
+        window.initSelect2();
+    }
+
+    // LE PATIENT CHOISI RECHARGE LA PAGE : le serveur remplit alors le tableau
+    // des consultations et la liste des mesures. Aucun filtre n'est fait ici.
+    //
+    // L'ÉCOUTEUR EST POSÉ AVEC jQuery, ET NON AVEC `addEventListener`. Select2
+    // déclenche `change` par `jQuery.trigger`, qui n'exécute QUE les
+    // gestionnaires liés à jQuery : un écouteur natif n'est JAMAIS appelé. Le
+    // select s'affichait donc correctement, on pouvait choisir un patient, et il
+    // ne se passait rien — la sélection était perdue.
+    //
+    // C'est ce que font tous les écrans du projet qui réagissent à un select2
+    // (voir `consultation.html`, `.on('change', …)`).
+    jQuery('#fsvPatient').on('change', function () {
+        var valeur = jQuery(this).val();
+        window.location = valeur ? ('?patient=' + encodeURIComponent(valeur)) : '?';
+    });
+
+    // DataTables sur le tableau des consultations. L'ordre est celui du serveur
+    // (consultations en cours d'abord) : `order: []` le conserve.
+    if (window.jQuery && jQuery.fn.DataTable && document.getElementById('fsvConsultations')) {
+        jQuery('#fsvConsultations').DataTable({
+            "order": [],
+            "pageLength": 25,
+            "columnDefs": [{ "orderable": false, "targets": [5] }],
+            "language": {
+                "zeroRecords": "Aucune consultation pour ce patient.",
+                "search": "Rechercher :",
+                "lengthMenu": "Afficher _MENU_ consultations",
+                "info": "_START_ à _END_ sur _TOTAL_ consultations",
+                "infoEmpty": "Aucune consultation",
+                "paginate": { "previous": "Précédent", "next": "Suivant" }
+            }
+        });
+    }
+
+    // DataTables sur la rubrique « Mesures enregistrées ». L'ordre est celui du
+    // serveur (la plus récente en tête) : `order: []` le conserve.
+    if (window.jQuery && jQuery.fn.DataTable && document.getElementById('fsvMesures')) {
+        jQuery('#fsvMesures').DataTable({
+            "order": [],
+            "pageLength": 25,
+            "language": {
+                "zeroRecords": "Aucune mesure enregistrée pour ce patient.",
+                "search": "Rechercher :",
+                "lengthMenu": "Afficher _MENU_ mesures",
+                "info": "_START_ à _END_ sur _TOTAL_ mesures",
+                "infoEmpty": "Aucune mesure",
+                "paginate": { "previous": "Précédent", "next": "Suivant" }
+            }
+        });
+    }
+
+    // TABLEAU CONSTRUIT DANS UN ONGLET MASQUÉ : ses colonnes sont mesurées alors
+    // qu'il est en `display: none`, et les largeurs sont donc fausses. À chaque
+    // bascule d'onglet, on les recalcule — sans quoi le tableau des mesures
+    // apparaîtrait décalé. C'est le correctif classique de Bootstrap + DataTables.
+    if (window.jQuery) {
+        jQuery('a[data-toggle="tab"]').on('shown.bs.tab', function () {
+            if (jQuery.fn.dataTable) {
+                jQuery.fn.dataTable.tables({ visible: true, api: true }).columns.adjust();
+            }
+        });
+    }
+
+    // --- Détail d'une consultation (délégation : les lignes sont recréées) ---
+    function blocConstantes(m) {
+        var lignes = [
+            ['Température (°C)', m.temperature], ['T.A (mm/Hg)', m.tention],
+            ['Pouls (b/m)', m.pouls], ['FR (c/m)', m.frequence_respiratoire],
+            ['SPO2 (%)', m.saturation], ['Observations', m.obs],
+            ['Nom infirmier', m.infirmiere]
+        ];
+        var h = '<table class="table table-sm table-bordered mb-0"><tbody>';
+        for (var i = 0; i < lignes.length; i++) {
+            h += '<tr><th class="w-25">' + esc(lignes[i][0]) + '</th><td>'
+               + (lignes[i][1] ? esc(lignes[i][1]) : '<span class="text-muted">—</span>')
+               + '</td></tr>';
+        }
+        return h + '</tbody></table>';
+    }
+
+    jQuery(document).on('click', '.fsv-voir', function () {
+        var consult = jQuery(this).data('consult');
+        jQuery('#fsvModalNum').text('#' + consult);
+        jQuery('#fsvModalPatient').text(jQuery(this).data('nom') || '');
+        jQuery('#fsvModalBody').html('<p class="text-muted">Chargement…</p>');
+        jQuery('#fsvModal').modal('show');
+
+        jQuery.getJSON('{% url "centremedical:mesures_consultation_detail" %}',
+                       { consultation_id: consult }, function (d) {
+            if (d.error) {
+                jQuery('#fsvModalBody').html('<div class="alert alert-danger mb-0">'
+                                             + esc(d.error) + '</div>');
+                return;
+            }
+            var c = d.consultation || {};
+            var h = '<div class="alert alert-light border"><div class="row">'
+                  + '<div class="col-md-4"><strong>Patient :</strong> ' + (esc(c.patient) || '—') + '</div>'
+                  + '<div class="col-md-4"><strong>N° fiche :</strong> ' + (esc(c.fiche) || '—') + '</div>'
+                  + '<div class="col-md-4"><strong>Début :</strong> ' + (esc(c.debut) || '—') + '</div>'
+                  + '<div class="col-md-4"><strong>Statut :</strong> ' + (esc(c.statut) || '—') + '</div>'
+                  + '<div class="col-md-4"><strong>Médecin :</strong> ' + (esc(c.medecin) || '—') + '</div>'
+                  + '<div class="col-md-4"><strong>Service :</strong> ' + (esc(c.service) || '—') + '</div>'
+                  + '</div></div>';
+
+            // --- Passages, chacun avec ses signes vitaux (§5) ---
+            var passages = d.passages || [];
+            h += '<h6 class="mt-3">Passages (' + passages.length + ')</h6>';
+            if (!passages.length) {
+                h += '<div class="alert alert-warning mb-0">Aucun passage enregistré pour cette consultation.</div>';
+            }
+            jQuery.each(passages, function (i, p) {
+                h += '<div class="card mb-2"><div class="card-header py-1">'
+                   + '<span class="badge badge-primary">Passage ' + p.numero + '</span> '
+                   + '<strong>' + (esc(p.date) || '—') + '</strong>'
+                   + (p.heure ? ' à ' + esc(p.heure) : '')
+                   + (p.motif ? ' — <span class="badge badge-secondary">' + esc(p.motif) + '</span>' : '')
+                   + '</div><div class="card-body py-2">';
+                if (!p.mesures || !p.mesures.length) {
+                    h += '<div class="text-muted small">Aucune mesure pour ce passage.</div>';
+                } else {
+                    jQuery.each(p.mesures, function (j, m) {
+                        h += '<div class="mb-1 small text-muted">'
+                           + esc(m.date) + (m.heure ? ' à ' + esc(m.heure) : '') + '</div>'
+                           + blocConstantes(m);
+                    });
+                }
+                h += '</div></div>';
+            });
+
+            // --- Mesures rattachées à l'épisode mais à aucune venue ---
+            var indep = d.independantes || [];
+            if (indep.length) {
+                h += '<h6 class="mt-3">Mesures rattachées à la consultation '
+                   + '<small class="text-muted">(hors passage)</small></h6>';
+                jQuery.each(indep, function (j, m) {
+                    h += '<div class="mb-2"><div class="small text-muted">'
+                       + esc(m.date) + (m.heure ? ' à ' + esc(m.heure) : '') + '</div>'
+                       + blocConstantes(m) + '</div>';
+                });
+            }
+            jQuery('#fsvModalBody').html(h);
+        }).fail(function () {
+            jQuery('#fsvModalBody').html(
+                '<div class="alert alert-danger mb-0">Le détail n\'a pas pu être chargé.</div>');
+        });
+    });
+
+    // MESSAGE « POP » DE FIN D'ACTION — succès ou échec, selon ce que le
+    // BACKEND a répondu. `swal` est déjà chargé par `main.html` et employé
+    // ailleurs dans le projet : on ne rajoute pas une seconde bibliothèque.
+    // Le repli `window.alert` garantit que l'utilisateur voit TOUJOURS quelque
+    // chose, même si le composant venait à manquer.
+    function notifier(titre, texte, type, recharger) {
+        var options = { title: titre, text: texte, type: type };
+        if (recharger) {
+            // Succès : la fenêtre se ferme seule, puis on recharge depuis le
+            // serveur — l'écran montre alors exactement ce que la base contient.
+            options.timer = 1500;
+            options.showConfirmButton = false;
+        }
+        var suite = function () { if (recharger) { window.location.reload(); } };
+        if (typeof swal === 'function') {
+            swal(options, suite);
+        } else {
+            window.alert(titre + ' — ' + texte);
+            suite();
+        }
+    }
+
+    // --- Enregistrement d'une mesure ---
+    var form = document.getElementById('fsvFormMesure');
+    if (!form) { return; }
+
+    form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var message = document.getElementById('fsvMessage');
+        var patient = document.getElementById('fsvPatient').value;
+        if (!patient) {
+            message.className = 'small text-danger';
+            message.textContent = "Choisissez d'abord un patient.";
+            return;
+        }
+        var donnees = {
+            patient: patient,
+            consultation: document.getElementById('fsvConsultation').value,
+            date: document.getElementById('fsvDate').value,
+            heure: document.getElementById('fsvHeure').value,
+            temperature: document.getElementById('fsvTemperature').value,
+            tention: document.getElementById('fsvTention').value,
+            pouls: document.getElementById('fsvPouls').value,
+            frequence_respiratoire: document.getElementById('fsvFR').value,
+            saturation: document.getElementById('fsvSaturation').value,
+            obs: document.getElementById('fsvObs').value,
+            infirmiere: document.getElementById('fsvInfirmiere').value
+        };
+
+        fetch("{% url 'centremedical:mesure_signes_vitaux_enregistrer' %}", {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': form.querySelector('[name=csrfmiddlewaretoken]').value
+            },
+            body: JSON.stringify(donnees)
+        })
+        .then(function (r) {
+            return r.json().then(function (d) { return d; },
+                                 function () { return { error: "Réponse illisible du serveur." }; });
+        })
+        .then(function (d) {
+            if (d && d.error) {
+                // LE MESSAGE VIENT DU BACKEND, tel quel : c'est lui qui sait ce
+                // qui a été refusé (date manquante, patient hors périmètre,
+                // consultation d'un autre épisode…). On ne le reformule pas,
+                // sinon l'écran finirait par dire autre chose que le serveur.
+                notifier('Refusé', d.error, 'error');
+                return;
+            }
+            notifier('Succès', (d && d.message) || 'Mesure enregistrée.', 'success', true);
+        })
+        .catch(function () {
+            notifier('Erreur', "L'enregistrement a échoué. Réessayez.", 'error');
+        });
+    });
+})();
+</script>
+{% endblock %}

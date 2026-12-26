@@ -1,0 +1,266 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% comment %}SUPERVISION MÉDECIN — RUBRIQUE « EXAMENS DEMANDÉS » (tâche 65).
+
+Troisième rubrique de l'espace, MÊME LOGIQUE que « Prescriptions » et
+« Consultations » : le superviseur voit les demandes de TOUS les médecins de sa
+SUCCURSALE, en LECTURE SEULE, et seulement s'il travaille en session MÉDECIN.
+Le périmètre est décidé par le backend (`_examens_supervision`).
+
+CE QUI EST LISTÉ EST LA DEMANDE, pas l'examen du catalogue : qui a demandé quoi,
+pour quel patient, et où en est la demande. C'est la question du superviseur ;
+le catalogue des examens est un référentiel, et la file de travail du
+laboratoire est l'écran de ceux qui les traitent — ni l'un ni l'autre n'est ici.
+
+AUCUNE ACTION D'ÉCRITURE. Le seul endroit de l'application qui fait passer une
+demande à « Réalisé » est l'écran du laboratoire : il n'est pas atteignable
+d'ici, et le bouton n'existe pas sur cette page. Le superviseur lit l'état, il
+ne le fait pas avancer.{% endcomment %}
+
+{% block style %}
+    <link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet">
+    <style>
+        /* Mêmes valeurs que les autres écrans : le masque passe SOUS la barre
+           supérieure (1045), pour que le menu utilisateur reste cliquable. */
+        .pres-mask { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 1040;
+                     display: none; align-items: center; justify-content: center; }
+        .pres-box { background: #fff; color: #212529; border-radius: 8px; width: 96%;
+                    max-width: 820px; max-height: 88vh; display: flex; flex-direction: column;
+                    box-shadow: 0 5px 25px rgba(0,0,0,.35); }
+        .pres-head { display: flex; justify-content: space-between; align-items: center;
+                     padding: 12px 16px; background: #2E8B57; color: #fff; border-radius: 8px 8px 0 0; font-weight: 600; }
+        .pres-x { background: none; border: 0; color: #fff; font-size: 26px; line-height: 1; cursor: pointer; }
+        .pres-body { padding: 16px; overflow: auto; }
+        .pres-foot { padding: 12px 16px; text-align: right; border-top: 1px solid #eee; }
+        .pres-body p { margin: 0; white-space: pre-wrap; word-break: break-word; }
+    </style>
+{% endblock %}
+
+{% block title %}
+    <h3><i class="fas fa-user-shield text-primary"></i> Supervision médecin — Examens demandés</h3>
+    <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Supervision médecin</li>
+    </ol>
+{% endblock %}
+
+{% block content %}
+<div class="col-12">
+    <div class="alert alert-info d-flex align-items-center" role="alert">
+        <i class="fas fa-user-shield fa-2x mr-3"></i>
+        <div>
+            <strong>Supervision médecin — lecture seule.</strong><br>
+            <small>Examens demandés par <strong>tous les médecins</strong> de votre succursale.
+            Consultation uniquement : une demande se lit ici, elle ne s'y traite pas.</small>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 d-flex flex-wrap justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fa fa-flask"></i> Examens demandés dans la succursale ({{ nb_total }})
+            </h6>
+            {% comment %}Les effectifs viennent du BACKEND : l'écran annonce ce
+            qu'il contient, il ne le recompte pas.{% endcomment %}
+            <div>
+                <span class="badge badge-warning">Demandés : {{ nb_demandes }}</span>
+                <span class="badge badge-info ml-1">En cours : {{ nb_en_cours }}</span>
+                <span class="badge badge-success ml-1">Réalisés : {{ nb_realises }}</span>
+            </div>
+        </div>
+        <div class="card-body">
+            {% comment %}Les rubriques de l'espace : « Prescriptions »,
+            « Consultations » et « Examens demandés » (ici).{% endcomment %}
+            {% include 'includes/supervision_onglets.html' with actif='examens' %}
+            {% comment %}Tâche 93 : le filtre médecin porte ici sur le DEMANDEUR
+            (`ExamEffectuez.user`), la colonne que la liste affiche — filtrer sur
+            une autre colonne ferait disparaître des lignes que le filtre ne
+            désigne pas.{% endcomment %}
+            {% include 'includes/supervision_filtres.html' %}
+            <div class="table-responsive">
+                <table class="table table-bordered table-striped" id="supExamTable">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                            <th>Demandé le</th>
+                            <th>N° fiche</th>
+                            <th>Patient</th>
+                            <th>Examen</th>
+                            <th>Famille</th>
+                            <th>Demandé par</th>
+                            <th>Statut</th>
+                            <th>Résultat</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for l in lignes %}
+                        <tr>
+                            <td data-order="{{ l.demande_le|date:'Y-m-d H:i:s' }}">{{ l.demande_le|date:'d/m/Y H:i'|default:'—' }}</td>
+                            <td>{{ l.fiche|default:'—' }}</td>
+                            <td><strong>{{ l.patient.nom|default:'—' }}</strong></td>
+                            <td>{{ l.nom|default:'—' }}
+                                {% if l.categorie %}<br><small class="text-muted">{{ l.categorie }}</small>{% endif %}
+                            </td>
+                            <td>
+                                {% if l.famille %}
+                                    <span class="badge {% if l.famille == 'IMAGERIE' %}badge-info{% else %}badge-secondary{% endif %}">{{ l.famille }}</span>
+                                {% else %}—{% endif %}
+                            </td>
+                            <td>{{ l.demandeur|default:'—' }}</td>
+                            <td>
+                                {% comment %}Le statut est celui du RÉFÉRENTIEL
+                                (`STATUTS_DEMANDE_EXAMEN`), lu par la vue — les
+                                libellés ne sont pas réécrits ici.{% endcomment %}
+                                {% if l.statut == 'REALISE' %}
+                                    <span class="badge badge-success">{{ l.statut_libelle }}</span>
+                                {% elif l.statut == 'EN_COURS' %}
+                                    <span class="badge badge-info">{{ l.statut_libelle }}</span>
+                                {% else %}
+                                    <span class="badge badge-warning">{{ l.statut_libelle }}</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if l.resultat %}<span class="badge badge-success"><i class="fa fa-check"></i> Rendu</span>
+                                {% else %}<span class="text-muted">En attente</span>{% endif %}
+                            </td>
+                            <td class="text-nowrap">
+                                {% comment %}SEULE ACTION DE L'ÉCRAN : ouvrir la
+                                demande en lecture. Aucun bouton de saisie de
+                                résultat, de validation ni de suppression.{% endcomment %}
+                                <button type="button" class="btn btn-info btn-sm sup-exam"
+                                        data-exam="{{ l.demande.id }}"
+                                        data-nom="{{ l.nom|default:'' }}">
+                                    <i class="fa fa-eye"></i> Voir
+                                </button>
+                            </td>
+                        </tr>
+                        {% comment %}Pas de ligne <td colspan> : DataTables indexe
+                        chaque ligne par position de cellule, une cellule unique
+                        déclenche « Requested unknown parameter ». Le message
+                        vient de language.zeroRecords.{% endcomment %}
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% comment %}LE DÉTAIL, PRÉPARÉ PAR LE BACKEND ET GARDÉ HORS DU
+            TABLEAU. La fenêtre « Voir » l'affiche en le recopiant : la ligne
+            porte déjà tout ce qu'il faut, et il n'existe aucun endpoint de
+            détail d'une demande d'examen à appeler.
+
+            HORS DU TABLEAU, ET C'EST IMPORTANT : un bloc placé dans une cellule
+            fausserait le comptage des colonnes par DataTables, et un bloc placé
+            entre les lignes de `<tr>` compterait comme une cellule de plus.
+
+            `display:none` : rien n'est visible. Le contenu n'est PAS indexé par
+            la recherche de DataTables — elle ne parcourt que les cellules du
+            tableau. C'est voulu : la recherche porte sur ce qu'on VOIT dans la
+            liste (patient, examen, demandeur, statut), pas sur le texte des
+            résultats, qui noierait les correspondances utiles.{% endcomment %}
+            <div id="supExamDetails" style="display:none;">
+                {% for l in lignes %}
+                <div id="examen-{{ l.demande.id }}">
+                    <table class="table table-sm table-bordered mb-0">
+                        <tr><th width="35%">Patient</th>
+                            <td><strong>{{ l.patient.nom|default:'—' }}</strong>
+                                {% if l.fiche %}<span class="text-muted">— fiche {{ l.fiche }}</span>{% endif %}
+                            </td></tr>
+                        <tr><th>Examen</th>
+                            <td>{{ l.nom|default:'—' }}
+                                {% if l.categorie %}<span class="badge badge-secondary">{{ l.categorie }}</span>{% endif %}
+                            </td></tr>
+                        <tr><th>Famille</th><td>{{ l.famille|default:'—' }}</td></tr>
+                        <tr><th>Demandé par</th><td>{{ l.demandeur|default:'—' }}</td></tr>
+                        <tr><th>Demandé le</th><td>{{ l.demande_le|date:'d/m/Y H:i'|default:'—' }}</td></tr>
+                        <tr><th>Étape d'origine</th><td>{{ l.etape|default:'—' }}</td></tr>
+                        <tr><th>Venue</th>
+                            <td>{% if l.passage_numero %}Venue {{ l.passage_numero }}{% else %}—{% endif %}</td></tr>
+                        <tr><th>Statut</th><td>{{ l.statut_libelle|default:'—' }}</td></tr>
+                        <tr><th>Commentaire</th><td>{{ l.comment|default:'—' }}</td></tr>
+                        <tr><th>Résultat</th>
+                            <td>{% if l.resultat %}<p class="mb-0">{{ l.resultat }}</p>
+                                {% else %}<span class="text-muted">En attente</span>{% endif %}
+                            </td></tr>
+                        <tr><th>Interprétation</th><td>{{ l.interpretation|default:'—' }}</td></tr>
+                        <tr><th>Validé par</th>
+                            <td>{{ l.valide_par|default:'—' }}
+                                {% if l.valide_le %}<small class="text-muted">le {{ l.valide_le|date:'d/m/Y H:i' }}</small>{% endif %}
+                            </td></tr>
+                    </table>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Fenêtre : détail d'une demande d'examen (LECTURE) -->
+<div id="supExamDetail" class="pres-mask" style="display:none;" onclick="if(event.target===this){supExamClose();}">
+    <div class="pres-box">
+        <div class="pres-head">
+            <span><i class="fa fa-flask"></i> Détail de la demande</span>
+            <button type="button" class="pres-x" onclick="supExamClose()" aria-label="Fermer">&times;</button>
+        </div>
+        <div class="pres-body" id="supExamBody"></div>
+        <div class="pres-foot">
+            <button type="button" class="btn btn-secondary" onclick="supExamClose()">Fermer</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script src="{% static 'assets/vendor_components/datatable/datatables.min.js' %}"></script>
+<script>
+function supExamClose(){ var el = document.getElementById('supExamDetail'); if(el) el.style.display = 'none'; }
+
+function supExamEsc(txt){
+    return String(txt == null ? '' : txt)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+$(document).on('click', '.pres-x', function () { $(this).closest('.pres-mask').hide(); });
+$(document).on('click', '.pres-foot .btn-secondary', function () { $(this).closest('.pres-mask').hide(); });
+$(document).on('keydown', function (e) {
+    if (e.key === 'Escape' || e.keyCode === 27) {
+        $('.pres-mask').each(function () {
+            if ($(this).css('display') !== 'none') { $(this).hide(); }
+        });
+    }
+});
+
+// LE DÉTAIL EST DÉJÀ DANS LA PAGE. La ligne porte tout ce qu'il faut (patient,
+// examen, demandeur, statut, résultat, interprétation) : la vue les a préparés
+// pour la liste. Ouvrir une fenêtre n'a donc pas à rappeler le serveur — et
+// c'est heureux, puisqu'il n'existe AUCUN endpoint de détail d'une demande
+// d'examen, contrairement aux prescriptions et aux consultations.
+$(document).on('click', '.sup-exam', function () {
+    var id = String($(this).data('exam'));
+    var ligne = document.getElementById('examen-' + id);
+    document.getElementById('supExamBody').innerHTML =
+        ligne ? ligne.innerHTML : '<div class="alert alert-warning mb-0">Demande introuvable.</div>';
+    document.getElementById('supExamDetail').style.display = 'flex';
+});
+
+$(document).ready(function(){
+    if ($.fn.DataTable) {
+        $('#supExamTable').DataTable({
+            // La plus récente en premier : le tri est celui de la BASE
+            // (`-created_at`), et la colonne 0 porte la date de demande.
+            order: [[0, 'desc']],
+            pageLength: 10,
+            lengthMenu: [10, 25, 50, 100],
+            language: {
+                zeroRecords: "Aucune demande d'examen dans votre succursale.",
+                search: "Rechercher:",
+                lengthMenu: "Afficher _MENU_ lignes",
+                info: "Affichage _START_ à _END_ sur _TOTAL_",
+                paginate: { first: "Premier", previous: "Précédent", next: "Suivant", last: "Dernier" }
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

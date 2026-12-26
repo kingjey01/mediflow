@@ -1,0 +1,92 @@
+{% comment %}TABLE DES CONSULTATIONS À PRESCRIRE — bloc PARTAGÉ par les deux
+onglets de l'espace « Prescriptions / Ordonnances » (tâche 56, §4) : les
+consultations OUVERTES et les CLÔTURÉES.
+
+Il est extrait ici pour la raison de toujours : les deux onglets montrent la
+MÊME table, avec les mêmes colonnes et les mêmes actions, à partir d'un jeu de
+données différent. Recopier ce bloc deux fois aurait garanti qu'une correction
+faite d'un côté reste fausse de l'autre.
+
+POURQUOI LES CLÔTURÉES SONT LÀ. Une ordonnance se prescrit souvent à la SORTIE
+du patient, donc après la clôture de l'épisode : les masquer obligeait à
+ressortir le dossier par un autre écran au moment précis où l'on prescrit.
+
+Paramètres attendus :
+  * `table_id` : l'identifiant de la table. UN PAR ONGLET — DataTables n'accepte
+    qu'une table par identifiant, et deux tables partageant le même se
+    piloteraient l'une l'autre ;
+  * `consultations` : les lignes préparées par la vue (déjà mises en forme) ;
+  * `vide` : le message affiché quand il n'y a aucune ligne.{% endcomment %}
+{% if consultations %}
+<div class="table-responsive">
+    <table class="table table-bordered table-striped" id="{{ table_id }}">
+        <thead class="bg-primary text-white">
+            <tr>
+                <th>Date / Heure</th>
+                <th>Patient</th>
+                <th>N° fiche</th>
+                <th>Âge</th>
+                <th>Médecin</th>
+                <th>Étapes</th>
+                <th>État</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for c in consultations %}
+            <tr>
+                <td data-order="{{ c.date_order }}">{{ c.date }}</td>
+                <td>
+                    <strong>{{ c.patient }}</strong>
+                    {% comment %}L'urgence est un repère de lecture : elle se voit
+                    avant d'ouvrir le dossier, comme dans « Traitements
+                    Consultations ».{% endcomment %}
+                    {% if c.urgence_code == 'ELEVE' %}
+                        <span class="badge badge-danger ml-1" title="Niveau d'urgence">Élevé</span>
+                    {% elif c.urgence_code == 'MOYEN' %}
+                        <span class="badge ml-1" style="background-color:#fd7e14;color:#fff" title="Niveau d'urgence">Moyen</span>
+                    {% elif c.urgence_code == 'FAIBLE' %}
+                        <span class="badge badge-warning ml-1" title="Niveau d'urgence">Faible</span>
+                    {% endif %}
+                </td>
+                <td>{{ c.fiche }}</td>
+                <td>{{ c.age|default:'—' }}</td>
+                <td>{{ c.medecin }}</td>
+                <td><span class="badge badge-light border">{{ c.etapes }}</span></td>
+                <td><span class="badge {% if c.etat == 'Terminée' %}badge-secondary{% else %}badge-info{% endif %}">{{ c.etat }}</span></td>
+                <td class="text-nowrap">
+                    {% comment %}CRÉER LA PRESCRIPTION (tâche 56, §5). Le bouton ne
+                    fabrique rien lui-même : il conduit à l'écran de consultation
+                    de CET épisode avec le drapeau `nouvelle_prescription`, où
+                    s'ouvre le formulaire de prescription — le seul de
+                    l'application. La prescription est ainsi rattachée à la
+                    consultation, au patient et au médecin par le chemin
+                    d'enregistrement habituel, et une prescription externe y
+                    génère son ordonnance comme avant.
+
+                    Le geste est le MÊME sur une consultation clôturée : c'est
+                    même le cas le plus fréquent pour une ordonnance de sortie.{% endcomment %}
+                    <a class="btn btn-success btn-sm"
+                       href="{% url 'centremedical:consultation' %}?consultation_id={{ c.id }}&nouvelle_prescription=1"
+                       title="Créer une prescription pour cette consultation">
+                        <i class="fa fa-plus"></i> Créer une prescription
+                    </a>
+                    <a class="btn btn-outline-info btn-sm"
+                       href="{% url 'centremedical:consultation' %}?consultation_id={{ c.id }}"
+                       title="Ouvrir la consultation sans prescrire">
+                        <i class="fa fa-stethoscope"></i> Ouvrir
+                    </a>
+                </td>
+            </tr>
+            {% comment %}Pas de ligne <td colspan> : DataTables indexe chaque ligne
+            par position de cellule, une cellule unique déclenche « Requested
+            unknown parameter » — et avec elle, tout le script de la page.{% endcomment %}
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% else %}
+<div class="alert alert-light text-center mb-0">
+    <i class="fa fa-check-circle"></i> {{ vide|default:"Aucune consultation." }}
+</div>
+{% endif %}

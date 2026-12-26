@@ -1,0 +1,1833 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% comment %}TÂCHE 117 — FICHE D'APTITUDE PHYSIQUE (médecine du travail).
+
+UNE SEULE PAGE, organisée dans l'ordre de la fiche papier. Chaque section se
+sauvegarde INDÉPENDAMMENT (saisie progressive) ; les champs déjà enregistrés ne
+sont jamais effacés par une autre section.
+
+CE QUE LA PAGE NE DUPLIQUE PAS :
+  * l'identité du patient (lue sur Patient/Consultation) ;
+  * les constantes (lues sur la venue, avec leur date et leur source) ;
+  * les antécédents historiques (lus dans les exécutions précédentes) ;
+  * les examens et leurs résultats (lus dans ExamEffectuez/ResultatPatient).
+
+La validation réutilise la clôture de la consultation ; aucune signature
+numérique n'est inventée.{% endcomment %}
+
+{% block style %}
+<style>
+    html { scroll-behavior: smooth; }
+    .bouton-retour { margin-left: 1rem; }
+    @media (max-width: 575.98px) { .bouton-retour { margin-left: .5rem; } }
+    .apt-section { scroll-margin-top: 80px; }
+    .apt-section .card-header { background: #f8f9fc; }
+    .apt-nav .nav-link { text-align: left; }
+    .apt-valeur { border-bottom: 1px dotted #ced4da; min-height: 1.6rem; }
+    .apt-badge-oui { background: #e2f0d9; color: #1e7e34; }
+    .apt-badge-non { background: #fde2e2; color: #c82333; }
+    /* Récapitulatif des examens : un bloc par examen, jamais de colonnes
+       qui se chevauchent. Les textes longs passent à la ligne. */
+    .apt-recap-examen { border: 1px solid #dee2e6; border-radius: .35rem;
+        padding: .6rem .75rem; margin-bottom: .6rem; background: #fff; }
+    .apt-recap-examen .apt-recap-valeur { white-space: pre-wrap;
+        word-break: break-word; }
+    .apt-recap-examen .row > [class*="col-"] { margin-bottom: .2rem; }
+    @media (min-width: 992px) {
+        .apt-colonne-nav { position: sticky; top: 1rem; }
+    }
+</style>
+{% endblock %}
+
+{% block title %}
+    <h3><i class="fas fa-briefcase-medical text-primary"></i> Fiche d'aptitude physique {% if rendez_vous_honore %}<span class="badge badge-success align-middle">Rendez-vous honoré</span>{% endif %}</h3>
+    <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="{% url 'gestionstock:home' %}"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'centremedical:medecine_travail' %}{% if retour_parcours %}?parcours={{ retour_parcours }}{% endif %}">Médecine du travail</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Fiche d'aptitude</li>
+    </ol>
+{% endblock %}
+
+{% block content %}
+<a class="btn btn-sm btn-outline-secondary mb-2 ml-3 bouton-retour"
+   style="margin-left:1rem;"
+   href="{% url 'centremedical:medecine_travail' %}{% if retour_parcours %}?parcours={{ retour_parcours }}{% endif %}">
+    <i class="fa fa-arrow-left"></i> Retour à la liste
+</a>
+<form id="aptForm" onsubmit="return false;">
+    {% csrf_token %}
+    {% comment %}FILET DE SÉCURITÉ ANTI-« is not a function » (tâche 120).
+    Les contrôles sont désactivés dans le HTML et activés par le script de fin
+    de page. Si un clic arrive malgré tout avant ce script — page ancienne en
+    cache, chargement lent — ces relais affichent un message clair au lieu
+    d'une TypeError. Le script principal, défini plus bas, les REMPLACE par
+    ses fonctions réelles.{% endcomment %}
+    <script>
+    (function () {
+        function relais(nom) {
+            return function () {
+                alert("La page n'a pas terminé son chargement. "
+                      + "Rechargez-la avec Ctrl+F5, puis réessayez.");
+            };
+        }
+        if (typeof window.aptValiderFiche !== 'function') {
+            window.aptValiderFiche = relais('aptValiderFiche');
+        }
+        if (typeof window.aptCloturerConsultation !== 'function') {
+            window.aptCloturerConsultation = relais('aptCloturerConsultation');
+        }
+    })();
+    </script>
+    <div class="col-12">
+
+        {% if lecture_seule %}
+        <div class="alert alert-warning">
+            <i class="fas fa-lock"></i>
+            {% if consultation.statut == 'TERMINEE' %}
+                Cette consultation est clôturée : la fiche est en <strong>lecture seule</strong>.
+                Utilisez la réouverture prévue par l'application pour la corriger.
+            {% else %}
+                Vous consultez cette fiche en <strong>lecture seule</strong>.
+            {% endif %}
+        </div>
+        {% elif fiche_validee %}
+        <div class="alert alert-info">
+            <i class="fas fa-check-circle"></i>
+            Cette fiche a été <strong>validée</strong>
+            {% if fiche.valide_par %}par {{ fiche.valide_par.get_full_name|default:fiche.valide_par.username }}{% endif %}
+            {% if fiche.date_validation %}le {{ fiche.date_validation|date:"d/m/Y H:i" }}{% endif %}.
+            Elle reste <strong>modifiable tant que la consultation n'est pas clôturée</strong> :
+            chaque correction est journalisée (utilisateur, date, champs modifiés).
+            Un certificat déjà délivré conserve son contenu ; délivrez-en un nouveau
+            pour refléter les corrections.
+        </div>
+        {% endif %}
+
+        <div class="card shadow mb-3">
+            <div class="card-body">
+                <div class="d-flex flex-wrap justify-content-between align-items-start">
+                    <div>
+                        <h4 class="mb-1">{{ patient.nom|default:"Patient inconnu" }}</h4>
+                        <div class="text-muted">
+                            Dossier <strong>{{ consultation.id }}</strong>
+                            · {{ passage.date_arrivee|date:"d/m/Y"|default:"—" }}
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <span class="badge {% if consultation.statut == 'TERMINEE' %}badge-success{% else %}badge-info{% endif %} p-2">
+                            {{ consultation.get_statut_display }}
+                        </span>
+                        {% if fiche and fiche.aptitude %}
+                        <span class="badge badge-primary p-2 ml-1">{{ fiche.get_aptitude_display }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <div class="col-lg-3 mb-3">
+                <div class="card shadow apt-colonne-nav">
+                    <div class="card-body p-2">
+                        <div class="small font-weight-bold text-uppercase text-muted px-2 mb-2">Sections</div>
+                        <ul class="nav flex-column apt-nav">
+                            <li class="nav-item"><a class="nav-link py-1" href="#aptSection1">1. Identification</a></li>
+                            <li class="nav-item"><a class="nav-link py-1" href="#aptSection2">2. Poste et risques</a></li>
+                            <li class="nav-item"><a class="nav-link py-1" href="#aptSection3">3. Antécédents</a></li>
+                            <li class="nav-item"><a class="nav-link py-1" href="#aptSection4">4. Examen clinique</a></li>
+                            <li class="nav-item"><a class="nav-link py-1" href="#aptSection5">5. Examens complémentaires</a></li>
+                            <li class="nav-item"><a class="nav-link py-1" href="#aptSection6">6. Synthèse et aptitude</a></li>
+                            <li class="nav-item"><a class="nav-link py-1" href="#aptSection7">7. Validation médicale</a></li>
+                            <li class="nav-item mt-2"><a class="nav-link py-1 text-primary" href="#aptRecap">Récapitulatif</a></li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-9">
+
+                <!-- ============ SECTION 1 ============ -->
+                <div class="card shadow mb-3 apt-section" id="aptSection1" data-section="1">
+                    <div class="card-header py-2">
+                        <h6 class="m-0 font-weight-bold text-primary">1. Identification du travailleur</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            {% comment %}TÂCHE 119 — LES DEUX NUMÉROS SONT
+                            VERTICAUX : un par ligne, et non côte à côte.{% endcomment %}
+                            <div class="col-12 mb-1"><strong>N° d'identification :</strong> {{ numero_identification|default:"—" }}</div>
+                            <div class="col-12 mb-1"><strong>N° de dossier :</strong> {{ consultation.id }}</div>
+                            <div class="col-12 mb-2"><strong>Date de consultation :</strong> {{ passage.date_arrivee|date:"d/m/Y"|default:"—" }}</div>
+                            {% comment %}LE DOSSIER NE STOCKE QU'UN « NOM » COMPLET :
+                            aucune ligne « Prénom » n'est ajoutée.{% endcomment %}
+                            <div class="col-md-12 mb-2"><strong>Nom et postnom :</strong> {{ patient.nom|default:"—" }}</div>
+                            <div class="col-md-4 mb-2"><strong>Téléphone :</strong> {{ patient.telephone|default:"—" }}</div>
+                            <div class="col-md-4 mb-2"><strong>Sexe :</strong> {{ patient.sexe_libelle|default:"—" }}</div>
+                            <div class="col-md-4 mb-2"><strong>Naissance / âge :</strong> {{ patient.date_nais|default:"—" }}{% if age %} ({{ age }}){% endif %}</div>
+                            <div class="col-md-4 mb-2"><strong>Groupe sanguin :</strong> {{ patient.get_groupe_sanguin_display|default:"Non renseigné" }}</div>
+                            <div class="col-md-12 mb-2"><strong>Motif de la visite :</strong>
+                                {{ motif.designation|default:"—" }}
+                                {% if motif_est_autre %}
+                                <span class="text-danger">*</span>
+                                {% endif %}
+                            </div>
+                            {% if motif_est_autre %}
+                            <div class="col-md-12 mb-2">
+                                <label for="aptMotifPrecision">Précision du motif « Autre » <span class="text-danger">*</span></label>
+                                <input type="text" id="aptMotifPrecision" class="form-control" maxlength="250"
+                                       value="{{ motif_precision }}">
+                            </div>
+                            {% endif %}
+                        </div>
+                        <hr>
+                        <div class="row">
+                            <div class="col-md-4 mb-2">
+                                <label for="aptEmployeur">Employeur <span class="text-danger">*</span></label>
+                                <input type="text" id="aptEmployeur" class="form-control" maxlength="150" required
+                                       value="{% if fiche and fiche.employeur %}{{ fiche.employeur }}{% else %}{{ defauts.employeur }}{% endif %}">
+                            </div>
+                            <div class="col-md-4 mb-2">
+                                <label for="aptDepartement">Service / département</label>
+                                <input type="text" id="aptDepartement" class="form-control" maxlength="150"
+                                       value="{% if fiche and fiche.departement %}{{ fiche.departement }}{% else %}{{ defauts.departement }}{% endif %}">
+                            </div>
+                            <div class="col-md-4 mb-2">
+                                <label for="aptPoste">Poste / fonction</label>
+                                <input type="text" id="aptPoste" class="form-control" maxlength="150"
+                                       value="{% if fiche and fiche.poste %}{{ fiche.poste }}{% else %}{{ defauts.poste }}{% endif %}">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-footer py-2 d-flex justify-content-between align-items-center flex-wrap">
+                        <span class="text-muted small d-none d-md-inline">Section 1 sur 7</span>
+                        <div class="btn-group flex-wrap">
+<button type="button" class="btn btn-sm btn-primary apt-save" disabled onclick="aptEnregistrer(1)">Enregistrer</button>
+                            <a class="btn btn-sm btn-outline-primary" href="#aptSection2">Suivant <i class="fa fa-arrow-right"></i></a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============ SECTION 2 ============ -->
+                <div class="card shadow mb-3 apt-section" id="aptSection2" data-section="2">
+                    <div class="card-header py-2">
+                        <h6 class="m-0 font-weight-bold text-primary">2. Poste, tâches et risques professionnels</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-group">
+                            <label for="aptTaches">Tâches principales <span class="text-danger">*</span></label>
+                            <textarea id="aptTaches" class="form-control" rows="3" required>{{ fiche.taches_principales|default:"" }}</textarea>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <label>Risques professionnels</label>
+                                <div class="border rounded p-2" style="max-height: 210px; overflow-y: auto;">
+                                    {% for r in risques_dispo %}
+                                    <div class="custom-control custom-checkbox">
+                                        <input type="checkbox" class="custom-control-input" id="aptRisque{{ r.id }}"
+                                               name="risques" value="{{ r.id }}"
+                                               {% if r.id in risques_ids %}checked{% endif %}>
+                                        <label class="custom-control-label" for="aptRisque{{ r.id }}">{{ r.designation }}</label>
+                                    </div>
+                                    {% empty %}
+                                    <span class="text-muted">Aucun risque au référentiel.</span>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <label>EPI</label>
+                                <div class="border rounded p-2" style="max-height: 210px; overflow-y: auto;">
+                                    {% for e in epi_dispo %}
+                                    <div class="custom-control custom-checkbox">
+                                        <input type="checkbox" class="custom-control-input" id="aptEpi{{ e.id }}"
+                                               name="epi" value="{{ e.id }}"
+                                               {% if e.id in epi_ids %}checked{% endif %}>
+                                        <label class="custom-control-label" for="aptEpi{{ e.id }}">{{ e.designation }}</label>
+                                    </div>
+                                    {% empty %}
+                                    <span class="text-muted">Aucun EPI au référentiel.</span>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="form-group mt-3">
+                            <label for="aptAutresRisques">Autres risques ou contraintes</label>
+                            <textarea id="aptAutresRisques" class="form-control" rows="2">{{ fiche.autres_risques|default:"" }}</textarea>
+                        </div>
+                        <div class="form-group">
+                            <label for="aptAutresEpi">Autres équipements</label>
+                            <input type="text" id="aptAutresEpi" class="form-control" maxlength="250"
+                                   value="{{ fiche.autres_epi|default:"" }}">
+                        </div>
+                    </div>
+                    <div class="card-footer py-2 d-flex justify-content-between align-items-center flex-wrap">
+                        <a class="btn btn-sm btn-outline-secondary" href="#aptSection1"><i class="fa fa-arrow-left"></i> Précédent</a>
+                        <div class="btn-group flex-wrap">
+<button type="button" class="btn btn-sm btn-primary apt-save" disabled onclick="aptEnregistrer(2)">Enregistrer</button>
+                            <a class="btn btn-sm btn-outline-primary" href="#aptSection3">Suivant <i class="fa fa-arrow-right"></i></a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============ SECTION 3 ============ -->
+                <div class="card shadow mb-3 apt-section" id="aptSection3" data-section="3">
+                    <div class="card-header py-2">
+                        <h6 class="m-0 font-weight-bold text-primary">3. Antécédents et données médicales</h6>
+                    </div>
+                    <div class="card-body">
+                        {% comment %}TÂCHE 1426 — HISTORIQUE LONGITUDINAL DU PATIENT.
+                        Ce bloc ne lit PLUS la seule dernière exécution d'étape :
+                        il affiche le dossier commun, avec la DATE de chaque
+                        antécédent, sa catégorie, ses précisions et son origine.
+                        Un antécédent saisi en consultation classique apparaît
+                        donc ici, et réciproquement. L'ancien affichage (badges de
+                        la dernière exécution) reste en repli pour une base dont
+                        la reprise n'aurait pas encore tourné.{% endcomment %}
+                        <div class="alert alert-light border py-2">
+                            <strong><i class="fas fa-history"></i> Antécédents du dossier médical</strong>
+                            {% if antecedents_patient %}
+                                <div id="aptHistoriqueAntecedents" class="mt-2"
+                                     style="max-height: 220px; overflow-y: auto;">
+                                    {% for a in antecedents_patient %}
+                                    <div class="border-top pt-1 mt-1">
+                                        <div>
+                                            <strong>{{ a.libelle }}</strong>
+                                            {% if a.categorie %}<span class="badge badge-light border">{{ a.categorie }}</span>{% endif %}
+                                            <span class="text-muted small ml-2">Date : {{ a.date|default:"—" }}</span>
+                                        </div>
+                                        {% if a.description %}
+                                        <div class="small" style="white-space: pre-wrap;">{{ a.description }}</div>
+                                        {% endif %}
+                                        <div class="text-muted small">
+                                            {{ a.origine }}{% if a.saisi_par %} — saisi par {{ a.saisi_par }}{% endif %}{% if a.saisi_le %} le {{ a.saisi_le }}{% endif %}
+                                        </div>
+                                    </div>
+                                    {% endfor %}
+                                </div>
+                            {% elif historique_connu %}
+                                {% if historique_antecedents %}
+                                    {% for o in historique_antecedents %}
+                                    <span class="badge badge-secondary mr-1 mb-1">{{ o.libelle }}</span>
+                                    {% endfor %}
+                                {% else %}
+                                    <span class="text-muted">Aucun antécédent coché dans les consultations précédentes.</span>
+                                {% endif %}
+                            {% else %}
+                                <span class="text-muted">Aucun antécédent enregistré dans le dossier (ce n'est pas
+                                une absence d'antécédent).</span>
+                            {% endif %}
+                        </div>
+                        <label>Antécédents confirmés ou observés à cette consultation</label>
+                        {% comment %}TÂCHE 120, §1 — TOUT LE CATALOGUE, AVEC
+                        RECHERCHE. La liste n'est pas limitée aux antécédents
+                        déjà enregistrés chez le patient : elle propose toutes
+                        les options actives du référentiel. Le défilement
+                        vertical existe déjà ; la recherche évite de parcourir
+                        une longue liste.{% endcomment %}
+                        <input type="text" id="aptAntRecherche" class="form-control form-control-sm mb-2"
+                               disabled placeholder="Rechercher un antécédent…" oninput="aptFiltrerAntecedents()">
+                        <div id="aptAntListe" class="border rounded p-2 mb-2"
+                             style="max-height: 250px; overflow-y: auto;">
+                            {% for o in options_antecedents %}
+                            {% comment %}TÂCHE 1426 — CHAQUE ANTÉCÉDENT A SA
+                            PROPRES PRÉCISION. Le champ est sur la MÊME LIGNE
+                            que la case, et n'apparaît que lorsque celle-ci est
+                            cochée. La date n'est pas demandée : le serveur date
+                            l'occurrence du jour.{% endcomment %}
+                            <div class="apt-ant-option d-flex align-items-center mb-1"
+                                 data-libelle="{{ o.libelle|lower }}">
+                                <div class="custom-control custom-checkbox mr-2" style="min-width: 230px;">
+                                    <input type="checkbox" class="custom-control-input" id="aptAnt{{ o.id }}"
+                                           name="antecedents" value="{{ o.id }}"
+                                           {% if o.libelle|lower in antecedents_libelles %}checked{% endif %}>
+                                    <label class="custom-control-label" for="aptAnt{{ o.id }}">{{ o.libelle }}</label>
+                                </div>
+                                <input type="text" class="form-control form-control-sm apt-ant-description{% if o.libelle|lower not in antecedents_libelles %} d-none{% endif %}"
+                                       data-option="{{ o.id }}"
+                                       value="{{ o.description_fiche|default:'' }}"
+                                       placeholder="Précisions sur cet antécédent…">
+                            </div>
+                            {% empty %}
+                            <span class="text-muted">Le référentiel « Antécédents » n'est pas configuré.</span>
+                            {% endfor %}
+                        </div>
+                        {% if fiche.antecedents_renseignes %}
+                        <small class="text-success"><i class="fa fa-check"></i> Section déjà renseignée pour cette consultation.</small>
+                        {% else %}
+                        <small class="text-muted">Section non encore renseignée — ce n'est pas une absence d'antécédent.</small>
+                        {% endif %}
+                        <div class="form-group mt-3">
+                            <label for="aptAntPrecisions">Antécédents / précisions</label>
+                            <textarea id="aptAntPrecisions" class="form-control" rows="2">{{ fiche.antecedents_precisions|default:"" }}</textarea>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6 form-group">
+                                <label for="aptTraitements">Traitements en cours</label>
+                                <textarea id="aptTraitements" class="form-control" rows="2">{{ fiche.traitements_en_cours|default:"" }}</textarea>
+                            </div>
+                            <div class="col-md-6 form-group">
+                                <label for="aptAntPro">Antécédents professionnels pertinents</label>
+                                <textarea id="aptAntPro" class="form-control" rows="2">{{ fiche.antecedents_professionnels|default:"" }}</textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="card-footer py-2 d-flex justify-content-between align-items-center flex-wrap">
+                        <a class="btn btn-sm btn-outline-secondary" href="#aptSection2"><i class="fa fa-arrow-left"></i> Précédent</a>
+                        <div class="btn-group flex-wrap">
+<button type="button" class="btn btn-sm btn-primary apt-save" disabled onclick="aptEnregistrer(3)">Enregistrer</button>
+                            <a class="btn btn-sm btn-outline-primary" href="#aptSection4">Suivant <i class="fa fa-arrow-right"></i></a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============ SECTION 4 ============ -->
+                <div class="card shadow mb-3 apt-section" id="aptSection4" data-section="4">
+                    <div class="card-header py-2">
+                        <h6 class="m-0 font-weight-bold text-primary">4. Examen clinique</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="alert alert-light border py-2">
+                            <strong>Constantes disponibles</strong>
+                            {% if source_date %}<span class="text-muted">— {{ source_libelle }} du {{ source_date }}</span>{% else %}<span class="text-muted">— aucune constante enregistrée</span>{% endif %}
+                            <div class="row mt-2">
+                                <div class="col-md-3"><strong>Poids :</strong> {{ constantes.poids|default:"—" }}</div>
+                                <div class="col-md-3"><strong>Taille :</strong> {{ constantes.taille|default:"—" }}</div>
+                                <div class="col-md-3"><strong>IMC :</strong> {{ imc|default:"—" }}</div>
+                                <div class="col-md-3"><strong>Tension :</strong> {{ constantes.tention|default:"—" }}</div>
+                                <div class="col-md-3"><strong>Pouls :</strong> {{ constantes.pouls|default:"—" }}</div>
+                                <div class="col-md-3"><strong>SpO₂ :</strong> {{ constantes.saturation|default:"—" }}</div>
+                                <div class="col-md-3"><strong>FR :</strong> {{ constantes.frequence_respiratoire|default:"—" }}</div>
+                                <div class="col-md-3"><strong>Température :</strong> {{ constantes.temperature|default:"—" }}</div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-4 mb-2">
+                                <label for="aptEtatGeneral">État général <span class="text-danger">*</span></label>
+                                <select id="aptEtatGeneral" class="form-control" data-apt-tri="etat_general_normal">
+                                    <option value="" {% if not fiche or fiche.etat_general_normal == None %}selected{% endif %}>Non renseigné</option>
+                                    <option value="normal" {% if fiche and fiche.etat_general_normal == True %}selected{% endif %}>Normal</option>
+                                    <option value="anormal" {% if fiche and fiche.etat_general_normal == False %}selected{% endif %}>Anormal</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4 mb-2">
+                                <label for="aptCardio">Cardiovasculaire</label>
+                                <select id="aptCardio" class="form-control" data-apt-tri="cardiovasculaire_normal">
+                                    <option value="" {% if not fiche or fiche.cardiovasculaire_normal == None %}selected{% endif %}>Non renseigné</option>
+                                    <option value="normal" {% if fiche and fiche.cardiovasculaire_normal == True %}selected{% endif %}>Normal</option>
+                                    <option value="anormal" {% if fiche and fiche.cardiovasculaire_normal == False %}selected{% endif %}>Anormal</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4 mb-2">
+                                <label for="aptRespiratoire">Respiratoire</label>
+                                <select id="aptRespiratoire" class="form-control" data-apt-tri="respiratoire_normal">
+                                    <option value="" {% if not fiche or fiche.respiratoire_normal == None %}selected{% endif %}>Non renseigné</option>
+                                    <option value="normal" {% if fiche and fiche.respiratoire_normal == True %}selected{% endif %}>Normal</option>
+                                    <option value="anormal" {% if fiche and fiche.respiratoire_normal == False %}selected{% endif %}>Anormal</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4 mb-2">
+                                <label for="aptLocomoteur">Locomoteur</label>
+                                <select id="aptLocomoteur" class="form-control" data-apt-tri="locomoteur_normal">
+                                    <option value="" {% if not fiche or fiche.locomoteur_normal == None %}selected{% endif %}>Non renseigné</option>
+                                    <option value="normal" {% if fiche and fiche.locomoteur_normal == True %}selected{% endif %}>Normal</option>
+                                    <option value="anormal" {% if fiche and fiche.locomoteur_normal == False %}selected{% endif %}>Anormal</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4 mb-2">
+                                <label for="aptNeuro">Neurologique</label>
+                                <select id="aptNeuro" class="form-control" data-apt-tri="neurologique_normal">
+                                    <option value="" {% if not fiche or fiche.neurologique_normal == None %}selected{% endif %}>Non renseigné</option>
+                                    <option value="normal" {% if fiche and fiche.neurologique_normal == True %}selected{% endif %}>Normal</option>
+                                    <option value="anormal" {% if fiche and fiche.neurologique_normal == False %}selected{% endif %}>Anormal</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4 mb-2">
+                                <label for="aptOrl">ORL / audition</label>
+                                <select id="aptOrl" class="form-control" data-apt-tri="orl_audition_normal">
+                                    <option value="" {% if not fiche or fiche.orl_audition_normal == None %}selected{% endif %}>Non renseigné</option>
+                                    <option value="normal" {% if fiche and fiche.orl_audition_normal == True %}selected{% endif %}>Normal</option>
+                                    <option value="anormal" {% if fiche and fiche.orl_audition_normal == False %}selected{% endif %}>Anormal</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4 mb-2">
+                                <label for="aptVisionOd">Vision OD</label>
+                                <input type="text" id="aptVisionOd" class="form-control" maxlength="50"
+                                       value="{{ fiche.vision_od|default:"" }}">
+                            </div>
+                            <div class="col-md-4 mb-2">
+                                <label for="aptVisionOg">Vision OG</label>
+                                <input type="text" id="aptVisionOg" class="form-control" maxlength="50"
+                                       value="{{ fiche.vision_og|default:"" }}">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="aptObsCliniques">Observations cliniques</label>
+                            <textarea id="aptObsCliniques" class="form-control" rows="3">{{ fiche.observations_cliniques|default:"" }}</textarea>
+                        </div>
+                    </div>
+                    <div class="card-footer py-2 d-flex justify-content-between align-items-center flex-wrap">
+                        <a class="btn btn-sm btn-outline-secondary" href="#aptSection3"><i class="fa fa-arrow-left"></i> Précédent</a>
+                        <div class="btn-group flex-wrap">
+<button type="button" class="btn btn-sm btn-primary apt-save" disabled onclick="aptEnregistrer(4)">Enregistrer</button>
+                            <a class="btn btn-sm btn-outline-primary" href="#aptSection5">Suivant <i class="fa fa-arrow-right"></i></a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============ SECTION 5 ============ -->
+                <div class="card shadow mb-3 apt-section" id="aptSection5" data-section="5">
+                    <div class="card-header py-2">
+                        <h6 class="m-0 font-weight-bold text-primary">5. Examens complémentaires</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            {% comment %}TÂCHE 120, §2.A — DATATABLE : recherche,
+                            pagination, tri, et seulement les demandes de CETTE
+                            fiche (le queryset est filtré côté serveur).{% endcomment %}
+                            <div id="aptDemandesResume" class="mb-2"></div>
+                            <table class="table table-sm table-bordered mb-2" id="aptExamTable"
+                                   style="width:100%">
+                                <thead class="thead-light">
+                                    <tr>
+                                        <th>Examen</th><th>Type</th><th>Statut</th>
+                                        <th>Résultat</th><th>Interprétation</th><th>Demandé le</th>
+                                        {% comment %}TÂCHE 123, §1 — consulter le
+                                        résultat sans quitter la fiche. La fenêtre
+                                        s'ouvre sur les données DÉJÀ servies à cet
+                                        écran (demandes de CETTE fiche seulement).{% endcomment %}
+                                        <th style="width:90px">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for e in examens %}
+                                    <tr data-code="{{ e.code }}">
+                                        <td>{{ e.nom_examen|default:"—" }}
+                                            {% if e.fichier %}<a class="ml-1" href="{{ e.fichier }}" target="_blank" rel="noopener"><i class="fa fa-paperclip"></i></a>{% endif %}
+                                        </td>
+                                        <td>{{ e.type_libelle|default:e.famille }}</td>
+                                        <td>{{ e.statut_libelle|default:e.statut }}</td>
+                                        <td>{{ e.resultat|default:"—" }}{% if e.resultat_en_attente_validation %}<div class="small text-warning font-weight-bold">Résultats en attente de validation</div>{% endif %}</td>
+                                        <td>{{ e.interpretation|default:"—" }}</td>
+                                        <td data-order="{{ e.demande_le_iso }}">{{ e.demande_le }}</td>
+                                        <td class="text-nowrap">
+                                            {% if e.est_groupe_sanguin %}
+                                                {% if e.groupe_sanguin_applique %}
+                                                <span class="badge badge-success d-block mb-1">Groupe sanguin déjà appliqué au dossier patient</span>
+                                                {% else %}
+                                                <button type="button" class="btn btn-sm btn-outline-success apt-appliquer-groupe d-block mb-1"
+                                                        data-id="{{ e.id }}"><i class="fa fa-file-medical"></i> Appliquer au dossier patient</button>
+                                                {% endif %}
+                                            {% endif %}
+                                            <div class="dropdown d-inline-block">
+                                                <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle"
+                                                        data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                                                    <i class="fa fa-cogs"></i> Actions</button>
+                                                <div class="dropdown-menu dropdown-menu-right">
+                                                    <button type="button" class="dropdown-item apt-voir-examen"
+                                                            data-index="{{ forloop.counter0 }}"><i class="fa fa-eye"></i> Voir</button>
+                                                    {% if e.rapport_imagerie_url %}
+                                                    <a class="dropdown-item" href="{{ e.rapport_imagerie_url }}"
+                                                       target="_blank" rel="noopener"><i class="fa fa-print"></i> Imprimer le protocole</a>
+                                                    {% endif %}
+                                                    {% if e.statut == 'DEMANDE' %}
+                                                    <button type="button" class="dropdown-item apt-exam-details-db"
+                                                            data-id="{{ e.id }}" data-code="{{ e.code }}"
+                                                            data-comment="{{ e.comment }}" data-but="{{ e.but }}"><i class="fa fa-stethoscope"></i> Motif clinique et but</button>
+                                                    <button type="button" class="dropdown-item text-danger apt-retirer-examen"
+                                                            data-id="{{ e.id }}" data-code="{{ e.code }}"><i class="fa fa-minus-circle"></i> Retirer cet examen</button>
+                                                    {% endif %}
+                                                </div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                            {% comment %}DONNÉES DE LA FENÊTRE « VOIR » : les
+                            lignes rendues ci-dessus, dans le MÊME ordre. Lues
+                            par `data-index`, elles restent justes même après
+                            un tri ou une pagination de la DataTable.{% endcomment %}
+                            {{ examens|json_script:"aptExamensData" }}
+                        </div>
+                        <div class="form-group mb-0">
+                            <label for="aptResultats">Résultats / interprétation</label>
+                            <textarea id="aptResultats" class="form-control" rows="3">{{ fiche.resultats_interpretation|default:"" }}</textarea>
+                            <small class="text-muted">
+                                Section facultative : aucun examen complémentaire n'est obligatoire.
+                            </small>
+                        </div>
+                    </div>
+                    <div class="card-footer py-2 d-flex justify-content-between align-items-center flex-wrap">
+                        <a class="btn btn-sm btn-outline-secondary" href="#aptSection4"><i class="fa fa-arrow-left"></i> Précédent</a>
+                        <div class="btn-group flex-wrap">
+<button type="button" class="btn btn-sm btn-outline-primary"
+                                    id="btnAptOuvrirExamens" disabled onclick="aptOuvrirExamens()">
+                                <i class="fa fa-plus"></i> Demander des examens
+                            </button>
+                            <button type="button" class="btn btn-sm btn-primary apt-save" disabled onclick="aptEnregistrer(5)">Enregistrer</button>
+                            <a class="btn btn-sm btn-outline-primary" href="#aptSection6">Suivant <i class="fa fa-arrow-right"></i></a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============ SECTION 6 ============ -->
+                <div class="card shadow mb-3 apt-section" id="aptSection6" data-section="6">
+                    <div class="card-header py-2">
+                        <h6 class="m-0 font-weight-bold text-primary">6. Synthèse et aptitude</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="form-group">
+                            <label for="aptElements">Éléments médicaux pertinents</label>
+                            <textarea id="aptElements" class="form-control" rows="2">{{ fiche.elements_medicaux|default:"" }}</textarea>
+                        </div>
+                        <div class="form-group">
+                            <label for="aptCompatibilite">Compatibilité avec les exigences du poste</label>
+                            <textarea id="aptCompatibilite" class="form-control" rows="2">{{ fiche.compatibilite_poste|default:"" }}</textarea>
+                        </div>
+                        <div class="form-group">
+                            <label for="aptConclusion">Conclusion médicale</label>
+                            <textarea id="aptConclusion" class="form-control" rows="2">{{ fiche.conclusion_medicale|default:"" }}</textarea>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-4 form-group">
+                                <label for="aptAptitude">Conclusion d'aptitude <span class="text-danger">*</span></label>
+                                <select id="aptAptitude" class="form-control">
+                                    <option value="">— Choisir —</option>
+                                    {% for code, libelle in aptitudes %}
+                                    <option value="{{ code }}" {% if fiche and fiche.aptitude == code %}selected{% endif %}>{{ libelle }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-4 form-group">
+                                <label for="aptReevaluation">Date de réévaluation</label>
+                                <input type="date" id="aptReevaluation" class="form-control"
+                                       value="{{ fiche.date_reevaluation|date:'Y-m-d' }}">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="aptRestrictions">Restrictions / aménagements
+                                <span class="text-danger" id="aptRestrictionsEtoile" style="display:none">*</span>
+                            </label>
+                            <textarea id="aptRestrictions" class="form-control" rows="2">{{ fiche.restrictions|default:"" }}</textarea>
+                        </div>
+                        <div class="form-group mb-0">
+                            <label for="aptRecommandations">Recommandations / suivi</label>
+                            <textarea id="aptRecommandations" class="form-control" rows="2">{{ fiche.recommandations|default:"" }}</textarea>
+                        </div>
+                    </div>
+                    <div class="card-footer py-2 d-flex justify-content-between align-items-center flex-wrap">
+                        <a class="btn btn-sm btn-outline-secondary" href="#aptSection5"><i class="fa fa-arrow-left"></i> Précédent</a>
+                        <div class="btn-group flex-wrap">
+<button type="button" class="btn btn-sm btn-primary apt-save" disabled onclick="aptEnregistrer(6)">Enregistrer</button>
+                            <a class="btn btn-sm btn-outline-primary" href="#aptSection7">Suivant <i class="fa fa-arrow-right"></i></a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ============ SECTION 7 ============ -->
+                <div class="card shadow mb-3 apt-section" id="aptSection7" data-section="7">
+                    <div class="card-header py-2">
+                        <h6 class="m-0 font-weight-bold text-primary">7. Validation médicale</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-4 mb-2"><strong>Médecin responsable :</strong>
+                                {{ medecin_responsable.Nom|default:"—" }}</div>
+                            <div class="col-md-4 mb-2"><strong>Statut de la consultation :</strong>
+                                {{ consultation.get_statut_display }}</div>
+                            <div class="col-md-4 mb-2"><strong>Date de clôture :</strong>
+                                {{ date_cloture|date:"d/m/Y H:i"|default:"—" }}</div>
+                            <div class="col-md-4 mb-2"><strong>Fiche validée par :</strong>
+                                {% if fiche and fiche.valide_par %}
+                                    {{ fiche.valide_par.get_full_name|default:fiche.valide_par.username }}
+                                {% else %}—{% endif %}</div>
+                            <div class="col-md-4 mb-2"><strong>Date de validation de la fiche :</strong>
+                                {{ date_validation|date:"d/m/Y H:i"|default:"—" }}</div>
+                        </div>
+                        {% if consultation.motif_cloture %}
+                        <div class="mb-2"><strong>Motif de clôture :</strong> {{ consultation.motif_cloture }}</div>
+                        {% endif %}
+                        <p class="text-muted small mb-2">
+                            « Valider la fiche » atteste la conclusion d'aptitude ; elle
+                            <strong>ne verrouille plus</strong> les champs. Seule la
+                            « Clôture de la consultation » termine l'épisode et interdit
+                            les corrections. Chaque correction d'une fiche validée est
+                            journalisée ci-dessous, sans retirer la validation. Aucune
+                            signature numérique n'est enregistrée.
+                        </p>
+
+                        {% if modifications %}
+                        <hr>
+                        <h6 class="font-weight-bold text-primary">
+                            <i class="fas fa-history"></i> Journal des corrections
+                        </h6>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered mb-0">
+                                <thead class="thead-light">
+                                    <tr>
+                                        <th>Date</th>
+                                        <th>Par</th>
+                                        <th>Section</th>
+                                        <th>Champs modifiés</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for entree in modifications %}
+                                    <tr>
+                                        <td>{{ entree.modification.created_at|date:"d/m/Y H:i" }}</td>
+                                        <td>
+                                            {% if entree.modification.utilisateur %}
+                                                {{ entree.modification.utilisateur.get_full_name|default:entree.modification.utilisateur.username }}
+                                            {% else %}—{% endif %}
+                                        </td>
+                                        <td>
+                                            {{ entree.modification.section }}
+                                            {% if entree.modification.fiche_validee %}
+                                                <span class="badge badge-info">validée</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% for champ in entree.details %}
+                                                <div>
+                                                    <strong>{{ champ.champ }}</strong> :
+                                                    <span class="text-muted">{{ champ.avant }}</span>
+                                                    → {{ champ.apres }}
+                                                </div>
+                                            {% empty %}—{% endfor %}
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% endif %}
+                    </div>
+                    <div class="card-footer py-2 d-flex justify-content-between align-items-center flex-wrap">
+                        <a class="btn btn-sm btn-outline-secondary" href="#aptSection6"><i class="fa fa-arrow-left"></i> Précédent</a>
+                        <div class="btn-group flex-wrap">
+{% if peut_valider %}
+                            <button type="button" class="btn btn-success" id="aptValider" disabled onclick="aptValiderFiche()">
+                                <i class="fa fa-check-circle"></i> Valider la fiche
+                            </button>
+                            {% endif %}
+                            <a class="btn btn-sm btn-outline-primary" href="#aptRecap">Récapitulatif</a>
+                        </div>
+                    </div>
+                </div>
+
+                {% comment %}REPLI VISIBLE EN PLUS DU MODAL : si le composant
+                modal ne s'affichait pas (bibliothèque absente), le message
+                reste lisible ici. Même texte, aucune notification
+                contradictoire.{% endcomment %}
+                <div id="aptRetourAction" class="mb-3"></div>
+
+                {% comment %}CLÔTURE DE LA CONSULTATION (tâche 120, §3) — action
+                DISTINCTE de la validation de la fiche, et placée HORS des
+                sections verrouillables : une fiche validée peut encore être
+                suivie de la clôture de l'épisode.{% endcomment %}
+                {% if peut_cloturer %}
+                <div class="card shadow mb-3" id="aptActions">
+                    <div class="card-body d-flex justify-content-between align-items-center flex-wrap">
+                        <div class="text-muted small mb-2 mb-md-0">
+                            La clôture termine l'épisode et applique le statut « Terminée »
+                            prévu par l'application.
+                        </div>
+                        <button type="button" class="btn btn-outline-danger" id="aptCloturer"
+                                disabled onclick="aptCloturerConsultation()">
+                            <i class="fa fa-lock"></i> Clôturer la consultation
+                        </button>
+                    </div>
+                </div>
+                {% endif %}
+
+                <!-- ============ RÉCAPITULATIF ============ -->
+                <div class="card shadow mb-3" id="aptRecap">
+                    <div class="card-header py-2 d-flex justify-content-between align-items-center">
+                        <h6 class="m-0 font-weight-bold text-primary">Récapitulatif</h6>
+                        {% if fiche %}
+                        <a class="btn btn-sm btn-outline-secondary" target="_blank"
+                           href="{% url 'centremedical:aptitude_physique_imprimer' %}?consultation_id={{ consultation.id }}">
+                            <i class="fa fa-print"></i> Imprimer
+                        </a>
+                        {% endif %}
+                    </div>
+                    <div class="card-body">
+                        <h6 class="text-primary">1. Identification</h6>
+                        <p class="mb-2">
+                            {{ patient.nom|default:"—" }} — N° identification {{ numero_identification|default:"—" }} — dossier {{ consultation.id }} —
+                            {{ patient.telephone|default:"—" }} — {{ patient.get_sexe_display|default:"—" }}{% if age %}, {{ age }}{% endif %}<br>
+                            Employeur : {{ fiche.employeur|default:defauts.employeur|default:"—" }} —
+                            Département : {{ fiche.departement|default:defauts.departement|default:"—" }} —
+                            Poste : {{ fiche.poste|default:defauts.poste|default:"—" }}<br>
+                            Motif : {{ motif.designation|default:"—" }}{% if motif_precision %} ({{ motif_precision }}){% endif %}
+                        </p>
+                        <h6 class="text-primary">2. Poste, tâches et risques</h6>
+                        <p class="mb-2">
+                            Tâches : {{ fiche.taches_principales|default:"—" }}<br>
+                            Risques : {% for r in fiche.risques.all %}{{ r.designation }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}<br>
+                            Autres risques : {{ fiche.autres_risques|default:"—" }}<br>
+                            EPI : {% for e in fiche.epi.all %}{{ e.designation }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}<br>
+                            Autres équipements : {{ fiche.autres_epi|default:"—" }}
+                        </p>
+                        <h6 class="text-primary">3. Antécédents</h6>
+                        <p class="mb-2">
+                            Antécédents confirmés : {% for o in fiche.antecedents.all %}{{ o.libelle }}{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}<br>
+                            Précisions : {{ fiche.antecedents_precisions|default:"—" }}<br>
+                            Traitements en cours : {{ fiche.traitements_en_cours|default:"—" }}<br>
+                            Antécédents professionnels : {{ fiche.antecedents_professionnels|default:"—" }}
+                        </p>
+                        <h6 class="text-primary">4. Examen clinique</h6>
+                        <p class="mb-2">
+                            Poids {{ constantes.poids|default:"—" }}, taille {{ constantes.taille|default:"—" }},
+                            IMC {{ imc|default:"—" }}, tension {{ constantes.tention|default:"—" }},
+                            pouls {{ constantes.pouls|default:"—" }}, SpO₂ {{ constantes.saturation|default:"—" }},
+                            FR {{ constantes.frequence_respiratoire|default:"—" }},
+                            température {{ constantes.temperature|default:"—" }}<br>
+                            État général : {% if fiche and fiche.etat_general_normal == True %}Normal{% elif fiche and fiche.etat_general_normal == False %}Anormal{% else %}Non renseigné{% endif %} —
+                            Cardiovasculaire : {% if fiche and fiche.cardiovasculaire_normal == True %}Normal{% elif fiche and fiche.cardiovasculaire_normal == False %}Anormal{% else %}Non renseigné{% endif %} —
+                            Respiratoire : {% if fiche and fiche.respiratoire_normal == True %}Normal{% elif fiche and fiche.respiratoire_normal == False %}Anormal{% else %}Non renseigné{% endif %} —
+                            Locomoteur : {% if fiche and fiche.locomoteur_normal == True %}Normal{% elif fiche and fiche.locomoteur_normal == False %}Anormal{% else %}Non renseigné{% endif %} —
+                            Neurologique : {% if fiche and fiche.neurologique_normal == True %}Normal{% elif fiche and fiche.neurologique_normal == False %}Anormal{% else %}Non renseigné{% endif %} —
+                            ORL/audition : {% if fiche and fiche.orl_audition_normal == True %}Normal{% elif fiche and fiche.orl_audition_normal == False %}Anormal{% else %}Non renseigné{% endif %}<br>
+                            Vision OD/OG : {{ fiche.vision_od|default:"—" }} / {{ fiche.vision_og|default:"—" }}<br>
+                            Observations : {{ fiche.observations_cliniques|default:"—" }}
+                        </p>
+                        <h6 class="text-primary">5. Examens complémentaires</h6>
+                        {% if examens %}
+                        {% for e in examens %}
+                        <div class="apt-recap-examen">
+                            <div class="d-flex justify-content-between align-items-start flex-wrap mb-1">
+                                <strong>{{ e.nom_examen|default:"—" }}</strong>
+                                <span>
+                                    {% if e.type_libelle %}<span class="badge badge-light border">{{ e.type_libelle }}</span>{% elif e.type_categorie %}<span class="badge badge-light border">{{ e.type_categorie }}</span>{% elif e.famille %}<span class="badge badge-light border">{{ e.famille }}</span>{% endif %}
+                                    <span class="badge badge-info">{{ e.statut_libelle|default:e.statut|default:"—" }}</span>
+                                </span>
+                            </div>
+                            <div class="row small">
+                                <div class="col-12 col-md-6">
+                                    <strong>Résultat :</strong>
+                                    <span class="apt-recap-valeur">{{ e.resultat|default:"—" }}{% if e.resultat_en_attente_validation %}<div class="small text-warning font-weight-bold">Résultats en attente de validation</div>{% endif %}</span>
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <strong>Valeur normale / référence :</strong>
+                                    <span class="apt-recap-valeur">{{ e.val_normal|default:"—" }}</span>
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <strong>Interprétation :</strong>
+                                    <span class="apt-recap-valeur">{{ e.interpretation|default:"—" }}</span>
+                                </div>
+                                <div class="col-12 col-md-6">
+                                    <strong>Observations :</strong>
+                                    <span class="apt-recap-valeur">{{ e.rapport_observations|default:e.comment|default:e.but|default:"—" }}</span>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                        {% else %}
+                        <p class="mb-2">—</p>
+                        {% endif %}
+                        <p class="mb-2">
+                            <strong>Résultats / interprétation :</strong>
+                            {{ fiche.resultats_interpretation|default:"—" }}
+                        </p>
+                        <h6 class="text-primary">6. Synthèse et aptitude</h6>
+                        <p class="mb-0">
+                            Éléments médicaux : {{ fiche.elements_medicaux|default:"—" }}<br>
+                            Compatibilité : {{ fiche.compatibilite_poste|default:"—" }}<br>
+                            Conclusion : {{ fiche.conclusion_medicale|default:"—" }}<br>
+                            <strong>Aptitude : {{ fiche.get_aptitude_display|default:"Non renseignée" }}</strong><br>
+                            Restrictions : {{ fiche.restrictions|default:"—" }}<br>
+                            Recommandations : {{ fiche.recommandations|default:"—" }}<br>
+                            Réévaluation : {{ fiche.date_reevaluation|date:"d/m/Y"|default:"—" }}
+                        </p>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+</form>
+
+{% comment %}CERTIFICAT D'APTITUDE (tâche 121) — HORS du formulaire principal :
+les boutons restent utilisables quand les champs de la fiche sont verrouillés.
+La délivrance crée une référence unique et un instantané immuable ; la liste
+ne fait que LIRE les délivrances déjà enregistrées.{% endcomment %}
+<div class="col-12">
+    <div class="card shadow mb-3" id="aptCertificat">
+        <div class="card-header py-2 d-flex justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-certificate"></i> Certificat d'aptitude médicale au poste
+            </h6>
+            <span class="badge badge-light">{{ certificats|length }} délivrance(s)</span>
+        </div>
+        <div class="card-body">
+            {% if fiche_validee and fiche.aptitude %}
+            <p class="text-muted small">
+                Le certificat reprend uniquement l'identité minimale du travailleur,
+                la conclusion et les restrictions validées. Une délivrance attribue
+                une référence unique et conserve un instantané immuable : une
+                modification ultérieure de la fiche ne changera pas le certificat
+                déjà délivré. Délivrer à nouveau produit une <strong>nouvelle
+                référence</strong>, sans réécrire l'historique.
+            </p>
+            {% if certificat_a_renouveler %}
+            <div class="alert alert-warning py-2">
+                <i class="fas fa-exclamation-triangle"></i>
+                La fiche a été corrigée <strong>après</strong> la dernière
+                délivrance. Le certificat existant conserve son contenu ; délivrez-en
+                un nouveau pour refléter les corrections.
+            </div>
+            {% endif %}
+            <div class="d-flex flex-wrap align-items-center">
+                {% if peut_previsualiser_certificat %}
+                <a class="btn btn-outline-primary mr-2 mb-2" target="_blank"
+                   href="{% url 'centremedical:certificat_aptitude_previsualiser' %}?consultation_id={{ consultation.id }}">
+                    <i class="fa fa-eye"></i> Prévisualiser le certificat
+                </a>
+                {% endif %}
+                {% if peut_delivrer_certificat %}
+                <form method="post" action="{% url 'centremedical:certificat_aptitude_delivrer' %}"
+                      target="_blank" class="mb-2"
+                      onsubmit="if (this.dataset.envoi) { return false; } this.dataset.envoi = '1';">
+                    {% csrf_token %}
+                    <input type="hidden" name="consultation_id" value="{{ consultation.id }}">
+                    <button type="submit" class="btn btn-success">
+                        <i class="fa fa-certificate"></i> Délivrer le certificat
+                    </button>
+                </form>
+                <small class="text-muted ml-md-3 mb-2">
+                    La référence est attribuée au moment de la délivrance.
+                    Rechargez la fiche pour voir la nouvelle délivrance dans la liste.
+                </small>
+                {% endif %}
+            </div>
+            {% else %}
+            <p class="text-muted mb-0">
+                La fiche doit être <strong>validée</strong>, avec une conclusion
+                d'aptitude, avant de préparer ou de délivrer le certificat.
+            </p>
+            {% endif %}
+
+            {% if certificats %}
+            <hr>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered mb-0">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Référence</th>
+                            <th>Délivré le</th>
+                            <th>Médecin signataire</th>
+                            <th>Document</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in certificats %}
+                        <tr>
+                            <td><strong>{{ c.reference }}</strong></td>
+                            <td>{{ c.date_delivrance|date:"d/m/Y H:i" }}</td>
+                            <td>{{ c.medecin_signataire.Nom|default:"—" }}</td>
+                            <td>
+                                <a class="btn btn-sm btn-outline-secondary" target="_blank"
+                                   href="{% url 'centremedical:certificat_aptitude_imprimer' %}?certificat_id={{ c.id }}">
+                                    <i class="fa fa-print"></i> Imprimer
+                                </a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{% comment %}RETOUR UTILISATEUR GARANTI (tâche 120, §3). Ce modal Bootstrap est
+le composant déjà utilisé dans le projet. Il ne dépend d'aucune bibliothèque
+d'alerte : le succès ou l'échec s'affiche TOUJOURS, y compris si SweetAlert
+n'est pas chargé. Placé HORS du formulaire pour rester actif même quand les
+champs sont verrouillés.{% endcomment %}
+<div class="modal fade" id="aptFeedbackModal" tabindex="-1" role="dialog"
+     aria-labelledby="aptFeedbackTitre" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header" id="aptFeedbackEntete">
+                <h5 class="modal-title" id="aptFeedbackTitre">—</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body" id="aptFeedbackTexte"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal : demander des examens du catalogue existant -->
+<div class="modal fade" id="aptExamModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">Demander des examens</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <input type="text" id="aptExamRecherche" class="form-control"
+                           disabled placeholder="Rechercher un examen…" oninput="aptFiltrerExamens()">
+                </div>
+                <div id="aptExamListe" style="max-height: 310px; overflow-y: auto;">
+                    <div class="text-muted"><i class="fa fa-spinner fa-spin"></i> Chargement du catalogue…</div>
+                </div>
+                <hr class="my-2">
+                <strong class="small">Examens sélectionnés</strong>
+                <div id="aptExamSelectionnes" class="mt-1"
+                     style="max-height:170px;overflow-y:auto;">
+                    <div class="text-muted small">Aucun examen sélectionné.</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-primary" id="btnAptPrescrireExamens"
+                        disabled onclick="aptPrescrireExamens()">
+                    <i class="fa fa-check"></i> Demander les examens cochés
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="aptExamDetailModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">Motif clinique et but de l'examen</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="aptExamDetailMode">
+                <input type="hidden" id="aptExamDetailIndex">
+                <input type="hidden" id="aptExamDetailId">
+                <input type="hidden" id="aptExamDetailCode">
+                <div class="form-group">
+                    <label for="aptExamDetailComment">Motif clinique</label>
+                    <textarea class="form-control" id="aptExamDetailComment" rows="3" maxlength="100"></textarea>
+                </div>
+                <div class="form-group mb-0">
+                    <label for="aptExamDetailBut">But de l'examen</label>
+                    <textarea class="form-control" id="aptExamDetailBut" rows="3" maxlength="250"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-primary" id="aptExamDetailSave">
+                    <i class="fa fa-check"></i> Enregistrer
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% comment %}TÂCHE 123, §1 — DÉTAIL D'UN EXAMEN COMPLÉMENTAIRE DE LA FICHE.
+
+LECTURE SEULE : le médecin consulte ici un résultat produit par le Laboratoire
+ou l'Imagerie ; il ne le saisit ni ne le corrige, ce qui reste au poste qui l'a
+produit. Les données viennent des lignes DÉJÀ rendues à cet écran (donc de
+CETTE fiche uniquement) et du compte rendu global de la prescription
+(`RapportExamen`). Aucun examen d'une autre consultation du patient n'y entre.
+
+« Résultat en attente » est dit EXPLICITEMENT quand rien n'a encore été
+enregistré : une zone vide se lirait comme un résultat perdu.{% endcomment %}
+<div class="modal fade" id="modalAptExamenDetail" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title"><i class="fa fa-file-medical-alt"></i> Détail de l'examen</h5>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="card bg-light mb-3">
+                    <div class="card-body py-2">
+                        <div class="row">
+                            <div class="col-md-6 mb-1"><strong>Patient :</strong> <span id="aptExPatient">—</span></div>
+                            <div class="col-md-6 mb-1"><strong>Examen :</strong> <span id="aptExExamen">—</span></div>
+                            <div class="col-md-6 mb-1"><strong>Type / famille :</strong> <span id="aptExType">—</span></div>
+                            <div class="col-md-6 mb-1"><strong>Médecin demandeur :</strong> <span id="aptExMedecin">—</span></div>
+                            <div class="col-md-6 mb-1"><strong>Demandé le :</strong> <span id="aptExDemande">—</span></div>
+                            <div class="col-md-6 mb-1"><strong>Statut :</strong> <span id="aptExStatut">—</span></div>
+                            <div class="col-md-6 mb-1"><strong>Validé par :</strong> <span id="aptExValide">—</span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="aptExAttente" class="alert alert-warning py-2 d-none">
+                    <i class="fa fa-hourglass-half"></i> <strong>Résultat en attente</strong>
+                    — aucun résultat n'a encore été enregistré pour cet examen.
+                </div>
+
+                <div class="form-group mb-2">
+                    <label class="mb-0">Commentaire du médecin</label>
+                    <div class="border rounded bg-white p-2" id="aptExComment"
+                         style="min-height:38px; white-space:pre-wrap;">—</div>
+                </div>
+                <div class="form-group mb-2">
+                    <label class="mb-0">But de l'examen</label>
+                    <div class="border rounded bg-white p-2" id="aptExBut"
+                         style="min-height:38px; white-space:pre-wrap;">—</div>
+                </div>
+
+                <div class="form-group mb-2">
+                    <label class="mb-0">Valeurs / résultats enregistrés</label>
+                    <div class="border rounded bg-white p-2" id="aptExResultat"
+                         style="min-height:60px; white-space:pre-wrap;">—</div>
+                </div>
+                <div class="form-group mb-2">
+                    <label class="mb-0">Observation de l'examen</label>
+                    <div class="border rounded bg-white p-2" id="aptExInterpretation"
+                         style="min-height:38px; white-space:pre-wrap;">—</div>
+                </div>
+                <div class="form-group mb-2">
+                    <label class="mb-0">Valeurs de référence</label>
+                    <div class="border rounded bg-white p-2" id="aptExReference"
+                         style="min-height:38px; white-space:pre-wrap;">—</div>
+                </div>
+
+                <div id="aptExCompteRendu" class="d-none">
+                    <label class="mb-0">Compte rendu de la prescription</label>
+                    <div class="border rounded bg-white p-2 mb-2">
+                        <div id="aptExRapportInterpretationBloc" class="d-none mb-2">
+                            <strong class="small text-uppercase text-muted">Interprétation</strong>
+                            <div id="aptExRapportInterpretation" style="white-space:pre-wrap;">—</div>
+                        </div>
+                        <div id="aptExRapportObservationsBloc" class="d-none mb-2">
+                            <strong class="small text-uppercase text-muted">Observations</strong>
+                            <div id="aptExRapportObservations" style="white-space:pre-wrap;">—</div>
+                        </div>
+                        <div id="aptExRapportConclusionBloc" class="d-none">
+                            <strong class="small text-uppercase text-muted">Conclusion</strong>
+                            <div id="aptExRapportConclusion" style="white-space:pre-wrap;">—</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="aptExRapportImagerieBloc" class="d-none mb-2">
+                    <label class="mb-0">Protocole d'imagerie rédigé</label>
+                    <div class="border rounded bg-white p-2">
+                        <a href="#" id="aptExRapportImagerie" target="_blank" rel="noopener"
+                           class="btn btn-sm btn-outline-danger">
+                            <i class="fa fa-print"></i> Imprimer le protocole
+                        </a>
+                    </div>
+                </div>
+
+                <div id="aptExFichierBloc" class="d-none">
+                    <label class="mb-0">Fichier / protocole d'imagerie</label>
+                    <div class="border rounded bg-white p-2">
+                        <a href="#" id="aptExFichier" target="_blank" rel="noopener"
+                           class="btn btn-sm btn-outline-primary">
+                            <i class="fa fa-paperclip"></i> Ouvrir le fichier
+                        </a>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+var APT_CHAMPS_VERROUILLES = {{ champs_verrouilles|yesno:"true,false" }};
+var APT_CATALOGUE = null;
+var APT_SELECTION = [];
+
+function aptCsrf() {
+    var t = $('input[name="csrfmiddlewaretoken"]').first();
+    return t ? t.val() : '';
+}
+
+// ===== Retours utilisateur : modal Bootstrap du projet ====================
+// NE DÉPEND PAS de SweetAlert : le message de succès ou d'échec doit être
+// visible dans tous les cas, et notamment quand une bibliothèque externe
+// n'est pas chargée. Le composant est le modal Bootstrap déjà utilisé.
+function aptAlerte(titre, texte, type, apres) {
+    // Repli lisible près des boutons, même si le modal ne s'ouvre pas.
+    var $retour = $('#aptRetourAction');
+    if ($retour.length) {
+        $retour.html($('<div>').addClass(
+            'alert alert-' + (type === 'error' ? 'danger'
+                            : type === 'warning' ? 'warning' : 'success')
+            + ' py-2 mb-0').text((titre ? titre + ' — ' : '') + (texte || '')));
+    }
+    var classe = (type === 'success') ? 'bg-success text-white'
+               : (type === 'error') ? 'bg-danger text-white'
+               : (type === 'warning') ? 'bg-warning'
+               : 'bg-info text-white';
+    // MESSAGE DANS LE MODAL DÉJÀ OUVERT : aucun second modal. Le formulaire
+    // reste visible, la confirmation s'affiche juste au-dessus de son contenu.
+    var $modalOuvert = $('.modal.show').last();
+    if ($modalOuvert.length) {
+        var $cible = $modalOuvert.find('.modal-body').first();
+        $cible.find('.apt-alerte-inline').remove();
+        var $inline = $('<div>').addClass(
+            'alert alert-' + (type === 'error' ? 'danger'
+                            : type === 'warning' ? 'warning'
+                            : type === 'info' ? 'info' : 'success')
+            + ' py-2 apt-alerte-inline').text((titre ? titre + ' — ' : '') + (texte || ''));
+        $cible.prepend($inline);
+        if (typeof apres === 'function') {
+            $modalOuvert.one('hidden.bs.modal', apres);
+        }
+        return;
+    }
+    var $modal = $('#aptFeedbackModal');
+    if ($modal.length && $.fn.modal) {
+        $('#aptFeedbackTitre').text(titre || 'Information');
+        $('#aptFeedbackTexte').text(texte || '');
+        $('#aptFeedbackEntete').removeClass(
+            'bg-success bg-danger bg-warning bg-info text-white').addClass(classe);
+        $modal.off('hidden.bs.modal').one('hidden.bs.modal', function () {
+            if (typeof apres === 'function') { apres(); }
+        });
+        $modal.modal('show');
+        return;
+    }
+    // Dernier recours : une alerte native, elle aussi toujours visible.
+    alert((titre || 'Information') + '\n\n' + (texte || ''));
+    if (typeof apres === 'function') { apres(); }
+}
+
+function aptConfirmer(titre, texte, action) {
+    // `window.confirm` est un modal natif, disponible même sans bibliothèque.
+    action(window.confirm(titre + '\n\n' + texte));
+}
+
+// Empêche les doubles soumissions et montre l'opération en cours.
+function aptBloquer($btn, texte) {
+    if (!$btn || !$btn.length) { return null; }
+    var ancien = $btn.html();
+    $btn.prop('disabled', true)
+        .html('<i class="fa fa-spinner fa-spin"></i> ' + (texte || 'Enregistrement…'));
+    return ancien;
+}
+
+function aptRendre($btn, ancien) {
+    if ($btn && $btn.length && ancien !== null) {
+        $btn.prop('disabled', false).html(ancien);
+    }
+}
+
+function aptExiger(condition, message) {
+    if (condition) { return true; }
+    aptAlerte('Champ obligatoire', message, 'warning');
+    return false;
+}
+
+function aptChecked(nom) {
+    return $('input[name="' + nom + '"]:checked').map(function () {
+        return this.value;
+    }).get();
+}
+
+function aptValeur(id) { return $('#' + id).val(); }
+
+// ===== Recherche dans le catalogue des antécédents ========================
+function aptFiltrerAntecedents() {
+    var terme = ($('#aptAntRecherche').val() || '').toLowerCase();
+    $('#aptAntListe .apt-ant-option').each(function () {
+        var libelle = ($(this).data('libelle') || '').toString();
+        $(this).toggle(libelle.indexOf(terme) !== -1);
+    });
+}
+
+// TÂCHE 1426 — la précision d'un antécédent n'apparaît que lorsqu'il est coché.
+function aptBasculerDescriptionsAntecedents() {
+    $('#aptAntListe .apt-ant-option').each(function () {
+        var coche = $(this).find('input[name="antecedents"]').is(':checked');
+        $(this).find('.apt-ant-description').toggleClass('d-none', !coche);
+    });
+}
+
+$(document).on('change', '#aptAntListe input[name="antecedents"]', function () {
+    $(this).closest('.apt-ant-option').find('.apt-ant-description')
+        .toggleClass('d-none', !$(this).is(':checked'));
+});
+
+$(function () { aptBasculerDescriptionsAntecedents(); });
+
+function aptEnregistrer(section) {
+    var $btn = $('#aptSection' + section + ' .apt-save');
+    if ($btn.prop('disabled')) { return; }   // double clic ignoré
+
+    // CONTRÔLES OBLIGATOIRES CÔTÉ FRONTEND (tâche 120, §4). Le serveur
+    // refait les mêmes contrôles : ceci n'est qu'un retour immédiat.
+    if (section === 1) {
+        if (!aptExiger(($('#aptEmployeur').val() || '').trim(),
+                       "Section 1 — Identification : renseignez l'employeur.")) { return; }
+        if ($('#aptMotifPrecision').length
+                && !aptExiger(($('#aptMotifPrecision').val() || '').trim(),
+                              'Section 1 — Identification : précisez le motif « Autre ».')) { return; }
+    } else if (section === 2) {
+        if (!aptExiger(($('#aptTaches').val() || '').trim(),
+                       'Section 2 — Poste et risques : renseignez les tâches principales.')) { return; }
+    } else if (section === 4) {
+        if (!aptExiger(($('#aptEtatGeneral').val() || '').trim(),
+                       "Section 4 — Examen clinique : renseignez l'état général (normal ou anormal).")) { return; }
+    } else if (section === 6) {
+        if (!aptExiger(($('#aptAptitude').val() || '').trim(),
+                       "Section 6 — Synthèse : choisissez la conclusion d'aptitude.")) { return; }
+        if ($('#aptAptitude').val() === 'APTE_RESTRICTIONS'
+                && !aptExiger(($('#aptRestrictions').val() || '').trim(),
+                              'Section 6 — Synthèse : précisez les restrictions.')) { return; }
+    }
+
+    var data = {consultation_id: {{ consultation.id }}, section: String(section)};
+    try {
+        if (section === 1) {
+            data.employeur = aptValeur('aptEmployeur');
+            data.departement = aptValeur('aptDepartement');
+            data.poste = aptValeur('aptPoste');
+            if ($('#aptMotifPrecision').length) { data.motif_precision = aptValeur('aptMotifPrecision'); }
+        } else if (section === 2) {
+            data.taches_principales = aptValeur('aptTaches');
+            data.risques = aptChecked('risques');
+            data.autres_risques = aptValeur('aptAutresRisques');
+            data.epi = aptChecked('epi');
+            data.autres_epi = aptValeur('aptAutresEpi');
+        } else if (section === 3) {
+            data.antecedents = aptChecked('antecedents');
+            // TÂCHE 1426 — une précision PAR antécédent coché. Le serveur ne
+            // retient que les options réellement sélectionnées.
+            data.antecedents_details = {};
+            $('#aptAntListe .apt-ant-description').each(function () {
+                var id = $(this).data('option');
+                if (id !== undefined && id !== null && id !== '') {
+                    data.antecedents_details[String(id)] = $(this).val() || '';
+                }
+            });
+            data.antecedents_precisions = aptValeur('aptAntPrecisions');
+            data.traitements_en_cours = aptValeur('aptTraitements');
+            data.antecedents_professionnels = aptValeur('aptAntPro');
+        } else if (section === 4) {
+            $('[data-apt-tri]').each(function () {
+                data[$(this).data('apt-tri')] = $(this).val();
+            });
+            data.vision_od = aptValeur('aptVisionOd');
+            data.vision_og = aptValeur('aptVisionOg');
+            data.observations_cliniques = aptValeur('aptObsCliniques');
+        } else if (section === 5) {
+            data.resultats_interpretation = aptValeur('aptResultats');
+        } else if (section === 6) {
+            data.elements_medicaux = aptValeur('aptElements');
+            data.compatibilite_poste = aptValeur('aptCompatibilite');
+            data.conclusion_medicale = aptValeur('aptConclusion');
+            data.aptitude = aptValeur('aptAptitude');
+            data.restrictions = aptValeur('aptRestrictions');
+            data.recommandations = aptValeur('aptRecommandations');
+            data.date_reevaluation = aptValeur('aptReevaluation');
+        }
+    } catch (e) {
+        aptAlerte('Erreur', "La préparation des données a échoué : " + (e.message || e), 'error');
+        return;
+    }
+
+    var ancien = aptBloquer($btn, 'Enregistrement…');
+    $.ajax({
+        url: '{% url "centremedical:aptitude_physique_enregistrer" %}',
+        type: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify(data),
+        headers: {'X-CSRFToken': aptCsrf()}
+    }).done(function () {
+        aptAlerte('Enregistré', 'Les informations ont été enregistrées avec succès.', 'success');
+        if (section === 6) { aptMajEtoileRestrictions(); }
+    }).fail(function (xhr) {
+        var msg = (xhr.responseJSON && xhr.responseJSON.error)
+                  || "L'opération n'a pas abouti. Réessayez.";
+        aptAlerte("Échec de l'enregistrement", msg, 'error');
+    }).always(function () {
+        aptRendre($btn, ancien);
+    });
+}
+
+function aptMajEtoileRestrictions() {
+    var rest = ($('#aptRestrictions').val() || '').trim();
+    $('#aptRestrictionsEtoile').toggle(rest === '' && $('#aptAptitude').val() === 'APTE_RESTRICTIONS');
+}
+
+// NOM DISTINCT DE L'ID DU BOUTON (tâche 120). Un gestionnaire inline cherche
+// d'abord le nom parmi les contrôles du formulaire : avec une fonction nommée
+// `aptValider` et un bouton `id="aptValider"`, `onclick="aptValider()"`
+// appelait le BOUTON, pas la fonction — « is not a function ».
+function aptValiderFiche() {
+    var $btn = $('#aptValider');
+    if ($btn.prop('disabled')) { return; }
+    aptConfirmer('Valider la fiche ?',
+                 "La fiche sera attestée et ses champs verrouillés. La consultation restera ouverte jusqu'à sa clôture.",
+                 function (confirme) {
+        if (!confirme) { return; }
+        var ancien = aptBloquer($btn, 'Validation…');
+        $.ajax({
+            url: '{% url "centremedical:aptitude_physique_valider" %}',
+            type: 'POST',
+            data: {consultation_id: {{ consultation.id }}},
+            headers: {'X-CSRFToken': aptCsrf()}
+        }).done(function () {
+            aptAlerte('Fiche validée', "La fiche a été validée avec succès.",
+                      'success', function () { window.location.reload(); });
+        }).fail(function (xhr) {
+            var msg = (xhr.responseJSON && xhr.responseJSON.error)
+                      || "La validation a échoué.";
+            aptAlerte('Échec de la validation', msg, 'error');
+        }).always(function () {
+            aptRendre($btn, ancien);
+        });
+    });
+}
+
+// CLÔTURE DE LA CONSULTATION — action distincte de la validation de la fiche.
+function aptCloturerConsultation() {
+    var $btn = $('#aptCloturer');
+    if ($btn.prop('disabled')) { return; }
+    aptConfirmer('Clôturer la consultation ?',
+                 "L'épisode passera au statut « Terminée » et sortira de la liste de travail.",
+                 function (confirme) {
+        if (!confirme) { return; }
+        var ancien = aptBloquer($btn, 'Clôture…');
+        $.ajax({
+            url: '{% url "centremedical:cloturer_consultation" %}',
+            type: 'POST',
+            data: {consultation_id: {{ consultation.id }}},
+            headers: {'X-CSRFToken': aptCsrf()}
+        }).done(function () {
+            aptAlerte('Consultation clôturée',
+                      "La consultation a été clôturée avec succès.",
+                      'success', function () { window.location.reload(); });
+        }).fail(function (xhr) {
+            var msg = (xhr.responseJSON && xhr.responseJSON.error)
+                      || "La clôture a échoué.";
+            aptAlerte('Échec de la clôture', msg, 'error');
+        }).always(function () {
+            aptRendre($btn, ancien);
+        });
+    });
+}
+
+// ===== Examens : catalogue existant, aucune seconde liste ==================
+function aptOuvrirExamens() {
+    $('#aptExamModal').modal('show');
+    if (APT_CATALOGUE) { aptAfficherExamens(''); return; }
+    $.getJSON('{% url "centremedical:examens_catalogue" %}', function (d) {
+        APT_CATALOGUE = d.examens || [];
+        aptAfficherExamens('');
+    }).fail(function () {
+        $('#aptExamListe').html('<div class="text-danger">Catalogue indisponible.</div>');
+        aptAlerte('Catalogue indisponible',
+                  "Le catalogue des examens n'a pas pu être chargé.", 'error');
+    });
+}
+
+function aptAfficherExamens(terme) {
+    terme = (terme || '').toLowerCase();
+    var choisis = {};
+    $.each(APT_SELECTION, function (_, e) { choisis[String(e.id)] = true; });
+    var $liste = $('#aptExamListe').empty();
+    var n = 0;
+    $.each(APT_CATALOGUE || [], function (i, e) {
+        if (choisis[String(e.id)]) { return; }
+        var nom = (e.nom || '');
+        var famille = (e.famille_libelle || e.famille || '');
+        if (terme && nom.toLowerCase().indexOf(terme) === -1
+                && famille.toLowerCase().indexOf(terme) === -1) { return; }
+        n++;
+        $liste.append($('<div>').addClass('custom-control custom-checkbox mb-1')
+            .append($('<input>').attr({type: 'checkbox', id: 'aptExam' + e.id,
+                                       value: e.id}).addClass('custom-control-input apt-exam-check'),
+                    $('<label>').attr('for', 'aptExam' + e.id).addClass('custom-control-label')
+                        .text(nom + ' — ' + famille)));
+    });
+    if (!n) { $liste.html('<div class="text-muted">Aucun examen ne correspond.</div>'); }
+    aptRendreSelection();
+}
+
+function aptRendreSelection() {
+    var $zone = $('#aptExamSelectionnes').empty();
+    if (!APT_SELECTION.length) {
+        $zone.html('<div class="text-muted small">Aucun examen sélectionné.</div>');
+        return;
+    }
+    $.each(APT_SELECTION, function (i, e) {
+        var $l = $('<div>').addClass('d-flex justify-content-between align-items-center border-bottom py-1 small');
+        $l.append($('<span>').text(e.nom || ''));
+        $l.append($('<span>').addClass('text-nowrap').append(
+            $('<button>').attr({type: 'button', 'data-index': i})
+                .addClass('btn btn-sm btn-outline-primary mr-1 apt-exam-details')
+                .html('<i class="fa fa-stethoscope"></i>'),
+            $('<button>').attr({type: 'button', 'data-index': i})
+                .addClass('btn btn-sm btn-outline-danger apt-exam-selection-retirer')
+                .html('<i class="fa fa-times"></i>')));
+        $zone.append($l);
+    });
+}
+
+$(document).on('change', '.apt-exam-check', function () {
+    var id = String($(this).val());
+    var choisi = null;
+    $.each(APT_CATALOGUE || [], function (_, e) {
+        if (String(e.id) === id) { choisi = e; return false; }
+    });
+    if (choisi) {
+        APT_SELECTION.push($.extend({}, choisi, {comment: '', but: ''}));
+    }
+    aptAfficherExamens($('#aptExamRecherche').val());
+});
+$(document).on('click', '.apt-exam-selection-retirer', function () {
+    APT_SELECTION.splice($(this).data('index'), 1);
+    aptAfficherExamens($('#aptExamRecherche').val());
+});
+$(document).on('click', '.apt-exam-details', function () {
+    var index = $(this).data('index');
+    var e = APT_SELECTION[index];
+    if (!e) { return; }
+    aptOuvrirDetailLigne('selection', index, '', '', e);
+});
+$(document).on('click', '.apt-exam-details-db', function () {
+    var $b = $(this);
+    aptOuvrirDetailLigne('db', '', $b.data('id'), $b.data('code'), {
+        comment: $b.data('comment') || '', but: $b.data('but') || ''
+    });
+});
+function aptOuvrirDetailLigne(mode, index, id, code, valeurs) {
+    $('#aptExamDetailMode').val(mode);
+    $('#aptExamDetailIndex').val(index || '');
+    $('#aptExamDetailId').val(id || '');
+    $('#aptExamDetailCode').val(code || '');
+    $('#aptExamDetailComment').val(valeurs.comment || '');
+    $('#aptExamDetailBut').val(valeurs.but || '');
+    $('#aptExamDetailModal').modal('show');
+}
+$(document).on('click', '#aptExamDetailSave', function () {
+    var mode = $('#aptExamDetailMode').val();
+    var comment = $('#aptExamDetailComment').val() || '';
+    var but = $('#aptExamDetailBut').val() || '';
+    if (mode === 'selection') {
+        var index = parseInt($('#aptExamDetailIndex').val(), 10);
+        if (!isNaN(index) && APT_SELECTION[index]) {
+            APT_SELECTION[index].comment = comment;
+            APT_SELECTION[index].but = but;
+        }
+        aptRendreSelection();
+        $('#aptExamDetailModal').modal('hide');
+        return;
+    }
+    var $btn = $(this);
+    $btn.prop('disabled', true);
+    $.ajax({
+        url: '{% url "centremedical:examens_modifier" %}', type: 'POST',
+        contentType: 'application/json', headers: {'X-CSRFToken': aptCsrf()},
+        data: JSON.stringify({
+            consultation_id: {{ consultation.id }},
+            code: $('#aptExamDetailCode').val() || '',
+            modifier: [{id: $('#aptExamDetailId').val(), comment: comment, but: but}]
+        })
+    }).done(function (d) {
+        if (d && d.error) { aptAlerte('Échec', d.error, 'error'); return; }
+        $('#aptExamDetailModal').modal('hide');
+        window.location.reload();
+    }).fail(function (xhr) {
+        aptAlerte('Échec', (xhr.responseJSON && xhr.responseJSON.error) || 'Échec.', 'error');
+    }).always(function () { $btn.prop('disabled', false); });
+});
+
+function aptFiltrerExamens() {
+    aptAfficherExamens($('#aptExamRecherche').val());
+}
+
+var APT_CODE_MODIFIE = '';
+var APT_CONFIRMER_GROUPE = false;
+function aptPrescrireExamens() {
+    var $btn = $('#aptExamModal .btn-primary');
+    if ($btn.prop('disabled')) { return; }
+    if (!APT_SELECTION.length) {
+        aptAlerte('Aucun examen', 'Cochez au moins un examen à demander.', 'warning');
+        return;
+    }
+    var lignes = $.map(APT_SELECTION, function (e) {
+        return {examen_id: e.id, comment: e.comment || '', but: e.but || ''};
+    });
+    var ancien = aptBloquer($btn, 'Envoi…');
+    var payload = {consultation_id: {{ consultation.id }}, lignes: lignes};
+    if (APT_CONFIRMER_GROUPE) { payload.confirmer_groupe_sanguin = true; }
+    if (APT_CODE_MODIFIE) {
+        payload.code = APT_CODE_MODIFIE;
+    } else {
+        payload.aptitude = 1;
+    }
+    $.ajax({
+        url: APT_CODE_MODIFIE
+            ? '{% url "centremedical:examens_modifier" %}'
+            : '{% url "centremedical:examens_prescrire" %}',
+        type: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify(payload),
+        headers: {'X-CSRFToken': aptCsrf()}
+    }).done(function () {
+        APT_CONFIRMER_GROUPE = false;
+        APT_SELECTION = [];
+        aptAlerte('Examens demandés', 'Les examens ont été demandés avec succès.',
+                  'success', function () { window.location.reload(); });
+    }).fail(function (xhr) {
+        var rep = xhr.responseJSON || {};
+        if (rep.avertissement_groupe_sanguin) {
+            if (confirm(rep.error)) {
+                APT_CONFIRMER_GROUPE = true;
+                aptPrescrireExamens();
+            }
+            return;
+        }
+        var msg = rep.error || "La demande d'examens a échoué.";
+        aptAlerte("Échec de la demande", msg, 'error');
+    }).always(function () {
+        aptRendre($btn, ancien);
+    });
+}
+$(document).on('click', '.apt-appliquer-groupe', function () {
+    var $b = $(this);
+    if (!confirm('Appliquer ce groupe sanguin au dossier permanent du patient ?')) { return; }
+    $.ajax({
+        url: '{% url "centremedical:appliquer_groupe_sanguin" %}', type: 'POST',
+        contentType: 'application/json', headers: {'X-CSRFToken': aptCsrf()},
+        data: JSON.stringify({examen_id: $b.data('id')})
+    }).done(function (d) {
+        if (d && d.error) { aptAlerte('Application impossible', d.error, 'error'); return; }
+        aptAlerte('Groupe appliqué', d.message || 'Groupe appliqué.', 'success',
+                  function () { window.location.reload(); });
+    }).fail(function (xhr) {
+        aptAlerte('Application impossible',
+                  (xhr.responseJSON && xhr.responseJSON.error) || 'Échec.', 'error');
+    });
+});
+$(document).on('click', '.apt-modifier-examen', function () {
+    var $b = $(this);
+    var comment = prompt('Commentaire clinique :', $b.data('comment') || '');
+    if (comment === null) { return; }
+    var but = prompt('But de l’examen :', $b.data('but') || '');
+    if (but === null) { return; }
+    $.ajax({
+        url: '{% url "centremedical:examens_modifier" %}', type: 'POST',
+        contentType: 'application/json', headers: {'X-CSRFToken': aptCsrf()},
+        data: JSON.stringify({consultation_id: {{ consultation.id }},
+                              code: $b.data('code'),
+                              modifier: [{id: $b.data('id'), comment: comment, but: but}]})
+    }).done(function () { window.location.reload(); })
+      .fail(function (xhr) { aptAlerte('Échec', (xhr.responseJSON && xhr.responseJSON.error) || 'Échec.', 'error'); });
+});
+$(document).on('click', '.apt-retirer-examen', function () {
+    var $b = $(this);
+    if (!confirm('Retirer cet examen de la demande ?')) { return; }
+    $.ajax({
+        url: '{% url "centremedical:examens_modifier" %}', type: 'POST',
+        contentType: 'application/json', headers: {'X-CSRFToken': aptCsrf()},
+        data: JSON.stringify({consultation_id: {{ consultation.id }},
+                              code: $b.data('code'),
+                              retirer_ids: [$b.data('id')]})
+    }).done(function () { window.location.reload(); })
+      .fail(function (xhr) { aptAlerte('Échec', (xhr.responseJSON && xhr.responseJSON.error) || 'Échec.', 'error'); });
+});
+$(document).on('click', '.apt-annuler-demande', function () {
+    if (!confirm('Annuler complètement cette demande ?')) { return; }
+    $.ajax({
+        url: '{% url "centremedical:examens_annuler_demande" %}', type: 'POST',
+        contentType: 'application/json', headers: {'X-CSRFToken': aptCsrf()},
+        data: JSON.stringify({consultation_id: {{ consultation.id }},
+                              code: $(this).data('code')})
+    }).done(function () { window.location.reload(); })
+      .fail(function (xhr) { aptAlerte('Échec', (xhr.responseJSON && xhr.responseJSON.error) || 'Échec.', 'error'); });
+});
+$(document).on('click', '.apt-voir-demande', function () {
+    var code = String($(this).data('code'));
+    var $lignes = $('#aptExamTable tbody tr').filter(function () {
+        return String($(this).data('code')) === code;
+    });
+    $lignes.addClass('table-info');
+    setTimeout(function () { $lignes.removeClass('table-info'); }, 1600);
+});
+$(document).on('click', '.apt-ajouter-demande, .apt-modifier-demande', function () {
+    APT_CODE_MODIFIE = $(this).data('code');
+    aptOuvrirExamens();
+    aptAlerte('Compléter la demande',
+              'Cochez les examens à ajouter, puis validez.', 'info');
+});
+
+// ===== Détail d'un examen complémentaire (tâche 123, §1) ==================
+// LECTURE SEULE : la fenêtre ne fait que présenter ce que le serveur a déjà
+// rendu pour CETTE fiche. Aucun appel supplémentaire, donc aucun risque de
+// mêler les examens d'une autre consultation du patient.
+var APT_EXAMENS = [];
+$(function () {
+    var noeud = document.getElementById('aptExamensData');
+    if (noeud) {
+        try { APT_EXAMENS = JSON.parse(noeud.textContent) || []; }
+        catch (e) { APT_EXAMENS = []; }
+    }
+    aptRendreResumeDemandes();
+});
+
+function aptRendreResumeDemandes() {
+    var $zone = $('#aptDemandesResume').empty();
+    var groupes = {};
+    $.each(APT_EXAMENS || [], function (_, x) {
+        var cle = x.code || '';
+        if (!groupes[cle]) { groupes[cle] = {date: x.demande_le || '', lignes: []}; }
+        groupes[cle].lignes.push(x);
+    });
+    $.each(groupes, function (code, g) {
+        var toutes = g.lignes.every(function (l) { return l.statut === 'DEMANDE'; });
+        var $ligne = $('<div>').addClass(
+            'd-flex flex-wrap justify-content-between align-items-center '
+            + 'border rounded px-2 py-1 mb-1 small');
+        $ligne.append($('<span>').html(
+            '<strong>Demande ' + $('<div>').text(code || '—').html() + '</strong>'
+            + (g.date ? ' <span class="text-muted">du '
+                        + $('<div>').text(g.date).html() + '</span>' : '')
+            + ' — ' + g.lignes.length + ' examen(s)'));
+        $ligne.append($('<button>').attr({type: 'button', 'data-code': code})
+            .addClass('btn btn-sm btn-outline-info ml-1 apt-voir-demande')
+            .html('<i class="fa fa-eye"></i> Voir la demande'));
+        if (g.lignes.some(function (l) { return l.statut !== 'REALISE' || (l.validation_statut !== 'VALIDE' && !l.valide_le); })) {
+            $ligne.append($('<button>').attr({type: 'button', 'data-code': code})
+                .addClass('btn btn-sm btn-outline-primary ml-1 apt-ajouter-demande')
+                .html('<i class="fa fa-plus"></i> Ajouter un examen'));
+        }
+        if (toutes) {
+            $ligne.append($('<button>').attr({type: 'button', 'data-code': code})
+                .addClass('btn btn-sm btn-outline-warning ml-1 apt-annuler-demande')
+                .html('<i class="fa fa-ban"></i> Annuler la demande'));
+        } else {
+            $ligne.append($('<span>').addClass('badge badge-light')
+                .text('Contient un examen réalisé ou validé'));
+        }
+        $zone.append($ligne);
+    });
+}
+
+$(document).on('click', '.apt-voir-examen', function () {
+    var x = APT_EXAMENS[$(this).data('index')];
+    if (!x) { return; }
+
+    // Tout passe par `.text()` : les valeurs viennent de la base et sont donc
+    // échappées, jamais interprétées comme du HTML.
+    $('#aptExPatient').text(x.patient || '—');
+    $('#aptExExamen').text(x.nom_examen || '—');
+    $('#aptExType').text(x.type_libelle || x.famille || '—');
+    $('#aptExMedecin').text(x.medecin || '—');
+    $('#aptExDemande').text(x.demande_le || '—');
+    $('#aptExStatut').text(x.statut_libelle || x.statut || '—');
+    var valide = x.valide_par || '';
+    if (x.valide_le) { valide += (valide ? ' — ' : '') + x.valide_le; }
+    $('#aptExValide').text(valide || '—');
+
+    $('#aptExComment').text(x.comment || 'Aucun commentaire du médecin.');
+    $('#aptExBut').text(x.but || 'Aucun but précisé pour cette demande.');
+    $('#aptExResultat').text(x.resultat || '—');
+    $('#aptExInterpretation').text(x.interpretation || '—');
+    $('#aptExReference').text(x.val_normal || '—');
+
+    // COMPTE RENDU GLOBAL : une section vide ne s'affiche pas. Il n'existe que
+    // pour une prescription (code + famille) et seulement si le laboratoire ou
+    // l'imagerie l'a renseigné.
+    var sections = [
+        ['#aptExRapportInterpretation', '#aptExRapportInterpretationBloc', x.rapport_interpretation],
+        ['#aptExRapportObservations', '#aptExRapportObservationsBloc', x.rapport_observations],
+        ['#aptExRapportConclusion', '#aptExRapportConclusionBloc', x.rapport_conclusion],
+    ];
+    var auMoinsUne = false;
+    $.each(sections, function (_, s) {
+        var texte = $.trim(s[2] || '');
+        $(s[0]).text(texte || '—');
+        $(s[1]).toggleClass('d-none', !texte);
+        if (texte) { auMoinsUne = true; }
+    });
+    $('#aptExCompteRendu').toggleClass('d-none', !auMoinsUne);
+
+    // PROTOCOLE D'IMAGERIE RÉDIGÉ : impression via le rapport de l'examen.
+    if (x.rapport_imagerie_url) {
+        $('#aptExRapportImagerie').attr('href', x.rapport_imagerie_url);
+        $('#aptExRapportImagerieBloc').removeClass('d-none');
+    } else {
+        $('#aptExRapportImagerie').attr('href', '#');
+        $('#aptExRapportImagerieBloc').addClass('d-none');
+    }
+
+    // PIÈCE JOINTE : pour l'imagerie, c'est le protocole uploadé sur la
+    // demande. Le lien n'est posé que s'il existe réellement.
+    if (x.fichier) {
+        $('#aptExFichier').attr('href', x.fichier);
+        $('#aptExFichierBloc').removeClass('d-none');
+    } else {
+        $('#aptExFichier').attr('href', '#');
+        $('#aptExFichierBloc').addClass('d-none');
+    }
+
+    // « RÉSULTAT EN ATTENTE » : rien de saisi, aucun fichier, aucun compte
+    // rendu. Un motif de non-réalisation n'est PAS une attente : il dit ce qui
+    // s'est passé, et s'affiche comme tel.
+    var aQuelqueChose = $.trim(x.resultat || '') || x.fichier
+        || $.trim(x.interpretation || '') || $.trim(x.rapport_interpretation || '')
+        || $.trim(x.rapport_observations || '') || $.trim(x.rapport_conclusion || '');
+    if (x.motif_libelle || x.motif_non_realise) {
+        var motif = x.motif_libelle || x.motif_non_realise;
+        if (x.precision_non_realise) {
+            motif += ' — ' + x.precision_non_realise;
+        }
+        $('#aptExAttente').removeClass('alert-warning').addClass('alert-danger')
+            .html('<i class="fa fa-ban"></i> <strong>Non réalisé</strong> — ')
+            .append($('<span>').text(motif))
+            .removeClass('d-none');
+    } else {
+        $('#aptExAttente').addClass('alert-warning').removeClass('alert-danger')
+            .html('<i class="fa fa-hourglass-half"></i> <strong>Résultat en attente</strong>'
+                  + ' — aucun résultat n\'a encore été enregistré pour cet examen.')
+            .toggleClass('d-none', !!aQuelqueChose);
+    }
+
+    $('#modalAptExamenDetail').modal('show');
+});
+
+// ===== Lecture seule et DataTable =========================================
+$(function () {
+    // LES BOUTONS SONT DÉSACTIVÉS DANS LE HTML. Ils ne s'activent qu'ICI,
+    // quand les fonctions ont réellement été définies : un clic pendant le
+    // chargement ne peut plus produire « aptValider is not a function ».
+    $('.apt-save, #aptValider, #aptCloturer, #btnAptOuvrirExamens, '
+      + '#btnAptPrescrireExamens, #aptAntRecherche, #aptExamRecherche')
+        .prop('disabled', false);
+
+    if (APT_CHAMPS_VERROUILLES) {
+        // Seuls les CHAMPS de la fiche sont verrouillés. Le bouton
+        // « Clôturer la consultation » est hors des sections et reste actif
+        // quand la consultation est encore ouverte.
+        $('#aptForm .apt-section :input').prop('disabled', true);
+        $('.apt-save, #aptValider').hide();
+    }
+    $('#aptAptitude, #aptRestrictions').on('change input', aptMajEtoileRestrictions);
+    aptMajEtoileRestrictions();
+
+    if ($.fn.DataTable && $('#aptExamTable').length) {
+        $('#aptExamTable').DataTable({
+            responsive: true,
+            pageLength: 10,
+            order: [[5, 'desc']],
+            language: {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'}
+        });
+    }
+});
+</script>
+{% endblock %}

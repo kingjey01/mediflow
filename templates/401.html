@@ -1,0 +1,17 @@
+{% extends 'erreurs/base_erreur.html' %}
+
+{% comment %}Page prévue pour les réponses 401. À ce jour l'application ne renvoie
+pas de 401 : un utilisateur non connecté est redirigé vers l'écran de connexion
+(comportement voulu, voir la note de déploiement). Cette page existe pour que le
+code HTTP reste correct si un jour une API répond 401.{% endcomment %}
+
+{% block titre %}Non authentifié{% endblock %}
+{% block code %}401{% endblock %}
+{% block entete %}Vous devez vous connecter{% endblock %}
+{% block explication %}
+    Votre session a expiré ou vous n'êtes pas connecté. Reconnectez-vous pour
+    poursuivre votre travail : vos données enregistrées ne sont pas perdues.
+{% endblock %}
+{% block action_sup %}
+    <a class="bouton secondaire" href="javascript:location.reload()">Se reconnecter</a>
+{% endblock %}

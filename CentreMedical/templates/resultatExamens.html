@@ -1,0 +1,295 @@
+ {% extends 'main.html' %}
+{% load static %}
+
+
+{% block style %}
+            <link href="{% static 'assets/vendor_components/select2/dist/css/select2.min.css' %}" rel="stylesheet">
+            {% comment %} <link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet"> {% endcomment %}
+
+        {% endblock %}
+ {% block title %}
+
+
+         
+            <h3>
+        Mise à Jour Produits
+        </h3>
+        <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item" aria-current="page">Produit</li>
+       
+        </ol>
+
+          {% endblock %}
+
+{% block content %}
+
+<div class="col-12 container-fluid" style="">
+
+                <div class="d-sm-flex align-items-center justify-content-between mb-4">
+                      
+                      <h1 class="h3 mb-0 text-gray-800">Resultats Labo</h1>
+                      
+                      
+                      <a href="#" class="d-none d-sm-inline-block btn btn-sm btn-primary shadow-sm"><i class="fas fa-download fa-sm text-white-50"></i> Generate Report</a>
+                  </div>
+                  <!-- Button trigger modal -->
+<!-- <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#staticBackdrop">
+  Launch static backdrop modal
+</button>
+ -->
+<!-- Modal -->
+<div class="modal fade" id="staticBackdrop" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="staticBackdropLabel" aria-hidden="true">
+  <!-- <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="staticBackdropLabel">Modal title</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        ...
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+        <button type="button" class="btn btn-primary">Understood</button>
+      </div>
+    </div>
+  </div> -->
+  <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="myModalLabel">Detail prescription du patient <span class="date"></span></h5>
+                    <!-- <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                        <span>&times;</span>
+                    </button> -->
+                </div>
+                <div class="modal-body">
+                    <div class="table-responsive" role="">
+                      <table  class="table table-bordered table-striped results_table"  width="100%" cellspacing="0">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                            <th>Nom de l'Examen</th>
+                            <th>Résultat</th>
+                           
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- Les données seront ajoutées ici dynamiquement -->
+                    </tbody>
+                </table>
+
+                    </div>
+                        <div class="modal-footer">
+                            
+                            <button type="button" class="btn btn-danger Fermer" data-bs-dismiss="modal">
+                                Fermer
+                            </button>
+                            <button type="submit" class="btn btn-success links"><a href="" style="text-decoration: none;"class="text-white lien" id=""><i class="fa fa-pen px-2" aria-hidden="true" ></i>Préscrire une ordonance</a></button>
+                        </div>
+                   
+                </div>
+                
+            </div>
+        </div>
+</div>
+                   <div class="modal fade" id="staticBackdrop" data-bs-backdrop="static" data-bs-keyboard="false" tabindex="-1" aria-labelledby="staticBackdropLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="myModalLabel">Detail prescription du patient <span class="date"></span></h5>
+                    <!-- <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                        <span>&times;</span>
+                    </button> -->
+                </div>
+                <div class="modal-body">
+                    <div class="table-responsive" role="">
+                      <table  class="table table-bordered table-striped results_table"  width="100%" cellspacing="0">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                            <th>Nom de l'Examen</th>
+                            <th>Résultat</th>
+                           
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- Les données seront ajoutées ici dynamiquement -->
+                    </tbody>
+                </table>
+
+                    </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-danger Fermer" data-dismiss="modal">
+                                Fermer
+                            </button>
+                            <button type="submit" class="btn btn-success links"><a href="" style="text-decoration: none;"class="text-white lien" id=""><i class="fa fa-pen px-2" aria-hidden="true" ></i>Préscrire une ordonance</a></button>
+                        </div>
+                   
+                </div>
+                
+            </div>
+        </div>
+    </div>
+	 <div class="card shadow  mt-5">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-primary">Liste Resultats</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-striped"id="dataTable" width="100%" cellspacing="0">
+                                <thead class="bg-primary">
+                                    <tr class="text-white">
+                                        <th>Patient</th>
+                                        <th>Date</th>
+                                        <th>Medecin</th>
+                                        <th>Numéro Préscription</th>
+                                        <th>Décision</th>
+                                        
+    
+                                        
+                                    </tr>
+                                </thead>
+                                <tfoot class="bg-primary">
+                                    <tr class="text-white">
+                                        <th>Patient</th>
+                                        <th>Date</th>
+                                        <th>Medecin</th>
+                                        <th>Numéro Préscription</th>
+                                        <th>Décision</th>
+                                        
+                                    </tr>
+                                </tfoot>
+                                <tbody>
+                                   
+                                    {% for i in result  %}
+                                    <tr>
+                                    <td>{{ i.patient }}</td>
+                                     <td>{{ i.examEffect.created_at}}</td>
+                                     <td>{{ i.examEffect.user.nom_affiche }}</td>
+                                     <td>{{ i.examEffect.code }}</td>
+                                    
+                                     <td>
+                                         <button type="button" class="btn btn-success detail" id="{{i.examEffect.code}}" data-toggle="modal" data-target="#myModal" data-bs-toggle="modal" data-bs-target="#staticBackdrop">
+                                         <i class="fa fa-eye" aria-hidden="true"></i> Voir plus
+                                     </button></td>
+                                  </tr>
+                                    {% endfor %}
+                                   
+                                 </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+					<div class="form-group row">
+					  <div class="col-sm-12">
+
+					    <div class="box" style="background-color: #4b4b62;color:#ffca2c;font-weight: bold">
+					 
+					<!-- /.box-header -->
+					
+
+			</div>
+
+
+
+ {% endblock %}
+
+ {% block script %}
+
+           {% comment %} <script  src="{% static 'assets/vendor_components/bootstrap-select/dist/js/bootstrap-select.js' %}"></script> {% endcomment %}
+            <script src="{% static 'assets/vendor_components/select2/dist/js/select2.full.js' %}"></script>
+           {% comment %}  <script src="{% static 'assets/vendor_components/datatable/datatables.min.js' %}"></script> {% endcomment %}
+
+            	 <script>
+
+
+$(document).ready(function() {
+
+        
+             $('.ti-align-left,.mixitup-control-active').click();
+             initSelect2();
+             $('#designation').select();
+
+             $('#dataTable').DataTable();
+
+
+ //alert('jjjj')
+$(document).on('click','.detail', function(){
+id = $(this).attr('id')
+search_ajax(id)
+})
+$(document).on('click','.Fermer', function(){
+    location.reload()
+})
+  
+ function search_ajax(id) {
+         $.ajax({
+                        url: '{% url 'centremedical:getresultexamen' %}',
+                        type: 'get',
+                         data: {
+                            'q':id
+                         },
+                        async: true,
+                        success: function (data) {
+                        if(data.status == 'success'){
+                           
+                           
+                        var x = localStorage.getItem('compteur')
+                         console.log(x)
+                         
+                            var results = data.data;
+                            let tableBody = $(".results_table tbody");
+                          
+                            tableBody.empty();  // Vide le tableau avant d'ajouter de nouveaux résultats
+                            //var stock = parseFloat($input.closest('tr').find('td').eq(4).text());
+                           $('.date').append(data.data[0]['patient__nom'])
+                            if (results.length > 0) {
+                                $.each(results, function(index, item) {
+                                    let row = `
+                                        <tr>
+                                        <td>${item.examEffect__examen__examen}</td>
+                                        <td>${item.resultat}</td>
+                                        
+                                         </tr>
+                                    `;
+                                    tableBody.append(row);
+                                });
+                                
+                            }}
+                            
+                            
+                            /*$('.message').html(`
+                            Patient: <p> ${data.pt}</p>
+                            Examen:   <p> ${data.examen}</p> 
+                            Resultat Examen: <p> ${data.result}</p>                   
+                        `)*/
+                        $('.message').attr('class', 'alert alert-info')
+                         $('.lien').attr('href', `{% url 'centremedical:ordonance' %}`);
+                         var tableau = localStorage.getItem('id_patient')
+                         //console.log(tableau)
+                         if(tableau){
+                            var tab = JSON.parse(tableau)
+                            tab.push(results)
+                            localStorage.setItem('id_patient', JSON.stringify(tab))
+                            console.log('=====================')
+                            console.log(localStorage.getItem('id_patient'))
+                            
+                         } else {
+                            var tab = [results]
+                            //console.log(tab)
+                            localStorage.setItem('id_patient', JSON.stringify(tab))
+                            console.log(localStorage.getItem('id_patient'))
+                         }
+
+                        },error:function (data) {
+                 $('.links').remove()
+                 $('.message').attr('class', 'alert alert-danger')
+                            }
+                        });
+    }
+    
+        
+
+})
+ </script>
+
+ {% endblock %}

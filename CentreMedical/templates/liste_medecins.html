@@ -1,0 +1,79 @@
+{% extends 'main.html' %}
+{% load static %}
+{% comment %}Layout général (main.html) : il apporte le menu utilisateur global —
+déconnexion et changement de session — au lieu du second layout base.html, dont
+le menu « Paramètres » avait une « Déconnexion » en lien mort.{% endcomment %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Page Heading -->
+    <div class="d-sm-flex align-items-center justify-content-between mb-4">
+        <h1 class="h3 mb-0 text-gray-800">Liste des Médecins et leur Disponibilité</h1>
+    </div>
+
+    <!-- DataTales Example -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">Médecins Disponibles</h6>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+                    <thead>
+                        <tr>
+                            <th>Nom</th>
+                            <th>Spécialité</th>
+                            <th>Disponibilité Aujourd'hui</th>
+                            <th>Créneaux Restants</th>
+                            <th>Horaires de Travail</th>
+                            <th>Statut</th>
+                        </tr>
+                    </thead>
+                    <tfoot>
+                        <tr>
+                            <th>Nom</th>
+                            <th>Spécialité</th>
+                            <th>Disponibilité Aujourd'hui</th>
+                            <th>Créneaux Restants</th>
+                            <th>Horaires de Travail</th>
+                            <th>Statut</th>
+                        </tr>
+                    </tfoot>
+                    <tbody>
+                        {% for item in medecins %}
+                        <tr>
+                            <td>Dr. {{ item.medecin.Nom }}</td>
+                            <td>{{ item.medecin.Specialite }}</td>
+                            <td>
+                                {% if item.availability.available %}
+                                    <span class="badge badge-success">Disponible</span>
+                                {% else %}
+                                    <span class="badge badge-danger">Non Disponible</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ item.availability.slots_remaining }}</td>
+                            <td>{{ item.availability.work_hours.start }} - {{ item.availability.work_hours.end }}</td>
+                            <td>
+                                {% if item.availability.available %}
+                                    <div class="alert alert-success" style="padding: 5px; margin: 0;">
+                                        <small>{{ item.availability.slots_remaining }} créneau(s) restant(s) aujourd'hui</small>
+                                    </div>
+                                {% else %}
+                                    <div class="alert alert-warning" style="padding: 5px; margin: 0;">
+                                        <small>{{ item.availability.reason }}</small>
+                                    </div>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% comment %}Aucun script de page : main.html charge déjà DataTables et initialise
+globalement la table #dataTable. Les fichiers 'vendor/...' référencés ici
+n'existaient pas (404) : la table n'était donc même pas initialisée.{% endcomment %}

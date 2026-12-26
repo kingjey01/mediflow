@@ -1,0 +1,26 @@
+{% extends 'main.html' %}
+{% block title %}<h3>Reçu de facture {{ facture.reference|default:facture.id }}</h3>{% endblock %}
+{% block content %}
+<div class="container-fluid">
+  <div class="card shadow p-4">
+    <div class="d-flex justify-content-between mb-3">
+      <div><h4>Reçu de paiement</h4><div>Facture : <strong>{{ facture.reference|default:facture.id }}</strong></div>
+      <div>Patient : <strong>{{ facture.patient.nom|default:'—' }}</strong></div>
+      <div>Date : {{ facture.created_at|date:'d/m/Y H:i' }}</div></div>
+      <div class="text-right"><span class="badge badge-info">{{ facture.get_statut_display }}</span></div>
+    </div>
+    <table class="table table-sm table-bordered">
+      <thead><tr><th>Prestation</th><th class="text-right">Qté</th><th class="text-right">Montant USD</th><th class="text-right">Montant CDF</th><th>Règle</th></tr></thead>
+      <tbody>{% for l in facture.lignes.all %}<tr><td>{{ l.designation }}</td><td class="text-right">{{ l.quantite }}</td><td class="text-right">{{ l.montant_usd|floatformat:2 }}</td><td class="text-right">{{ l.montant_cdf|floatformat:2 }}</td><td>{{ l.get_type_regle_display }}</td></tr>{% endfor %}</tbody>
+      <tfoot><tr class="font-weight-bold"><td colspan="2">Total</td><td class="text-right">{{ facture.total_usd|floatformat:2 }} USD</td><td class="text-right">{{ facture.total_cdf|floatformat:2 }} CDF</td><td></td></tr>
+      <tr><td colspan="2">Reste dû</td><td class="text-right">{{ facture.reste_usd|floatformat:2 }} USD</td><td class="text-right">{{ facture.reste_cdf|floatformat:2 }} CDF</td><td></td></tr></tfoot>
+    </table>
+    <h6>Paiements</h6>
+    <table class="table table-sm table-striped"><thead><tr><th>Date</th><th>Mode</th><th>Statut</th><th class="text-right">USD</th><th class="text-right">CDF</th></tr></thead>
+      <tbody>{% for p in paiements %}<tr><td>{{ p.date_paiement|date:'d/m/Y H:i' }}</td><td>{{ p.get_mode_display }}</td><td>{{ p.get_statut_display }}</td><td class="text-right">{{ p.montant_usd|floatformat:2 }}</td><td class="text-right">{{ p.montant_cdf|floatformat:2 }}</td></tr>{% empty %}<tr><td colspan="5" class="text-muted text-center">Aucun paiement.</td></tr>{% endfor %}</tbody></table>
+    <a class="btn btn-danger no-print" target="_blank" href="{% url 'centremedical:facture_recu_pdf' facture.id %}"><i class="fa fa-file-pdf"></i> Télécharger PDF</a>
+    <button class="btn btn-primary no-print" onclick="window.print()"><i class="fa fa-print"></i> Imprimer</button>
+  </div>
+</div>
+<style>@media print {.no-print, .navbar, .sidebar, .card-header {display:none !important;}}</style>
+{% endblock %}

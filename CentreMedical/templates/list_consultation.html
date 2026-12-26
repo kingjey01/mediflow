@@ -1,0 +1,1270 @@
+{% extends 'main.html' %}
+{% load static %}
+
+
+{% block style %}
+            <link href="{% static 'assets/vendor_components/select2/dist/css/select2.min.css' %}" rel="stylesheet">
+            {% comment %} <link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet"> {% endcomment %}
+             <link href="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/css/bootstrap.min.css" rel="stylesheet"> 
+    <style>
+
+      .custom-textarea {
+        background-color: white!important; /* Met le fond en blanc */
+        color: black; /* Assure que le texte est lisible */
+        height: 250px!important;  /*Ajuste la hauteur selon tes besoins */
+    }
+    /* Libellés du panneau gauche : texte blanc sur fond bleu */
+    .list-group .list-group-item.bg-primary { color: #fff !important; }
+    </style>   
+{% endblock %}
+ {% block title %}
+
+
+         
+        <h3>
+        Mise à jour Consultation
+        </h3>
+        <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item" aria-current="page">Produit</li>
+       
+        </ol>
+       {% comment %}  {% if message %}
+          <input type="hidden" id="msg" value="{{message}}">
+        {% endif %} {% endcomment %}
+          {% endblock %}
+
+          {% block content %}
+{% url 'gestionstock:home' as retour_parent %}
+<div class="mb-2">{% include 'includes/bouton_retour.html' with retour_url=retour_parent %}</div>
+
+
+          <div class="col-4 A" style="float: right">
+          
+                 {% comment %}  <div class="box" style="background-color: white;color:black;font-weight: bold"> {% endcomment %}
+          
+              <div class="box-body">
+                  <div class="row">
+                      {% comment %} <div class="col-sm-4">
+                          <label>Catégorie<span id="stn1"></span></label>
+                          <select name="categorie" required id="categorie" class="form-control select2" >
+                                  <option value="0" >Local</option>
+                                  <option value="1" >Externe</option>
+                              
+                          </select>
+                      </div> {% endcomment %}
+                      {% comment %} <div class="col-sm-4">
+                          <label>Stock <span id="stn2"></span></label>
+                          <input type="text" id="st2" readonly class="form-control" >
+                      </div>
+                      <div class="col-sm-4">
+                          <label>Stock <span id="stn3"></span></label>
+                          <input type="text" id="st3" readonly class="form-control" >
+                      </div> {% endcomment %}
+                  </div>
+              </div>
+              </div>
+              </div>
+             
+            <div class="col-12 container-fluid" >
+          
+                          
+                  <div class="box" >
+                   
+                  <div class="box-body">
+                          
+                          <hr>
+                        {% comment %}   <div class="form-group row" style="display: none"> {% endcomment %}
+          
+                        <div class="view">
+                          <div class="form-group container-fluid ">
+                            <label for="nom">Patient</label>
+                            <input type="text" class="form-control bg-white shadow-lg" name="name_pt" id="nom" required placeholder="Patient" readonly>
+                        </div>
+                          <div class="row">
+                              <div class="col-md-4 ">
+                                {% if message %}
+                                <h6 class="m-0 font-weight-bold text-primary">{{message}}</h6> 
+                                
+                            {% endif %}
+                                  <ul class="list-group text-white">
+                                    <h4 class="list-group-item bg-primary">Signes vitaux</h4>
+                                    {% comment %} <li class="list-group-item bg-primary">Numéro Fiche: </li> {% endcomment %}
+                                     {% comment %}  <li class="list-group-item bg-primary">Nom: <span id="nom_pt" class="bg-white text-primary p-2" style="float: right; font-weight: bold; border-radius: 10px;"></span></li>
+                                      <li class="list-group-item bg-primary">Sexe: <span id="sexe_pt" class="bg-white text-primary p-2" style="float: right; font-weight: bold; border-radius: 10px;"></span></li>
+                                      <li class="list-group-item bg-primary">Statut: <span id="statut_pt" class="bg-white text-primary p-2" style="float: right; font-weight: bold; border-radius: 10px;"></span></li>
+                          {% endcomment %}             <li class="list-group-item bg-primary">Température: <span id="temp_pt" class="bg-white text-primary p-2" style="float: right; font-weight: bold; border-radius: 10px;"></li>
+                                      <li class="list-group-item bg-primary">Poids: <span id="poid_pt" class="bg-white text-primary p-2" style="float: right; font-weight: bold; border-radius: 10px;"></li>
+                                        <li class="list-group-item bg-primary">Tension: <span id="tention_pt" class="bg-white text-primary p-2" style="float: right; font-weight: bold; border-radius: 10px;"></li>
+                                        <li class="list-group-item bg-primary">Pouls: <span id="pouls_pt" class="bg-white text-primary p-2" style="float: right; font-weight: bold; border-radius: 10px;"></span></li>
+                                        <li class="list-group-item bg-primary">Saturation (SpO₂): <span id="spo2_pt" class="bg-white text-primary p-2" style="float: right; font-weight: bold; border-radius: 10px;"></span></li>
+                                        <li class="list-group-item bg-primary">Fréquence respiratoire (FR): <span id="fr_pt" class="bg-white text-primary p-2" style="float: right; font-weight: bold; border-radius: 10px;"></span></li>
+                                        <li class="list-group-item bg-primary">État général: <span id="etat_pt" class="bg-white text-primary p-2" style="float: right; font-weight: bold; border-radius: 10px;"></span></li>
+                                        <li class="list-group-item bg-primary">Niveau d'urgence: <span id="urgence_pt" class="bg-white text-primary p-2" style="float: right; font-weight: bold; border-radius: 10px;"></span></li>
+                                        <li class="list-group-item bg-primary">Plaintes:
+                                            <div class="float-right plainte-panel">
+                                                <span id="plainte_pt_preview"></span>
+                                                <button type="button" class="btn btn-link btn-sm p-0 btn-plainte" id="plainte_pt_btn" style="display:none;" onclick="plainteOpenFrom(this)">Voir plus</button>
+                                            </div>
+                                        </li>
+                                  </ul>
+                              </div>
+                              <div class="send col-md-8 bg-primary text-white rounded">
+                                {% if message %}
+                                <input type="hidden" id="msg" value="{{message}}"> 
+                                {% endif %}
+                                  <h4>Diagnostic</h4>
+                                  <form  method="post">
+                                    {% csrf_token %}
+                                      <input type="hidden" required id="id_pt" name="user_id">
+                                      <input type="hidden" required id="update_" name="update_" value="">
+                                      {% comment %}Consultation visée : permet au serveur de
+                                      rattacher le diagnostic à la bonne consultation.{% endcomment %}
+                                      <input type="hidden" id="consultation_id" name="consultation_id" value="">
+
+                                     {% comment %}  <div class="form-group">
+                                          <label for="message">Etape</label>
+                                          <textarea class="form-control text-white" name="diag"id="message" rows="5" required placeholder="Votre message" readonly></textarea>
+                                      </div> {% endcomment %}
+
+                                      <div class="form-group ">
+                                        <label for="message">Diagnostic / Conclusion</label>
+                                        <textarea class="form-control" name="diag" id="message" rows="3" required placeholder="Diagnostic et conclusion de la consultation"></textarea>
+                                    </div>
+                                    <div class="col-sm-2">
+                                      <label>Décision<span id="decision"></span></label>
+                                      <select name="decision" required id="categorie" class="form-control select2" >
+                                              <option value="" disabled selected>-- Choisir une décision --</option>
+                                      </select>
+                                  </div>
+                                  
+                                  <!-- Champs Transfert Externe (cachés par défaut) -->
+                                  <div id="transfert-externe-fields" class="col-12 mt-3" style="display: none;">
+                                      <div class="card bg-light">
+                                          <div class="card-header bg-primary text-white">
+                                              <h6 class="mb-0"><i class="fa fa-hospital-o"></i> Informations Transfert Externe</h6>
+                                          </div>
+                                          <div class="card-body">
+                                              <div class="row">
+                                                  <div class="col-sm-6">
+                                                      <label for="hopital_dest" class="form-label">Destination Hôpital :</label>
+                                                      <select class="form-control select2" id="hopital_dest" name="hopital_dest">
+                                                          <option value="">-- Sélectionner un hôpital --</option>
+                                                          {% for h in hopital %}
+                                                              <option value="{{ h.id }}">{{ h.Nom }}</option>
+                                                          {% endfor %}
+                                                      </select>
+                                                  </div>
+                                                  <div class="col-sm-6">
+                                                      <label for="motif_transfert" class="form-label">Motif :</label>
+                                                      <input type="text" class="form-control" id="motif_transfert" name="motif_transfert" placeholder="Motif du transfert">
+                                                  </div>
+                                                  <div class="col-sm-12">
+                                                      <label for="comment_transfert" class="form-label">Commentaire :</label>
+                                                      <textarea class="form-control" id="comment_transfert" name="comment_transfert" rows="2" placeholder="Commentaire (facultatif)"></textarea>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                  </div>
+                                    
+                                      <button type="button" class="btn btn-secondary my-2 float-right mr-2" onclick="location.reload()">Annuler</button>
+                                      <button type="submit" class="btn btn-success my-2 float-right" >Enregistrer</button>
+                                  </form>
+                              </div>
+                          </div>
+                      </div>
+                      <div class="card shadow my-3 liste">
+                        <div class="card-header py-3">
+                            <h6 class="m-0 font-weight-bold text-primary">Liste Patient</h6>
+                          
+                        </div>
+                        <div class="card-body">
+                            <div class="table-responsive">
+                                <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+                                    <thead>
+                                      <th>Date</th>
+                                      <th>Nom Patient</th>
+                                      <th>Plaintes</th>
+                                      <th>Température</th>
+                                                        <th>Poids</th>
+                                      <th>Tention</th>
+                                                        <th>Dernier passage</th>
+                                                        <th>Action</th>
+                                      {% comment %} <th>Pcs</th> {% endcomment %}
+                                      
+                    {#									<th>PV</th>#}
+                    
+                                                        {% comment %} <th>Emb.2</th> {% endcomment %}
+                    {#									<th>Pcs(Emb3)</th>#}
+                    {#									<th>PA</th>#}
+                    {#									<th>PV</th>#}
+                    {##}
+                    {#                                    <th>Emb.3</th>#}
+                    {#									<th>Pcs</th>#}
+                    {#									<th>PA</th>#}
+                    {#									<th>PV</th>#}
+                    
+                                      
+                                    </tr>
+                                    </thead>
+                                    <tfoot>
+                                      <th>Date</th>
+                                      <th>Nom Patient</th>
+                                      <th>Plaintes</th>
+                                      <th>Température</th>
+                                                        <th>Poids</th>
+                                      <th>Tention</th>
+                                                        <th>Dernier passage</th>
+                                                        <th>Action</th>
+                                      {% comment %} <th>Pcs</th> {% endcomment %}
+                                      
+                    {#									<th>PV</th>#}
+                    
+                                                        {% comment %} <th>Emb.2</th> {% endcomment %}
+                    {#									<th>Pcs(Emb3)</th>#}
+                    {#									<th>PA</th>#}
+                    {#									<th>PV</th>#}
+                    {##}
+                    {#                                    <th>Emb.3</th>#}
+                    {#									<th>Pcs</th>#}
+                    {#									<th>PA</th>#}
+                    {#									<th>PV</th>#}
+                    
+                                      
+                                    </tr>
+                                    </tfoot>
+                                    <tbody>
+                                      {% for i in tab  %}
+                                      <tr {% if i.niveau_urgence == 'MOYEN' %}style="background-color:#ffd9a8;"{% endif %} class="{% if i.niveau_urgence == 'ELEVE' %}table-danger{% elif i.niveau_urgence == 'FAIBLE' %}table-warning{% elif i.is_transfered %}table-warning{% endif %}">
+                                       {% comment %}L'horodatage complet dans
+                                       `data-order` : sans lui, DataTables trie sur
+                                       le texte AFFICHÉ (« 15 sept. 2026, 22:28 »),
+                                       qui ne se compare pas comme une date.{% endcomment %}
+                                       <td data-order="{{ i.created_at|date:'Y-m-d H:i:s' }}">{{ i.created_at }} </td>
+                                       <td>
+                                        {% if i.is_transfered %}
+                                            <span class="badge badge-info mr-2" title="Consultation transférée">
+                                                <i class="fa fa-exchange"></i> Transféré
+                                            </span>
+                                        {% endif %}
+                                        {{ i.patient.nom }}
+                                        {% if i.statut == 'TERMINEE' %}<span class="badge badge-success ml-1">Terminée</span>{% else %}<span class="badge badge-info ml-1">En cours</span>{% endif %}
+                                        {% if i.niveau_urgence == 'ELEVE' %}
+                                            <span class="badge badge-danger ml-1" title="Niveau d'urgence">Élevé</span>
+                                        {% elif i.niveau_urgence == 'MOYEN' %}
+                                            <span class="badge ml-1" style="background-color:#fd7e14;color:#fff" title="Niveau d'urgence">Moyen</span>
+                                        {% elif i.niveau_urgence == 'FAIBLE' %}
+                                            <span class="badge badge-warning ml-1" title="Niveau d'urgence">Faible</span>
+                                        {% endif %}
+                                        {% if i.medecin_provenance %}
+                                            <small class="text-muted">(Dr. {{ i.medecin_provenance.Nom }})</small>
+                                        {% endif %}
+                                       </td>
+                                       <td>
+                                           {% with p=i.patient.plainte|default:'' %}
+                                           {% if p %}
+                                               <div class="plainte-clamp" title="{{ p }}">{{ p }}</div>
+                                               {% if p|length > 60 %}
+                                               <button type="button" class="btn btn-link btn-sm p-0 btn-plainte" data-plainte-full="{{ p|escape }}" onclick="plainteOpenFrom(this)">Voir plus</button>
+                                               {% endif %}
+                                           {% else %}
+                                               <span class="text-muted">—</span>
+                                           {% endif %}
+                                           {% endwith %}
+                                       </td>
+                                       <td>{{ i.temperature }}</td>
+                                       <td>{{ i.poids }}</td>
+                                       <td>{{ i.tention}}</td>
+
+                                       {% comment %}Dernier passage : quand et pourquoi
+                                       le patient est revenu. C'est la question à
+                                       laquelle un dossier consultant ne répondait
+                                       pas.{% endcomment %}
+                                       <td>
+                                        {% with d=i.dernier_passage %}
+                                          {% if d %}
+                                            {{ d.date_arrivee|date:"d/m/Y" }}
+                                            {% if d.heure_arrivee %}à {{ d.heure_arrivee|time:"H:i" }}{% endif %}
+                                            <br><span class="badge badge-secondary">{{ d.motif.designation|default:"sans motif" }}</span>
+                                            <br><small class="text-muted">{{ i.passages.count }} passage(s)</small>
+                                          {% else %}
+                                            <span class="text-muted">—</span>
+                                          {% endif %}
+                                        {% endwith %}
+                                       </td>
+
+                                       <td>
+                                        <div class="d-flex">
+                                           <a class="btn btn-outline-info btn-sm mr-1" href="{% url 'centremedical:diagnostiques' %}" title="Voir les diagnostics"><i class="fa fa-eye"></i> Voir</a>
+                                           <!-- <button type="button" class="btn btn-primary consult" id="{{i.id}}" data-toggle="modal" data-target="">
+                                            <i class="fa fa-stethoscope" aria-hidden="true" ></i>
+                                            Consulter
+                                       </button> -->
+                                       <button type="button" class="btn btn-success WriteExam mx-2 " id="{{i.patient.id}}" data-nom="{{ i.patient.nom|escape }}" data-toggle="modal"  data-target="{{i.id}}" >
+                                        
+                                        <i class="fa fa-user-md"></i>
+                                        Examen
+                                    </button>
+                                    <button type="button" class="btn btn-dark WriteOrdo mx-2" id="{{i.patient.id}}" data-toggle="modal"  data-target="{{i.id}}" >
+                                      <i class="fa fa-pencil-square" aria-hidden="true"></i>
+                                   
+                  
+                                      Ordonance
+                                  </button>
+                                       {% comment %} Bouton "Modifier" désactivé pour l'instant (réutilisé ultérieurement).
+                                       <button type="button" class="btn btn-info modif mx-2" id="{{i.patient.id}}" data-toggle="modal"  data-target="{{i.id}}" >
+                                        <i class="fa fa-pencil-square" aria-hidden="true"></i>Modifier
+                                    </button>
+                                       {% endcomment %}
+                                    <!-- <button type="button" class="btn btn-success transf" id="{{i.id}}" data-toggle="modal"  data-target="#myModal"  >
+                                      Transferer
+                                  </button> -->
+                    
+
+
+                    {% comment %} Transfert (interne/externe) desactive pour l'instant (reutilisable plus tard).
+<div class="dropdown show mx-2 ">
+                        <button class=" nav-link text-white btn btn-warning dropdown-toggle" style="text-decoration:none;" href="#" role="button" id="dropdownMenuLink" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                          <i class="fa fa-exchange" aria-hidden="true"></i><span style="margin-left: 5px" >Transfert</span></button>
+                          </a>
+                        <ul class="dropdown-menu" aria-labelledby="dropdownMenuButton">
+                          <li>
+                           <a  class="dropdown-item transf" id="{{i.consult.id}}" data-toggle="modal"  data-target="#myModal"  data-id="{{i.id}}">
+                                      
+                                      INTERNE
+                                  </a>
+                             </li>
+                             <li>
+                           <a  class="dropdown-item transf " id="{{i.consult.id}}" data-toggle="modal"  data-target="#myModal" data-value="0" data-id="{{i.id}}">
+                                      
+                                      EXTERNE
+                                  </a>
+                             </li>
+                            
+                            
+                           
+                        </ul>
+                        </div>
+{% endcomment %}
+                    </div>
+                                      </td>
+                                    </tr>
+                                 
+                                      {% endfor %} 
+                                     </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+          
+          
+                      <div class="col-sm-2">
+                                  {% comment %}
+                          <label>(%) Vente</label>
+          {#                                <input type="text" readonly id="pourc1" value="{{floc.cptetaxe}}"   name="pourc1" class="form-control pourc" >#}
+                                           <input type="text"  id="pourc1" value="0"    name="pourc1" class="form-control pourc" > {% endcomment %}
+          
+                      </div>
+                                  {% comment %} <div class="col-sm-2">
+                          <label>Prix Vente USD</label>
+                          <input type="text" required id="pv1" value="0"   name="pv1" class="form-control pvusd" >
+                      </div>
+                                  <div class="col-sm-2">
+                          <label>Prix Vente CDF</label>
+                          <input type="text" required id="pv1cdf" value="0" class="form-control pvcdf" >
+                          <input type="hidden" id="pv1cdf_" value="0" class="form-control pvcdf_" >
+                      </div> {% endcomment %}
+          
+                          </div>
+          
+                          {% comment %} <div class="form-group row" style="display:none">
+          
+                            <div class="col-sm-2">
+                          <label>Pcs.(Contient Combien d'emb3 ou emb2)</label>
+                          <input type="text"   id="qte2"   name="qte2" class="form-control qte" >
+                    </div>
+          
+                       <div class="col-sm-2">
+                          <label>Prix Achat</label>
+                          <input type="text"   id="pa2"    name="pa2" class="form-control pa" >
+                      </div>
+          
+                      <div class="col-sm-2">
+                          <label>(%) Vente</label>
+          {#                                <input type="text" readonly id="pourc2" value="{{floc.cptetaxev}}"   name="pourc2" class="form-control pourc" >#}
+                                          <input type="text"  id="pourc2"     name="pourc2" class="form-control pourc" >
+          
+                      </div>
+                                  <div class="col-sm-2">
+                          <label>Prix Vente USD</label>
+                          <input type="text"    id="pv2" value="0"   name="pv2" class="form-control pvusd" >
+                      </div>
+                                  <div class="col-sm-2">
+                          <label>Prix Vente CDF</label>
+                          <input type="text"  id="pv2cdf" value="0" class="form-control pvcdf" >
+                          <input type="hidden"    id="pv2cdf_" value="0" class="form-control pvcdf_" >
+                      </div>
+          
+                          </div>
+          
+                           <div class="form-group row" style="display:none" >
+                    <div class="col-sm-2">
+                          <label>Emb.3</label>
+                          <select name="emballage3"   id="emballage3" class="form-control select2" >
+                            <option value="" ></option>
+                                              {% for i in emballage  %}
+                              <option value="{{i.emballage}}" >{{ i.designation}}</option>
+                            {% endfor %}
+          
+                          </select>
+                    </div>
+                            <div class="col-sm-2">
+                          <label>Pcs.</label>
+                          <input type="text"   id="qte3"  name="qte3" class="form-control qte" >
+                    </div>
+          
+                       <div class="col-sm-2">
+                          <label>Prix Achat</label>
+                          <input type="text"   id="pa3"    name="pa3" class="form-control pa" >
+                      </div>
+          
+                      <div class="col-sm-2">
+                          <label>(%) Vente</label>
+          {#                                <input type="text" readonly id="pourc3" value="{{floc.cptechf}}"   name="pourc3" class="form-control pourc" >#}
+                                          <input type="text"   id="pourc3"    name="pourc3" class="form-control pourc" >
+          
+                      </div>
+                                  <div class="col-sm-2">
+                          <label>Prix Vente USD</label>
+                          <input type="text"     id="pv3" value="0"   name="pv3" class="form-control pvusd" >
+                      </div>
+                                  <div class="col-sm-2">
+                          <label>Prix Vente CDF</label>
+                          <input type="text"    id="pv3cdf" value="0" class="form-control pvcdf" >
+                          <input type="hidden"   id="pv3cdf_" value="0" class="form-control pvcdf_" >
+                      </div>
+          
+                          </div>
+          
+                               <hr>
+                       <div class="form-group row">
+                    <div class="col-sm-2">
+                          <label>Qté Alerte</label>
+                          <input type="text" required name="seuil"  id="seuil" class="form-control">
+                    </div> {% endcomment %}
+          {#					<div class="col-sm-2">#}
+          {#								<label>Catégorie</label>#}
+          {#								<select name="categorie" id="categorie" class="form-control select2" >#}
+          {#										<option value="0" >Stock</option>#}
+          {#										<option value="1" >Point Vente</option>#}
+          {##}
+          {##}
+          {#								</select>#}
+          {#					</div>#}
+          {#					<div class="col-sm-2">#}
+          {#								<label>N° cpte.</label>#}
+          {#								<input type="text" name="numcpt" id="numcpt" class="form-control">#}
+          {#					</div>#}
+          
+                    {% comment %} <div class="col-sm-4" style="margin-top:22px">
+                          <button id="ajoutarticle" type="submit" class="btn btn-success btn-info mb-5">Valider</button>
+                          <button id="deletearticle" onclick="deleteitem()" type="button" class="btn btn-danger mb-5">Supprimer</button>
+                    </div> {% endcomment %}
+                    
+                    <!-- /.input group -->
+                    </div>
+                           </form>
+                           <!-- Bouton pour ouvrir le modal -->
+              
+          
+              <!-- Modal -->
+              
+          </div>
+                    <!-- /.form group -->
+          
+                    <!-- time Picker -->
+                   
+                    <div class="form-group row">
+                      <div class="col-sm-12">
+          
+                        <div class="box" style="background-color: #4b4b62;color:#ffca2c;font-weight: bold">
+                     
+                    <!-- /.box-header -->
+                    <div class="box-body">
+                      <div class="table-responsive">
+                       {% comment %}  {% endcomment %}
+                      </div>
+                    </div>
+                    <!-- /.box-body -->
+                    </div>
+                    </div>
+                    <!-- /.form group -->
+                 
+                  </div>
+                  <!-- /.box-body -->
+                  </div>
+                  </div>
+          
+                </div>
+          
+           <!-- Modal -->
+    <div class="modal fade" id="myModal" tabindex="-1" aria-labelledby="myModalLabel" aria-hidden="true">
+      <div class="modal-dialog">
+          <div class="modal-content">
+              <div class="modal-header">
+                  <h5 class="modal-title titre" id="myModalLabel ">Transfert Patient</h5>
+                  <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                      <span>&times;</span>
+                  </button>
+              </div>
+              <div class="modal-body">
+                  <form   method="post" id="transfert fprm2"><!---action="{% url 'centremedical:transfert' %}"--->
+                      {% csrf_token %}
+                      
+                     {% comment %}  <div class="form-group">
+                          <label for="id_article">ID Article</label>
+                          <input type="text" class="form-control" id="id_article"  value="" placeholder="Entrez l'ID de l'article" >
+                      </div> {% endcomment %}
+                     
+                      <!-- transertation -->
+                      <input type="hidden" id="valconsult" name="consult" value="">
+            <div class="mb-3">
+              <label for="transert" class="form-label label-transfert">Medecin:</label>
+              <select id="transert" name="medecin" class="form-select " required>
+                  <option value="" disabled selected>-- Sélectionner un Medecin --</option>
+                  {% for x in medecin %}
+                  <option value="{{ x.id }}">{{ x.Nom }}--[{{x.Specialite}}]</option>
+                  {% endfor %}
+              </select>
+              <div class="invalid-feedback">
+                  Veuillez sélectionner un Medecin.
+              </div>
+              <div id="doctorAvailabilityStatus" style="margin-top: 10px;"></div>
+          </div>
+
+          <!-- Commentaire -->
+          <div class="mb-3">
+              <label for="comment" class="form-label">Commentaire:</label>
+              <textarea id="comment" name="comment" class="form-control" maxlength="500" rows="4" placeholder="Ajouter un commentaire (facultatif)"></textarea>
+          </div>
+
+          <!-- Motif -->
+          <div class="mb-3">
+              <label for="motif" class="form-label">Motif:</label>
+              <input type="text" id="motif" name="motif" class="form-control" maxlength="250" placeholder="Entrer le motif (facultatif)">
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-dismiss="modal">Fermer</button>
+            <button type="submit" class="btn btn-primary sb">Enregistrer</button>
+        </div>
+                  </form>
+              </div>
+              
+          </div>
+      </div>
+  </div>
+          
+           {% endblock %}
+
+ {% block script %}
+         
+            {% comment %} <script src="https://code.jquery.com/jquery-3.5.1.slim.min.js"></script> {% endcomment %}
+            {% comment %} <script src="https://cdn.jsdelivr.net/npm/@popperjs/core@2.9.3/dist/umd/popper.min.js"></script>
+            <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.5.2/js/bootstrap.min.js"></script> {% endcomment %}
+            <script src="{% static 'assets/vendor_components/bootstrap-select/dist/js/bootstrap-select.js' %}"></script>
+            <script src="{% static 'assets/vendor_components/select2/dist/js/select2.full.js' %}"></script>
+           {% comment %}  <script src="{% static 'assets/vendor_components/datatable/datatables.min.js' %}"></script> {% endcomment %}
+
+     <script>
+            $(document).ready(function() {
+              
+$('.WriteOrdo').click(function(e){
+ 
+  let tableau = localStorage.getItem('id_pat_ordo')
+  let results = $(this).attr('id')                       //console.log(tableau)
+  if(tableau){
+                            var tab = JSON.parse(tableau)
+                            tab.push(results)
+                            localStorage.setItem('id_pat_ordo', JSON.stringify(tab))
+                            console.log('=====================')
+                            console.log(localStorage.getItem('id_pat_ordo'))
+                            
+  } else {
+                            var tab = [results]
+                            //console.log(tab)
+                            localStorage.setItem('id_pat_ordo', JSON.stringify(tab))
+                            console.log(localStorage.getItem('id_pat_ordo'))
+        }
+  window.location.href =  "{% url 'centremedical:ordonance' %}" 
+})
+$('.WriteExam').click(function(e){
+
+  let tableau = localStorage.getItem('id_pat_exam')
+  let results = $(this).attr('id')                       //console.log(tableau)
+  localStorage.setItem('id_pat_exam_nom', $(this).attr('data-nom') || results)
+  if(tableau){
+                            var tab = JSON.parse(tableau)
+                            tab.push(results)
+                            localStorage.setItem('id_pat_exam', JSON.stringify(tab))
+                            console.log('=====================')
+                            console.log(localStorage.getItem('id_pat_exam'))
+                            
+  } else {
+                            var tab = [results]
+                            //console.log(tab)
+                            localStorage.setItem('id_pat_exam', JSON.stringify(tab))
+                            console.log(localStorage.getItem('id_pat_exam'))
+        }
+  window.location.href = "{% url 'centremedical:examenEff' %}"
+})
+function GetMedecinOrHopital(value=null,local="INTERNE"){
+  // `val` est le sélecteur du SERVEUR : « 0 » = établissements, autre = médecins
+  // du centre. `local` est celui de l'ÉCRAN. Les deux existaient sans être
+  // reliés et pouvaient se contredire — le serveur renvoyait une liste que le
+  // filtre JS écartait en entier, et le select sortait vide. On dérive donc
+  // `val` de `local` quand l'appelant ne l'a pas fourni.
+  if(value === null || value === undefined || value === ''){
+      value = (local === 'EXTERNE') ? '0' : '1';
+  }
+  $.ajax({
+    url: '{% url "centremedical:GetMedecinOrHopital" %}',
+    type: 'GET',
+    data: {
+                  'val': value,
+                },
+    contentType: 'application/json',
+    success: function (response) {
+    result = response.data
+    $('#transert').empty();
+
+    if(result.length > 0){
+      $.each(result, function(key,value){
+        // PLUS DE SECOND FILTRE ICI : le serveur a déjà séparé les deux listes,
+        // et de façon fiable (`internes()` / `etablissements()`). Un
+        // `speciality == 'HOPITAL'` en JS, lui, dépendait de la casse saisie en
+        // base. On affiche ce qu'il a renvoyé.
+        //
+        // `qualification` (grade, sinon fonction, sinon Specialite) remplace
+        // l'affichage du TYPE : « MEDICAL » collé à chaque nom n'apprenait rien.
+        $('#transert').append($('<option>',{
+                                            value:value.id,
+                                            text:value.qualification ? `${value.libele} -- ${value.qualification}` : value.libele
+                                        }))
+      })
+    }
+
+                },
+    error: function(){
+
+                }
+  })
+
+}
+
+$('.view').hide()
+initSelect2();
+$('#designation').select();
+// Tri DÉCROISSANT sur la date et l'heure (colonne 0), comme « Consultations en
+// cours ». Le serveur trie déjà (`order_by('-created_at')` + tri final sur
+// `tab`), mais son ordre ne suffit PAS : le thème initialise la table AVANT ce
+// bloc, avec le tri croissant par défaut de DataTables.
+//
+// `main.html` charge `dist/js/demo/datatables-demo.js` (ligne 1165) avant le
+// bloc « script » de la page : ce script fait `$('#dataTable').DataTable()` sans
+// option, donc `order: [[0,'asc']]`. Résultat : la plus ANCIENNE repassait en
+// tête, et le travail du serveur était défait à l'affichage.
+//
+// (Le nom du tag de bloc est écrit ici SANS ses accolades : une balise écrite
+// dans le corps du template serait interprétée par Django, pas lue comme du
+// texte — c'est le même piège que les commentaires de gabarit.)
+//
+// Le garde-fou `isDataTable` empêche la réinitialisation (« Cannot reinitialise
+// DataTable ») ; il ne faut donc pas compter sur le bloc d'initialisation pour
+// corriger une table déjà créée. La branche `else` rattrape ce cas — sans elle,
+// tout correctif placé ici resterait lettre morte.
+//
+// La colonne Date reste cliquable pour trier à la demande.
+var dtConsult = $('#dataTable');
+if (!$.fn.DataTable.isDataTable(dtConsult)) {
+    dtConsult.DataTable({
+        "language": { "url": "//cdn.datatables.net/plug-ins/1.10.25/i18n/French.json" },
+        "order": [[0, "desc"]],
+        "pageLength": 25
+    });
+} else {
+    // Déjà initialisée par le script du thème : on rectifie son tri sans la
+    // recréer. `draw(false)` conserve la page courante.
+    dtConsult.DataTable().order([[0, "desc"]]).draw(false);
+}
+
+// Fonction pour vérifier la disponibilité du médecin
+function checkDoctorAvailability(doctorId, callback) {
+    $.ajax({
+        url: '{% url "centremedical:check_doctor_availability" %}',
+        type: 'GET',
+        data: {
+            'doctor_id': doctorId,
+            'date': new Date().toISOString().split('T')[0]  // Date du jour
+        },
+        success: function(response) {
+            const isAvailable = response.available;
+            
+            // Afficher le statut de disponibilité
+            displayDoctorAvailability(response);
+            
+            if (callback) {
+                callback(isAvailable);
+            }
+        },
+        error: function(xhr, status, error) {
+            console.error('Erreur lors de la vérification de disponibilité:', error);
+            alert('Erreur lors de la vérification de disponibilité du médecin.');
+            if (callback) {
+                callback(true); // Permettre la soumission en cas d'erreur
+            }
+        }
+    });
+}
+
+// Fonction pour afficher le statut de disponibilité du médecin
+function displayDoctorAvailability(availability) {
+    const statusDiv = $('#doctorAvailabilityStatus');
+    
+    if (availability.available) {
+        statusDiv.html(`
+            <div class="alert alert-success">
+                <i class="fa fa-check-circle"></i>
+                <strong>Disponible</strong> - ${availability.slots_remaining} créneau(s) restant(s) aujourd'hui
+                <br><small>Horaire: ${availability.work_hours.start} - ${availability.work_hours.end}</small>
+            </div>
+        `);
+    } else {
+        statusDiv.html(`
+            <div class="alert alert-warning">
+                <i class="fa fa-exclamation-triangle"></i>
+                <strong>Attention:</strong> ${availability.reason}
+                <br><small>Consultations aujourd'hui: ${availability.current_consultations}/${availability.daily_quota}</small>
+            </div>
+        `);
+    }
+    
+    statusDiv.show();
+}
+
+// Décisions : chargées depuis le référentiel (plus de liste codée en dur)
+function chargerDecisionsReferentiel(){
+    if (window.__decisionsChargees) return;
+    var sel = $('#categorie');
+    $.ajax({
+        url: '{% url "centremedical:decisions_therapeutiques" %}',
+        type: 'GET',
+        success: function(d){
+            if(!d.decisions || !d.decisions.length){
+                // Le select est `required` : sans options, la validation HTML5
+                // bloque la soumission sans le moindre message. On le dit.
+                swal('Attention', "Aucune décision active n'est configurée. Signalez-le à l'administrateur.", 'warning');
+                sel.prop('required', false);
+                return;
+            }
+            // Réinitialiser select2 avant de reconstruire ses options
+            if (sel.data('select2')) { sel.select2('destroy'); }
+            sel.find('option:not([value=""])').remove();
+            $.each(d.decisions, function(i, o){
+                // Valeur = code du référentiel (TRANSFERER, EN_OBSERVATION…)
+                // => les gestionnaires de changement existants restent valides.
+                var code = (o.code !== null && o.code !== undefined && o.code !== '') ? o.code : o.id;
+                sel.append($('<option>').attr('value', code).text(o.designation || o.code || o.id));
+            });
+            sel.val('').trigger('change');
+            if (typeof window.initSelect2 === 'function') { window.initSelect2(); }
+            window.__decisionsChargees = true;
+        },
+        error: function(){
+            // Sans ce message, un échec de chargement rendait le formulaire
+            // insoumettable sans que le médecin comprenne pourquoi.
+            swal('Erreur', "Impossible de charger la liste des décisions. Rechargez la page.", 'error');
+            sel.prop('required', false);
+        }
+    });
+}
+chargerDecisionsReferentiel();
+
+// Gestion de l'affichage des champs de transfert externe
+$('#categorie').on('change', function() {
+    var decision = $(this).val();
+    if (decision === 'TRANSFERER') {
+        $('#transfert-externe-fields').slideDown();
+        $('#hopital_dest').attr('required', true);
+        $('#motif_transfert').attr('required', true);
+    } else {
+        $('#transfert-externe-fields').slideUp();
+        $('#hopital_dest').attr('required', false);
+        $('#motif_transfert').attr('required', false);
+    }
+});
+
+// Écouter les changements du médecin pour vérifier la disponibilité
+$('#transert').on('change', function() {
+    const selectedDoctorId = $(this).val();
+    if (selectedDoctorId) {
+        checkDoctorAvailability(selectedDoctorId);
+    } else {
+        $('#doctorAvailabilityStatus').hide();
+    }
+});
+
+$(this).attr('id')
+$(document).on('click','.consult', function(e){
+
+ getPatient($(this).attr('id'))
+})
+$(document).on('click','.modif', function(e){
+
+ getPatient($(this).attr('data-target'),$(this).attr('id'), "update_")
+})
+
+$('.transf').click(function(e){
+ let data = $(this).attr('data-id')
+ console.log(data)
+ let dataValue = $(this).attr('data-value')
+ console.log('=====dataValue')
+console.log(dataValue)
+ 
+ if(dataValue == 0){
+   $('.titre').empty()
+   $('.titre').append('Transfert Externe')
+   $('.label-transfert').empty()
+   $('.label-transfert').append('Hopital')
+   console.log($('.label-transfert').text())
+   console.log("===afficher")
+   GetMedecinOrHopital(null,"EXTERNE")
+ }else {
+    $('.titre').empty()
+    $('.titre').append('Transfert Interne')
+    $('.label-transfert').empty()
+    $('.label-transfert').append('Medecin')
+     GetMedecinOrHopital(null,"INTERNE")
+     
+ }
+$('#valconsult').val(data)
+
+ $('#change').val(data)
+
+})   
+$('.modal form').on('submit', function(e){
+    e.preventDefault()
+    postData = $('form').serializeArray();
+    $.ajax({
+                     "url": "{% url 'centremedical:transfert' %}",
+                     "type": "POST",
+                     "data": postData,
+                     "async": true,  
+                     "success": function(data){
+                    data = data.liste_id
+                    if(data){
+                      $.each(data, function(key,value){
+                         $.toast({
+                                        heading: 'Centre Medical',
+                                        text:"Transfert réussi",
+                                        position: 'top-right',
+                                        loaderBg: '#ff6849',
+                                        icon: 'success',
+                                        hideAfter: 3500,
+                                        stack: 6
+                                    });
+
+                /*setTimeout(function() {
+                 location.reload()
+             },2000)*/
+                      if($('.label-transfert').text() == "Hopital"){
+                        swal({
+                          title: "Impressions ?",
+                           text: "Voulez-vous vraiment Imprimer ?",
+                           type: "warning",
+                           showCancelButton: true,
+                           confirmButtonColor: "#DD6B55",
+                           confirmButtonText: "Valider",
+                           cancelButtonText: "Annuler",
+                           closeOnConfirm: false
+                         },function(isConfirm){
+
+                         if(isConfirm==true){
+
+                          $.ajax({
+                              "url": '{% url "centremedical:lettre_transfert" %}',
+                              "type": 'POST',
+                              "data": {
+                                  "csrfmiddlewaretoken": '{{ csrf_token }}',
+                                  "id_patient": value.id,
+                              },
+                              beforeSend: function() {
+                                // Afficher une animation de chargement
+                                swal({
+                                    title: "Génération en cours",
+                                    text: "Veuillez patienter pendant la préparation du document...",
+                                    imageUrl: "https://cdnjs.cloudflare.com/ajax/libs/sweetalert/1.1.3/img/ajax-loader.gif",
+                                    showConfirmButton: false,
+                                    allowOutsideClick: false
+                                });
+                            },
+                              success: function(d){
+                                
+                                  if(d=="true"){
+                                      window.open('{{ MEDIA_URL }}lettre.pdf')
+                                      location.reload()
+                                  }
+                                
+                              },
+                              error: function(){
+
+                              }
+                          })
+                         } else {
+                          setTimeout(function() {
+                            location.reload()
+                        },2000)
+                         }
+
+                         }) 
+                      } else {
+                        setTimeout(function() {
+                          location.reload()
+                      },2000)
+                      }
+                       
+                     })
+                     }
+                   },       
+                     error: function(data){
+
+                     }
+
+          });
+
+
+  })
+            
+           
+             /*
+             $('.modal-body form').submit(function(e){
+              e.preventDefault()
+              $('#myModal').hide()
+             })
+             /*
+        $('.modal-body form').submit(function(e){
+          e.preventDefault()
+          const transferredId = $('#valconsult').val(); // ID unique à récupérer du formulaire
+             
+            // Récupérer les IDs déjà stockés dans LocalStorage
+            let storedIds = localStorage.getItem('send');
+            storedIds = storedIds ? JSON.parse(storedIds) : [];
+
+            // Ajouter l'ID transféré
+            if (!storedIds.includes(transferredId)) {
+                storedIds.push(transferredId);
+            }
+
+            // Mettre à jour le LocalStorage
+            localStorage.setItem('send', JSON.stringify(storedIds));
+            removeTransferredRows(storedIds)
+            
+        })
+        function removeTransferredRows(storedIds) {
+          storedIds.forEach(function(id) {
+              // Sélectionne la ligne correspondante dans la DataTable et la supprime
+              $(`#dataTable tbody tr:has(button[id='${id}'])`).remove();
+              
+          });
+          
+      }
+      function initializeTable() {
+        let storedIds = localStorage.getItem('send');
+        console.log('------')
+        console.log(storedIds)
+        storedIds = storedIds ? JSON.parse(storedIds) : [];
+        removeTransferredRows(storedIds);
+    }
+    
+             */
+             function getPatient(idconsult,idUser=null,param=null,){
+              $.ajax({
+                url: '{% url "centremedical:getconsultpatient" %}',
+                type: 'GET',
+                data: {
+                  'id': idconsult,
+                  'idUser': idUser,
+                  'update': param
+                  
+                },
+                contentType: 'application/json',
+                success: function (response) {
+                        $('.view').fadeIn(1000)
+                        $('.liste').hide()
+                        // Consultation visée : transmise à l'enregistrement pour que
+                        // le diagnostic soit rattaché à LA BONNE consultation.
+                        $('#consultation_id').val(idconsult)
+                        if(response.data === undefined){
+                            swal('Erreur', (response.error || response.msg || 'Réponse inattendue du serveur.'), 'error')
+                            return
+                        }
+                         // IDENTITÉ — CLÉS NOMMÉES : le sexe n'est plus comparé à
+                         // « 1 » (la base stocke « M »/« F »), et le découpage par
+                         // virgule ne peut plus décaler les champs.
+                         const p = response.patient || {};
+                         const nom = p.nom || '';
+                         const sexe = p.sexe_libelle || '—';
+                         const statut = p.statut_libelle || '—';
+                         const agePatient = p.age || '';
+                         const numeroPatient = p.numero_fiche || '';
+                         $('#nom').val(`Nom: ${nom}     Sexe: ${sexe}    Statut: ${statut}    Age: ${agePatient}    Numéro: ${numeroPatient} `)
+                         $('#nom_pt').html(nom)
+                         $('#sexe_pt').html(sexe)
+                         $('#statut_pt').html(statut)
+                         $('#temp_pt').html(response.temperature || '—')
+                         $('#poid_pt').html(response.poids || '—')
+                         $('#tention_pt').html(response.tention || '—')
+                         $('#pouls_pt').html(response.pouls || '—')
+                         $('#spo2_pt').html(response.saturation || '—')
+                         $('#fr_pt').html(response.frequence_respiratoire || '—')
+                         $('#etat_pt').html(response.etat_general || '—')
+                         var _urg = response.niveau_urgence || '';
+                         $('#urgence_pt').html(_urg === 'ELEVE' ? '<span class="badge badge-danger">Élevé</span>'
+                             : _urg === 'MOYEN' ? '<span class="badge" style="background:#fd7e14;color:#fff">Moyen</span>'
+                             : _urg === 'FAIBLE' ? '<span class="badge badge-warning">Faible</span>' : '—');
+                         // Plaintes : aperçu 2 lignes + bouton "Voir plus" si débordement
+                         var _plainte = response.plainte || '';
+                         var $pPrev = $('#plainte_pt_preview');
+                         var $pBtn = $('#plainte_pt_btn');
+                         $pPrev.text(_plainte || '—').attr('title', _plainte);
+                         $pBtn.hide();
+                         if (_plainte) {
+                             setTimeout(function () {
+                                 var el = $pPrev[0];
+                                 if (el && el.scrollHeight > el.clientHeight + 2) {
+                                     $pBtn.attr('data-plainte-full', _plainte).show();
+                                 }
+                             }, 30);
+                         }
+                         $('#id_pt').val(p.id)
+                         $('#num_pt').html(numeroPatient)
+                         
+
+                         $('#message').removeAttr('readonly')
+                         $('#message').focus()
+                         $.toast({
+                          heading: 'Gestion de stock',
+                          text:response.msg,
+                          position: 'top-right',
+                          loaderBg: '#ff6849',
+                          icon: 'success',
+                          hideAfter: 3500,
+                          stack: 6
+                      });
+                  
+                         if(response.diag){
+                          $('#message').val(response.diag)
+                             $('#update_').val('update_')
+                         }else{
+                          $('#message').val('')
+                         }
+
+                },error:function (xhr) {
+                    // Un chargement en échec ne doit pas rester muet : sans message,
+                    // le formulaire semble simplement inerte.
+                    var m = (xhr.responseJSON && xhr.responseJSON.error) || 'Impossible de charger le dossier patient.';
+                    swal('Erreur', m, 'error')
+
+                    }
+                });
+            }
+
+            $('.send form').on('submit', function(e){
+              e.preventDefault()
+              save()
+             })
+
+          function save() {
+            var postData = $('form').serializeArray();
+            console.log(postData)
+            //postData.push({name:'u_',value:1 });
+  swal({
+                                 title: "Confirmation ?",
+                                 text: "Voulez-vous vraiment Valider ?",
+                                 type: "warning",
+                                 showCancelButton: true,
+                                 confirmButtonColor: "#DD6B55",
+                                 confirmButtonText: "Valider",
+                                 cancelButtonText: "Annuler",
+                                 closeOnConfirm: false
+                             }, function(isConfirm){
+                                         if(isConfirm==true){
+
+                      $.ajax({
+                     "url": '{% url "centremedical:saveUpdate" %}',
+                     "type": 'POST',
+                      "data": postData,
+                     "async": true,
+                     "success": function (data) {
+                      console.log(data)
+                      if(data.message){
+                        swal('Valider', data.message, 'success')
+                      }
+                      if(data.error){
+                        swal('Echec', data.error, 'error')
+                      }
+                      setTimeout(function() {
+                        location.reload();
+                    }, 1000); 
+                         
+
+                     },error:function (xhr) {
+                        // Le gestionnaire était VIDE : un refus du serveur (400) ou
+                        // une erreur (500) ne produisait ni message ni trace.
+                        var m = (xhr.responseJSON && xhr.responseJSON.error)
+                              || "L'enregistrement a échoué. Réessayez ou signalez-le.";
+                        swal('Echec', m, 'error')
+
+                         }
+                     });
+
+                      }
+
+
+                             });
+}
+
+function convert(){
+  
+  
+}
+
+convert()
+
+// (Fonctions globales plainteOpen/plainteClose définies plus bas dans la page)
+
+            })
+
+ </script>
+
+<script>
+// Plaintes (fonctions GLOBALES pour les boutons onclick)
+window.plainteOpenFrom = function(btn) {
+    var full = btn ? (btn.getAttribute('data-plainte-full') || '') : '';
+    var el = document.getElementById('plainteFullText');
+    if (el) el.textContent = full;
+    var m = document.getElementById('plainteModal');
+    if (m) m.style.display = 'flex';
+};
+window.plainteClose = function() {
+    var m = document.getElementById('plainteModal');
+    if (m) m.style.display = 'none';
+};
+</script>
+<!-- Fenêtre Plaintes (texte complet) -->
+<div id="plainteModal" class="plainte-mask" style="display:none;" onclick="if(event.target===this){plainteClose();}">
+    <div class="plainte-box">
+        <div class="plainte-head">
+            <span><i class="fa fa-file-text-o"></i> Plaintes</span>
+            <button type="button" class="plainte-x" onclick="plainteClose();" aria-label="Fermer">&times;</button>
+        </div>
+        <div class="plainte-body">
+            <p id="plainteFullText"></p>
+        </div>
+        <div class="plainte-foot">
+            <button type="button" class="btn btn-secondary" onclick="plainteClose();">Fermer</button>
+        </div>
+    </div>
+</div>
+
+<style>
+    .plainte-clamp {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        max-width: 260px;
+        word-break: break-word;
+    }
+    .btn-plainte {
+        text-decoration: none;
+    }
+    .plainte-panel {
+        display: inline-block;
+        max-width: 62%;
+        background: #fff;
+        color: #007bff;
+        padding: 2px 8px;
+        border-radius: 6px;
+        vertical-align: top;
+    }
+    #plainte_pt_preview {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        word-break: break-word;
+        color: #007bff;
+    }
+    #plainte_pt_btn {
+        color: #007bff;
+        font-weight: 600;
+        text-decoration: underline;
+    }
+    .plainte-mask {
+        position: fixed;
+        inset: 0;
+        background: rgba(0,0,0,.55);
+        /* Sous la barre superieure (1045) : le menu utilisateur reste cliquable
+           pendant que ce masque est affiche. */
+        z-index: 1040;
+        display: none;
+        align-items: center;
+        justify-content: center;
+    }
+    .plainte-box {
+        background: #fff;
+        color: #212529;
+        border-radius: 8px;
+        width: 92%;
+        max-width: 600px;
+        max-height: 80vh;
+        display: flex;
+        flex-direction: column;
+        box-shadow: 0 5px 25px rgba(0,0,0,.35);
+    }
+    .plainte-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 12px 16px;
+        background: #007bff;
+        color: #fff;
+        border-radius: 8px 8px 0 0;
+        font-weight: 600;
+    }
+    .plainte-x {
+        background: none;
+        border: 0;
+        color: #fff;
+        font-size: 26px;
+        line-height: 1;
+        cursor: pointer;
+    }
+    .plainte-body {
+        padding: 16px;
+        overflow: auto;
+    }
+    .plainte-body p {
+        margin: 0;
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+    .plainte-foot {
+        padding: 12px 16px;
+        text-align: right;
+        border-top: 1px solid #eee;
+    }
+</style>
+
+ {% endblock %}

@@ -1,0 +1,423 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% comment %}SUPERVISION MÉDECIN — RUBRIQUE « CONSULTATIONS » (tâche 65, §4).
+
+Espace SÉPARÉ, et non « Consultations en cours » élargi (§2) : ici le médecin
+superviseur lit les dossiers des AUTRES ; les siens restent dans les écrans
+MÉDECIN habituels.
+
+LECTURE ET TRANSFERT. Le tableau ouvre les dossiers en lecture et permet au
+superviseur de reprendre une consultation d'un autre médecin à son compte par
+le transfert interne existant (motif obligatoire, trace dans l'historique).
+Aucune clôture, réouverture, passage ou validation d'étape n'est exposée ici.
+
+La fenêtre « Détail » LIT le même endpoint que « Consultations en cours »
+(`consultation_detail`) : une seule source de données, donc deux écrans qui ne
+peuvent pas raconter deux histoires différentes du même dossier. Elle en
+présente les éléments en lecture : identité du patient, venues et signes
+vitaux, étapes, traitements, examens.{% endcomment %}
+
+{% block style %}
+    <link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet">
+    <style>
+        /* Mêmes valeurs que les autres écrans : le masque passe SOUS la barre
+           supérieure (1045), pour que le menu utilisateur reste cliquable. */
+        .pres-mask { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 1040;
+                     display: none; align-items: center; justify-content: center; }
+        .pres-box { background: #fff; color: #212529; border-radius: 8px; width: 96%;
+                    max-width: 1000px; max-height: 88vh; display: flex; flex-direction: column;
+                    box-shadow: 0 5px 25px rgba(0,0,0,.35); }
+        .pres-head { display: flex; justify-content: space-between; align-items: center;
+                     padding: 12px 16px; background: #4A6FA5; color: #fff; border-radius: 8px 8px 0 0; font-weight: 600; }
+        .pres-x { background: none; border: 0; color: #fff; font-size: 26px; line-height: 1; cursor: pointer; }
+        .pres-body { padding: 16px; overflow: auto; }
+        .pres-foot { padding: 12px 16px; text-align: right; border-top: 1px solid #eee; }
+        .sup-venue { border-left: 3px solid #17a2b8; padding-left: 12px; margin-bottom: 16px; }
+    </style>
+{% endblock %}
+
+{% block title %}
+    <h3><i class="fas fa-user-shield text-primary"></i> Supervision médecin — Consultations</h3>
+    <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Supervision médecin</li>
+    </ol>
+{% endblock %}
+
+{% block content %}
+{% url 'gestionstock:home' as retour_parent %}
+<div class="mb-2">{% include 'includes/bouton_retour.html' with retour_url=retour_parent %}</div>
+
+<div class="col-12">
+    <div class="alert alert-info d-flex align-items-center" role="alert">
+        <i class="fas fa-user-shield fa-2x mr-3"></i>
+        <div>
+            <strong>Supervision médecin — consultation et transfert.</strong><br>
+            <small>Consultations de <strong>tous les médecins</strong> de votre succursale.
+            Les dossiers s'ouvrent en lecture ; vous pouvez aussi reprendre une
+            consultation d'un autre médecin à votre compte par un transfert
+            interne, avec un motif obligatoire.</small>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 d-flex flex-wrap justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-folder-open"></i> Consultations de la succursale ({{ nb_total }})
+            </h6>
+            {% comment %}Les effectifs viennent du BACKEND, comme les onglets de
+            « Consultations en cours » : l'écran affiche ce qu'il contient, il ne
+            le recompte pas.{% endcomment %}
+            <div>
+                <span class="badge badge-warning">En cours : {{ nb_en_cours }}</span>
+                <span class="badge badge-secondary ml-1">Terminées : {{ nb_terminees }}</span>
+            </div>
+        </div>
+        <div class="card-body">
+            {% comment %}Les rubriques de l'espace : « Prescriptions » et
+            « Consultations » (ici) — tâche 65, §2 à §4.{% endcomment %}
+            {% include 'includes/supervision_onglets.html' with actif='consultations' %}
+            {% comment %}Tâche 93 : c'est ici que se TRACE un médecin — le
+            filtre restreint la liste à ses dossiers, et la colonne « Médecin »
+            les nomme. Les effectifs de l'en-tête suivent la même liste.{% endcomment %}
+            {% include 'includes/supervision_filtres.html' %}
+            <div class="table-responsive">
+                <table class="table table-bordered table-striped" id="supConsTable">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                            <th>Début</th>
+                            <th>N° fiche</th>
+                            <th>Patient</th>
+                            <th>Âge</th>
+                            <th>Médecin</th>
+                            <th>Infirmière</th>
+                            <th>Étapes</th>
+                            <th>Venues</th>
+                            <th>Statut</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for l in lignes %}
+                        <tr>
+                            <td data-order="{{ l.debut|date:'Y-m-d H:i:s' }}">{{ l.debut|date:'d/m/Y H:i'|default:'—' }}</td>
+                            <td>{{ l.fiche|default:'—' }}</td>
+                            <td><strong>{{ l.patient.nom|default:'—' }}</strong></td>
+                            <td>{{ l.age|default:'—' }}</td>
+                            <td>{{ l.medecin.Nom|default:'—' }}</td>
+                            <td>{{ l.infirmiere.nom_affiche|default:'—' }}</td>
+                            <td>{{ l.etapes_faites }}/{{ l.etapes_total }}</td>
+                            <td>{{ l.nb_passages }}</td>
+                            <td>
+                                {% if l.terminee %}
+                                    <span class="badge badge-secondary">Terminée</span>
+                                    {% if l.date_cloture %}<br><small class="text-muted">{{ l.date_cloture|date:'d/m/Y' }}</small>{% endif %}
+                                {% else %}
+                                    <span class="badge badge-warning">En cours</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-nowrap">
+                                {% comment %}SEULE ACTION DE L'ÉCRAN : ouvrir le
+                                dossier en lecture. Elle appelle l'endpoint de
+                                détail existant — aucun bouton de modification,
+                                de clôture, de réouverture ni de passage.{% endcomment %}
+                                <button type="button" class="btn btn-info btn-sm sup-detail"
+                                        data-consult="{{ l.consultation.id }}"
+                                        data-nom="{{ l.patient.nom|default:'' }}">
+                                    <i class="fa fa-eye"></i> Voir
+                                </button>
+                                {% if l.peut_transferer %}
+                                <button type="button" class="btn btn-warning btn-sm sup-transfert"
+                                        data-consult="{{ l.consultation.id }}"
+                                        data-nom="{{ l.patient.nom|default:'' }}">
+                                    <i class="fa fa-exchange-alt"></i> Transférer
+                                </button>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% comment %}Pas de ligne <td colspan> : DataTables indexe
+                        chaque ligne par position de cellule, une cellule unique
+                        déclenche « Requested unknown parameter ». Le message
+                        vient de language.zeroRecords.{% endcomment %}
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Fenêtre : détail d'une consultation (LECTURE) -->
+<div id="supDetail" class="pres-mask" style="display:none;" onclick="if(event.target===this){supDetailClose();}">
+    <div class="pres-box">
+        <div class="pres-head">
+            <span><i class="fa fa-eye"></i> Détail de la consultation <span id="supDetailTitre"></span></span>
+            <button type="button" class="pres-x" onclick="supDetailClose()" aria-label="Fermer">&times;</button>
+        </div>
+        <div class="pres-body" id="supDetailBody">
+            <div class="text-center py-4"><i class="fa fa-spinner fa-spin fa-2x"></i></div>
+        </div>
+        <div class="pres-foot">
+            <button type="button" class="btn btn-secondary" onclick="supDetailClose()">Fermer</button>
+        </div>
+    </div>
+</div>
+
+<!-- Fenêtre : transfert d'une consultation vers le compte du superviseur -->
+<div id="supTransfert" class="pres-mask" style="display:none;" onclick="if(event.target===this){supTransfertClose();}">
+    <div class="pres-box" style="max-width: 560px;">
+        <div class="pres-head">
+            <span><i class="fa fa-exchange-alt"></i> Transférer la consultation
+                <span id="supTransfertTitre"></span></span>
+            <button type="button" class="pres-x" onclick="supTransfertClose()" aria-label="Fermer">&times;</button>
+        </div>
+        <form id="supTransfertForm" onsubmit="return false;">
+            {% csrf_token %}
+            <input type="hidden" id="supTransfertConsultation">
+            <div class="pres-body">
+                <div class="alert alert-light border small">
+                    La consultation sera rattachée à votre compte. Le motif est
+                    obligatoire et le transfert est tracé dans l'historique.
+                </div>
+                <div class="form-group">
+                    <label for="supTransfertMotif">Motif du transfert <span class="text-danger">*</span></label>
+                    <textarea id="supTransfertMotif" class="form-control" rows="3"
+                              maxlength="250" required></textarea>
+                </div>
+                <div class="form-group mb-0">
+                    <label for="supTransfertComment">Commentaire (facultatif)</label>
+                    <textarea id="supTransfertComment" class="form-control" rows="2"
+                              maxlength="500"></textarea>
+                </div>
+                <div id="supTransfertErreur" class="text-danger small mt-2"></div>
+            </div>
+            <div class="pres-foot">
+                <button type="button" class="btn btn-secondary" onclick="supTransfertClose()">Annuler</button>
+                <button type="submit" class="btn btn-warning" id="supTransfertValider">
+                    <i class="fa fa-exchange-alt"></i> Transférer
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script src="{% static 'assets/vendor_components/datatable/datatables.min.js' %}"></script>
+<script>
+function supDetailClose(){ var el = document.getElementById('supDetail'); if(el) el.style.display = 'none'; }
+function supTransfertClose(){ var el = document.getElementById('supTransfert'); if(el) el.style.display = 'none'; }
+$(document).on('click', '.sup-transfert', function () {
+    $('#supTransfertConsultation').val($(this).data('consult'));
+    $('#supTransfertTitre').text('#' + $(this).data('consult') + ' — ' + ($(this).data('nom') || ''));
+    $('#supTransfertMotif, #supTransfertComment').val('');
+    $('#supTransfertErreur').text('');
+    $('#supTransfert').css('display', 'flex');
+    $('#supTransfertMotif').trigger('focus');
+});
+$('#supTransfertForm').on('submit', function (e) {
+    e.preventDefault();
+    var motif = ($('#supTransfertMotif').val() || '').trim();
+    if (!motif) {
+        $('#supTransfertErreur').text('Le motif de transfert est obligatoire.');
+        return;
+    }
+    var $btn = $('#supTransfertValider');
+    $btn.prop('disabled', true);
+    $.ajax({
+        url: '{% url "centremedical:supervision_transfert_consultation" %}',
+        type: 'POST',
+        data: {
+            csrfmiddlewaretoken: $('#supTransfertForm input[name=csrfmiddlewaretoken]').val(),
+            consultation_id: $('#supTransfertConsultation').val(),
+            motif: motif,
+            comment: $('#supTransfertComment').val() || ''
+        }
+    }).done(function (d) {
+        if (d && d.error) {
+            $('#supTransfertErreur').text(d.error);
+            return;
+        }
+        window.location.reload();
+    }).fail(function (xhr) {
+        var msg = (xhr.responseJSON && xhr.responseJSON.error)
+                  || "Le transfert a échoué.";
+        $('#supTransfertErreur').text(msg);
+    }).always(function () {
+        $btn.prop('disabled', false);
+    });
+});
+
+// Échappement : les textes libres (motif, résultat d'étape, commentaire
+// d'examen) peuvent contenir de quoi casser le fragment HTML injecté.
+function supEsc(txt){
+    return String(txt == null ? '' : txt)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+$(document).on('click', '.pres-x', function () { $(this).closest('.pres-mask').hide(); });
+$(document).on('click', '.pres-foot .btn-secondary', function () { $(this).closest('.pres-mask').hide(); });
+$(document).on('keydown', function (e) {
+    if (e.key === 'Escape' || e.keyCode === 27) {
+        $('.pres-mask').each(function () {
+            if ($(this).css('display') !== 'none') { $(this).hide(); }
+        });
+    }
+});
+
+// LES DIX CONSTANTES, dans l'ordre où elles se lisent sur une feuille de soins.
+// Une venue sans mesure affiche un tiret : on ne remplit pas un vide.
+var SUP_CONSTANTES = [
+    ['temperature', 'Température'], ['tention', 'Tension'], ['pouls', 'Pouls'],
+    ['saturation', 'Saturation'], ['frequence_respiratoire', 'Fréq. resp.'],
+    ['poids', 'Poids'], ['taille', 'Taille'], ['etat_general', 'État général'],
+    ['niveau_douleur', 'Douleur'], ['niveau_urgence', 'Urgence']
+];
+
+$(document).on('click', '.sup-detail', function () {
+    var consult = $(this).data('consult');
+    document.getElementById('supDetailTitre').textContent = '#' + consult + ' — ' + ($(this).data('nom') || '');
+    document.getElementById('supDetailBody').innerHTML = '<div class="text-center py-4"><i class="fa fa-spinner fa-spin fa-2x"></i></div>';
+    document.getElementById('supDetail').style.display = 'flex';
+
+    // MÊME ENDPOINT que « Consultations en cours » : une seule source de
+    // données. S'il refusait l'accès, le refus du serveur s'affiche tel quel.
+    $.getJSON('{% url "centremedical:consultation_detail" %}', {consultation_id: consult}, function (d) {
+        if (d.error) {
+            document.getElementById('supDetailBody').innerHTML =
+                '<div class="alert alert-danger mb-0">' + supEsc(d.error) + '</div>';
+            return;
+        }
+        document.getElementById('supDetailBody').innerHTML = supRendreDetail(d);
+    });
+});
+
+function supRendreDetail(d) {
+    var c = d.consultation || {};
+    var h = '<div class="alert alert-light border"><div class="row">'
+        + '<div class="col-md-4"><strong>Patient :</strong> ' + (supEsc(c.patient) || '—')
+        +   (c.patient_age ? ' <small class="text-muted">(' + supEsc(c.patient_age) + ')</small>' : '') + '</div>'
+        + '<div class="col-md-4"><strong>Né(e) le :</strong> ' + (supEsc(c.patient_naissance) || '—') + '</div>'
+        + '<div class="col-md-4"><strong>Sexe :</strong> ' + (supEsc(c.patient_sexe) || '—') + '</div>'
+        + '<div class="col-md-4"><strong>N° fiche :</strong> ' + (supEsc(c.fiche) || '—') + '</div>'
+        + '<div class="col-md-4"><strong>Début :</strong> ' + (supEsc(c.debut) || '—') + '</div>'
+        + '<div class="col-md-4"><strong>Statut :</strong> ' + (supEsc(c.statut) || '—') + '</div>'
+        + '<div class="col-md-4"><strong>Médecin :</strong> ' + (supEsc(c.medecin) || '—') + '</div>'
+        + '<div class="col-md-4"><strong>Infirmière :</strong> ' + (supEsc(c.infirmiere) || '—') + '</div>'
+        + '<div class="col-md-8"><strong>Motif initial :</strong> ' + (supEsc(c.motif_initial) || '—') + '</div>'
+        + (c.decision ? '<div class="col-12"><strong>Décision :</strong> <span class="badge badge-primary">' + supEsc(c.decision) + '</span></div>' : '')
+        + '</div></div>';
+
+    // --- VENUES : motif, affectation, constantes, actes de la venue ----------
+    var passages = d.passages || [];
+    h += '<h6 class="mt-3"><i class="fa fa-sign-in-alt"></i> Venues (' + passages.length + ')</h6>';
+    if (!passages.length) {
+        h += '<p class="text-muted">Aucune venue enregistrée.</p>';
+    }
+    passages.forEach(function (p) {
+        h += '<div class="sup-venue">'
+           + '<strong>Venue ' + supEsc(p.numero) + '</strong> — ' + supEsc(p.date)
+           + (p.heure ? ' à ' + supEsc(p.heure) : '')
+           + (p.motif ? ' <span class="badge badge-info">' + supEsc(p.motif) + '</span>' : '')
+           + '<br><small class="text-muted">Médecin : ' + (supEsc(p.medecin) || '—')
+           + ' · Infirmière : ' + (supEsc(p.infirmiere) || '—') + '</small>';
+
+        var mes = SUP_CONSTANTES.filter(function (k) { return p.constantes && p.constantes[k[0]]; })
+            .map(function (k) { return '<span class="mr-3"><strong>' + k[1] + ' :</strong> ' + supEsc(p.constantes[k[0]]) + '</span>'; });
+        h += '<div class="small mt-1">' + (mes.length ? mes.join('') : '<span class="text-muted">Aucune constante saisie.</span>') + '</div>';
+
+        (p.prescriptions || []).forEach(function (x) {
+            h += '<div class="small mt-1"><i class="fa fa-prescription text-primary"></i> '
+               + '<strong>' + (supEsc(x.medecin) || '—') + '</strong> '
+               + '<small class="text-muted">' + supEsc(x.date) + '</small> — '
+               + supEsc(x.prescription || '—')
+               + ((x.lignes && x.lignes.length)
+                   ? '<ul class="mb-0">' + x.lignes.map(function (l) {
+                         return '<li>' + supEsc(l.medicament || '—')
+                              + (l.posologie ? ' — ' + supEsc(l.posologie) : '')
+                              + (l.duree_jours ? ' — ' + supEsc(l.duree_jours) + ' j' : '') + '</li>';
+                     }).join('') + '</ul>'
+                   : '')
+               + '</div>';
+        });
+        h += '</div>';
+    });
+
+    // --- ÉTAPES : la chronologie du dossier ---------------------------------
+    var etapes = d.etapes || [];
+    if (etapes.length) {
+        h += '<h6 class="mt-3"><i class="fa fa-list-ol"></i> Étapes (' + etapes.length + ')</h6>'
+           + '<table class="table table-sm table-bordered"><thead class="thead-light"><tr>'
+           + '<th>Étape</th><th>Venue</th><th>Statut</th><th>Terminée le</th><th>Par</th><th>Résultat</th>'
+           + '</tr></thead><tbody>';
+        etapes.forEach(function (e) {
+            var libelle = supEsc(e.designation || '—');
+            // RÉCURRENCE : une étape rejouée porte son rang, sinon deux lignes
+            // identiques seraient indistinguables.
+            if (e.recurrente && e.suivi_numero > 1) { libelle += ' <span class="badge badge-secondary">Suivi n° ' + e.suivi_numero + '</span>'; }
+            h += '<tr><td>' + libelle + '</td>'
+               + '<td>' + (e.passage_numero ? ('Venue ' + supEsc(e.passage_numero)) : '—') + '</td>'
+               + '<td>' + supEsc(e.statut || '—') + '</td>'
+               + '<td>' + (supEsc(e.date_fin) || '—') + '</td>'
+               + '<td>' + (supEsc(e.par) || '—') + '</td>'
+               + '<td>' + (supEsc(e.resultat) || '—') + '</td></tr>';
+        });
+        h += '</tbody></table>';
+    }
+
+    // --- PRESCRIPTIONS SANS VENUE : antérieures au suivi des venues ---------
+    var sansVenue = d.prescriptions_sans_venue || [];
+    if (sansVenue.length) {
+        h += '<h6 class="mt-3"><i class="fa fa-prescription"></i> Prescriptions antérieures au suivi des venues</h6>'
+           + '<table class="table table-sm table-bordered"><thead class="thead-light"><tr>'
+           + '<th>Date</th><th>Médecin</th><th>Prescription</th></tr></thead><tbody>';
+        sansVenue.forEach(function (x) {
+            h += '<tr><td>' + supEsc(x.date) + '</td><td>' + (supEsc(x.medecin) || '—') + '</td>'
+               + '<td>' + supEsc(x.prescription || '—') + '</td></tr>';
+        });
+        h += '</tbody></table>';
+    }
+
+    // --- EXAMENS : demandés, et leur résultat quand le laboratoire l'a rendu -
+    var examens = d.examens || [];
+    if (examens.length) {
+        h += '<h6 class="mt-3"><i class="fa fa-flask"></i> Examens (' + examens.length + ')</h6>'
+           + '<table class="table table-sm table-bordered"><thead class="thead-light"><tr>'
+           + '<th>Examen</th><th>Demandé le</th><th>Statut</th><th>Résultat</th>'
+           + '</tr></thead><tbody>';
+        examens.forEach(function (e) {
+            h += '<tr><td>' + supEsc(e.examen || '—')
+               + (e.categorie ? '<br><small class="text-muted">' + supEsc(e.categorie) + '</small>' : '') + '</td>'
+               + '<td>' + (supEsc(e.demande_le) || '—') + '</td>'
+               + '<td>' + (supEsc(e.statut_libelle) || '—') + '</td>'
+               + '<td>' + (supEsc(e.resultat) || '<span class="text-muted">—</span>')
+               + (e.interpretation ? '<br><small class="text-muted">' + supEsc(e.interpretation) + '</small>' : '') + '</td></tr>';
+        });
+        h += '</tbody></table>';
+    }
+
+    return h;
+}
+
+$(document).ready(function(){
+    if ($.fn.DataTable) {
+        $('#supConsTable').DataTable({
+            // La plus récente en premier : le tri est celui de la BASE
+            // (`-created_at`), et la colonne 0 porte la date.
+            order: [[0, 'desc']],
+            pageLength: 10,
+            lengthMenu: [10, 25, 50, 100],
+            language: {
+                zeroRecords: "Aucune consultation dans votre succursale.",
+                search: "Rechercher:",
+                lengthMenu: "Afficher _MENU_ lignes",
+                info: "Affichage _START_ à _END_ sur _TOTAL_",
+                paginate: { first: "Premier", previous: "Précédent", next: "Suivant", last: "Dernier" }
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

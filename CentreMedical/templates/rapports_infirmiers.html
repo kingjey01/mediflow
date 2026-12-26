@@ -1,0 +1,117 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block style %}
+    <link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet">
+    <style>
+        /* z-index sous la barre superieure (1045) : le menu utilisateur reste
+           cliquable pendant que le masque est affiche. */
+        .rp-mask { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 1040;
+                   display: none; align-items: center; justify-content: center; }
+        .rp-box { background: #fff; color: #212529; border-radius: 8px; width: 94%;
+                  max-width: 760px; max-height: 86vh; display: flex; flex-direction: column;
+                  box-shadow: 0 5px 25px rgba(0,0,0,.35); }
+        .rp-head { display: flex; justify-content: space-between; align-items: center;
+                   padding: 12px 16px; background: #4A6FA5; color: #fff; border-radius: 8px 8px 0 0; font-weight: 600; }
+        .rp-x { background: none; border: 0; color: #fff; font-size: 26px; line-height: 1; cursor: pointer; }
+        .rp-body { padding: 16px; overflow: auto; }
+        .rp-foot { padding: 12px 16px; text-align: right; border-top: 1px solid #eee; }
+        .rp-body p { margin: 0; white-space: pre-wrap; word-break: break-word; }
+        /* `.rp-text` (troncature à deux lignes) est desormais definie DANS le
+           tableau partage (`includes/rapports_infirmiers_table.html`) : les deux
+           ecrans qui l'affichent appliquent ainsi la meme regle, sans pouvoir
+           en oublier une. */
+    </style>
+{% endblock %}
+
+{% block title %}
+    <h3><i class="fas fa-clipboard-list text-primary"></i> Liste des rapports infirmiers</h3>
+    <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Liste des rapports infirmiers</li>
+    </ol>
+{% endblock %}
+
+{% block content %}
+{% url 'gestionstock:home' as retour_parent %}
+<div class="mb-2">{% include 'includes/bouton_retour.html' with retour_url=retour_parent %}</div>
+
+<div class="col-12">
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary"><i class="fas fa-clipboard-list"></i> Rapports de surveillance ({{ liste|length }})</h6>
+        </div>
+        <div class="card-body">
+            {% comment %}Le MEME bloc que l'onglet « Rapport des prises en charge »
+            de l'ecran medecin : une seule definition, donc aucune divergence
+            possible entre les deux ecrans.{% endcomment %}
+            {% include 'includes/rapports_infirmiers_table.html' %}
+        </div>
+    </div>
+</div>
+
+<!-- Fenêtre : détail rapport infirmier -->
+<div id="rpDetail" class="rp-mask" style="display:none;" onclick="if(event.target===this){rpClose();}">
+    <div class="rp-box">
+        <div class="rp-head">
+            <span><i class="fa fa-eye"></i> Détail du rapport infirmier</span>
+            <button type="button" class="rp-x" onclick="rpClose()" aria-label="Fermer">&times;</button>
+        </div>
+        <div class="rp-body" id="rpDetailBody">
+            <div class="text-center py-4"><i class="fa fa-spinner fa-spin fa-2x"></i></div>
+        </div>
+        <div class="rp-foot">
+            <button type="button" class="btn btn-secondary" onclick="rpClose()">Fermer</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script src="{% static 'assets/vendor_components/datatable/datatables.min.js' %}"></script>
+<script>
+function rpClose(){ var el = document.getElementById('rpDetail'); if(el) el.style.display = 'none'; }
+
+function rpOpenDetail(id){
+    var mask = document.getElementById('rpDetail');
+    if(mask) mask.style.display = 'flex';
+    document.getElementById('rpDetailBody').innerHTML = '<div class="text-center py-4"><i class="fa fa-spinner fa-spin fa-2x"></i></div>';
+    $.getJSON('{% url "centremedical:rapport_infirmier_detail" %}', {id: id}, function(d){
+        if(d.error){ document.getElementById('rpDetailBody').innerHTML = '<div class="alert alert-danger">' + d.error + '</div>'; return; }
+        var html = '<table class="table table-sm table-bordered">' +
+            // Âge plutôt que la date de naissance ; la date reste au survol.
+            '<tr><th width="38%">Patient</th><td>' + d.patient +
+                (d.age ? ' <span title="Né(e) le ' + d.date_nais + '">(' + d.age + ')</span>' : '') +
+            '</td></tr>' +
+            '<tr><th>Numéro de lit</th><td>' + (d.lit || 'Non applicable') + '</td></tr>' +
+            '<tr><th>Date / Heure</th><td>' + d.date + '</td></tr>' +
+            '<tr><th>Nom + Signature (infirmière)</th><td>' + d.infirmiere + '</td></tr></table>' +
+            '<h6 class="mt-2"><b>D / Données, informations, risque</b></h6><p>' + (d.donnees || '—') + '</p>' +
+            '<h6 class="mt-2"><b>A / Actions</b></h6><p>' + (d.actions || '—') + '</p>' +
+            '<h6 class="mt-2"><b>R / Résultats</b></h6><p>' + (d.resultats || '—') + '</p>';
+        if(d.prescription){
+            html += '<h6 class="mt-3"><b>Prescription médicale associée</b></h6>' +
+                    '<p><i>Dr. ' + d.medecin + '</i></p><p>' + d.prescription + '</p>';
+        }
+        document.getElementById('rpDetailBody').innerHTML = html;
+    });
+}
+
+$(document).ready(function(){
+    if ($.fn.DataTable) {
+        $('#rpTable').DataTable({
+            order: [[0, 'desc']],
+            pageLength: 10,
+            lengthMenu: [10, 25, 50, 100],
+            language: {
+                zeroRecords: "Aucun rapport infirmier enregistré.",
+                search: "Rechercher:",
+                lengthMenu: "Afficher _MENU_ lignes",
+                info: "Affichage _START_ à _END_ sur _TOTAL_",
+                paginate: { first: "Premier", previous: "Précédent", next: "Suivant", last: "Dernier" }
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

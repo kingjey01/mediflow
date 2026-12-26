@@ -1,0 +1,19 @@
+{% extends 'erreurs/base_erreur.html' %}
+
+{% comment %}Remplace l'ancienne page 403, dont le texte etait ecrit en blanc sur
+un fond clair et qui ne proposait aucun retour vers l'application.{% endcomment %}
+
+{% block titre %}Accès interdit{% endblock %}
+{% block code %}403{% endblock %}
+{% block entete %}Accès interdit{% endblock %}
+{% block explication %}
+    Votre compte n'a pas les droits nécessaires pour accéder à cette page.
+    Si vous pensez qu'il s'agit d'une erreur, demandez à l'administrateur de
+    vérifier vos affectations (le poste auquel vous êtes rattaché).
+{% endblock %}
+{% block action_sup %}
+    <a class="bouton secondaire" href="javascript:history.back()">Revenir en arrière</a>
+{% endblock %}
+{% block aide %}
+    <div class="aide">Pour changer de contexte de travail sans vous déconnecter, utilisez le menu <strong>Session</strong> en haut à droite.</div>
+{% endblock %}

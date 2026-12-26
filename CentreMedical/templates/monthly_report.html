@@ -1,0 +1,95 @@
+{% extends 'main.html' %}
+{% load static %}
+{% block title %}<h3>{{ rapport.titre }}</h3>{% endblock %}
+{% block content %}
+<div class="container-fluid">
+  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap">
+    <div>
+      <h4 class="font-weight-bold mb-1">{{ rapport.service_label }} — {{ rapport.titre }}</h4>
+      <div class="small text-muted">Période : {% for m in rapport.mois %}{{ m.label }}{% if not forloop.last %} / {% endif %}{% endfor %}</div>
+    </div>
+    <div class="d-flex align-items-center" style="gap:.5rem">
+      <form method="get" class="form-inline">
+        <input type="month" name="mois" value="{{ mois }}" class="form-control form-control-sm mr-2">
+        <button class="btn btn-sm btn-outline-primary">Afficher</button>
+      </form>
+      <a class="btn btn-sm btn-danger" target="_blank"
+         href="{% url 'centremedical:rapport_service_pdf' service code %}{% if mois %}?mois={{ mois }}{% endif %}">
+        <i class="fa fa-print"></i> Imprimer PDF
+      </a>
+      <a class="btn btn-sm btn-success" href="{% url 'centremedical:rapport_service_excel' service code %}{% if mois %}?mois={{ mois }}{% endif %}">
+        <i class="fa fa-file-excel"></i> Excel
+      </a>
+    </div>
+  </div>
+
+  {% for section in rapport.sections %}
+  <div class="card shadow mb-4">
+    <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">{{ section.titre }}</h6></div>
+    <div class="card-body">
+      {% if section.cards %}
+      <div class="row mb-3">
+        {% for label, value in section.cards %}
+        <div class="col-md-4 mb-2">
+          <div class="border rounded p-2 h-100">
+            <div class="small text-muted text-uppercase">{{ label }}</div>
+            <div class="h5 mb-0 font-weight-bold">{{ value }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% for table in section.tables %}
+      <h6 class="font-weight-bold mt-3">{{ table.titre }}</h6>
+      <div class="table-responsive">
+        <table class="table table-sm table-bordered{% if table.datatable %} dt-report{% endif %}">
+          <thead><tr>{% for col in table.columns %}<th>{{ col }}</th>{% endfor %}</tr></thead>
+          <tbody>
+          {% for row in table.rows %}
+            <tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>
+          {% empty %}<tr><td colspan="{{ table.columns|length }}" class="text-muted text-center">Aucune donnée.</td></tr>{% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endfor %}
+      {% if section.note %}<div class="small text-muted">{{ section.note }}</div>{% endif %}
+    </div>
+  </div>
+  {% empty %}
+  <div class="alert alert-info">Aucune section à afficher.</div>
+  {% endfor %}
+  <div class="mb-3">
+    <a class="btn btn-outline-primary btn-sm" href="{% url 'centremedical:rapport_service_detail' service 'mensuel_complet' %}{% if mois %}?mois={{ mois }}{% endif %}">Rapport mensuel complet</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'centremedical:rapport_service_detail' service 'mensuel_resume' %}{% if mois %}?mois={{ mois }}{% endif %}">Résumé exécutif</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'centremedical:rapport_service_detail' service 'mensuel_modalites' %}{% if mois %}?mois={{ mois }}{% endif %}">Modalités</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'centremedical:rapport_service_detail' service 'mensuel_partenaires' %}{% if mois %}?mois={{ mois }}{% endif %}">Partenaires</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'centremedical:rapport_service_detail' service 'mensuel_prescripteurs' %}{% if mois %}?mois={{ mois }}{% endif %}">Prescripteurs</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'centremedical:rapport_service_detail' service 'mensuel_productivite' %}{% if mois %}?mois={{ mois }}{% endif %}">Productivité</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'centremedical:rapport_service_detail' service 'mensuel_comparatif' %}{% if mois %}?mois={{ mois }}{% endif %}">Comparatif 3 mois</a>
+  </div>
+</div>
+<script>
+(function () {
+  function initMonthlyTables() {
+    if (!window.jQuery || !jQuery.fn.DataTable) { return; }
+    var langue = {search: 'Rechercher :', lengthMenu: 'Afficher _MENU_ entrées',
+      info: 'Affichage de _START_ à _END_ sur _TOTAL_ entrées',
+      infoEmpty: 'Aucune entrée', zeroRecords: 'Aucun résultat',
+      paginate: {first: 'Premier', previous: 'Précédent', next: 'Suivant', last: 'Dernier'}};
+    jQuery('table.dt-report').each(function () {
+      if (!this.id) { this.id = 'dtReport' + (jQuery('table.dt-report').index(this) + 1); }
+      if (!jQuery.fn.DataTable.isDataTable(this)) {
+        jQuery(this).DataTable({pageLength: 10, lengthMenu: [[10,25,50,100],[10,25,50,100]],
+          language: langue, autoWidth: false, order: [], deferRender: true});
+      }
+    });
+  }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initMonthlyTables);
+  } else {
+    setTimeout(initMonthlyTables, 50);
+  }
+  window.addEventListener('load', function () { setTimeout(initMonthlyTables, 100); });
+})();
+</script>
+{% endblock %}

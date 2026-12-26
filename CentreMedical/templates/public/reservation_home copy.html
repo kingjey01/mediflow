@@ -1,0 +1,248 @@
+{% extends 'public/base_public.html' %}
+{% load static %}
+
+{% block page_title %}Accueil - Centre Médical{% endblock %}
+{% block nav_home %}active{% endblock %}
+
+{% block content %}
+<!-- Hero Section -->
+<section id="hero" class="hero section dark-background">
+  <img src="{% static 'Clinic-1.0.0/assets/img/hero-bg.jpg' %}" alt="" data-aos="fade-in">
+  <div class="container position-relative">
+    <div class="welcome position-relative" data-aos="fade-down" data-aos-delay="100">
+      <h2>Bienvenue au Centre Médical</h2>
+      <p>Des soins de qualité pour votre santé et votre bien-être</p>
+    </div>
+    <div class="content row gy-4">
+      <div class="col-lg-4 d-flex align-items-stretch">
+        <div class="why-box" data-aos="zoom-out" data-aos-delay="200">
+          <h3>Pourquoi Nous Choisir?</h3>
+          <p>
+            Notre centre médical offre des soins de santé de qualité avec une équipe de professionnels expérimentés.
+            Nous utilisons des équipements modernes et suivons les meilleures pratiques médicales pour assurer
+            votre bien-être.
+          </p>
+          <div class="text-center">
+            <a href="{% url 'centremedical:reservation_appointment' %}" class="more-btn"><span>Réserver une Consultation</span> <i class="bi bi-chevron-right"></i></a>
+          </div>
+        </div>
+      </div>
+      <div class="col-lg-8 d-flex align-items-stretch">
+        <div class="d-flex flex-column justify-content-center">
+          <div class="row gy-4">
+            <div class="col-xl-4 d-flex align-items-stretch">
+              <div class="icon-box" data-aos="zoom-out" data-aos-delay="300">
+                <i class="bi bi-clipboard-data"></i>
+                <h4>Consultation Générale</h4>
+                <p>Consultations médicales complètes pour tous vos besoins de santé</p>
+              </div>
+            </div>
+            <div class="col-xl-4 d-flex align-items-stretch">
+              <div class="icon-box" data-aos="zoom-out" data-aos-delay="400">
+                <i class="bi bi-gem"></i>
+                <h4>Soins Spécialisés</h4>
+                <p>Accès à des spécialistes dans divers domaines médicaux</p>
+              </div>
+            </div>
+            <div class="col-xl-4 d-flex align-items-stretch">
+              <div class="icon-box" data-aos="zoom-out" data-aos-delay="500">
+                <i class="bi bi-inboxes"></i>
+                <h4>Laboratoire</h4>
+                <p>Analyses médicales complètes avec résultats rapides</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- About Section -->
+<section id="about" class="about section">
+  <div class="container">
+    <div class="row gy-4 gx-5">
+      <div class="col-lg-6 position-relative align-self-start" data-aos="fade-up" data-aos-delay="200">
+        <img src="{% static 'Clinic-1.0.0/assets/img/about.jpg' %}" class="img-fluid" alt="">
+      </div>
+      <div class="col-lg-6 content" data-aos="fade-up" data-aos-delay="100">
+        <h3>À Propos de Notre Centre</h3>
+        <p class="fst-italic">
+          Nous sommes dédiés à fournir des soins de santé exceptionnels à notre communauté.
+        </p>
+        <ul>
+          <li><i class="bi bi-check2-all"></i> <span>Équipe médicale qualifiée et expérimentée</span></li>
+          <li><i class="bi bi-check2-all"></i> <span>Équipements médicaux modernes</span></li>
+          <li><i class="bi bi-check2-all"></i> <span>Service disponible 24h/24 pour les urgences</span></li>
+          <li><i class="bi bi-check2-all"></i> <span>Approche centrée sur le patient</span></li>
+        </ul>
+        <p>
+          Notre mission est de fournir des soins de santé accessibles, abordables et de haute qualité
+          à tous nos patients. Nous croyons en une approche holistique de la médecine qui traite
+          non seulement les symptômes mais aussi les causes sous-jacentes.
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Stats Section -->
+<section id="stats" class="stats section light-background">
+  <div class="container" data-aos="fade-up" data-aos-delay="100">
+    <div class="row gy-4">
+      <div class="col-lg-3 col-md-6 d-flex flex-column align-items-center">
+        <i class="fa-solid fa-user-doctor"></i>
+        <div class="stats-item">
+          <span data-purecounter-start="0" data-purecounter-end="25" data-purecounter-duration="1" class="purecounter"></span>
+          <p>Médecins</p>
+        </div>
+      </div>
+      <div class="col-lg-3 col-md-6 d-flex flex-column align-items-center">
+        <i class="fa-regular fa-hospital"></i>
+        <div class="stats-item">
+          <span data-purecounter-start="0" data-purecounter-end="8" data-purecounter-duration="1" class="purecounter"></span>
+          <p>Départements</p>
+        </div>
+      </div>
+      <div class="col-lg-3 col-md-6 d-flex flex-column align-items-center">
+        <i class="fas fa-flask"></i>
+        <div class="stats-item">
+          <span data-purecounter-start="0" data-purecounter-end="3" data-purecounter-duration="1" class="purecounter"></span>
+          <p>Laboratoires</p>
+        </div>
+      </div>
+      <div class="col-lg-3 col-md-6 d-flex flex-column align-items-center">
+        <i class="fas fa-award"></i>
+        <div class="stats-item">
+          <span data-purecounter-start="0" data-purecounter-end="10" data-purecounter-duration="1" class="purecounter"></span>
+          <p>Années d'Expérience</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Services Section -->
+<section id="services" class="services section">
+  <div class="container section-title" data-aos="fade-up">
+    <h2>Nos Services</h2>
+    <p>Services médicaux complets pour répondre à tous vos besoins de santé</p>
+  </div>
+  <div class="container">
+    <div class="row gy-4">
+      <div class="col-lg-4 col-md-6" data-aos="fade-up" data-aos-delay="100">
+        <div class="service-item position-relative">
+          <div class="icon">
+            <i class="fas fa-heartbeat"></i>
+          </div>
+          <a href="#" class="stretched-link">
+            <h3>Consultation Générale</h3>
+          </a>
+          <p>Consultations médicales pour tous types de problèmes de santé</p>
+        </div>
+      </div>
+      <div class="col-lg-4 col-md-6" data-aos="fade-up" data-aos-delay="200">
+        <div class="service-item position-relative">
+          <div class="icon">
+            <i class="fas fa-pills"></i>
+          </div>
+          <a href="#" class="stretched-link">
+            <h3>Pharmacie</h3>
+          </a>
+          <p>Médicaments et produits pharmaceutiques de qualité</p>
+        </div>
+      </div>
+      <div class="col-lg-4 col-md-6" data-aos="fade-up" data-aos-delay="300">
+        <div class="service-item position-relative">
+          <div class="icon">
+            <i class="fas fa-hospital-user"></i>
+          </div>
+          <a href="#" class="stretched-link">
+            <h3>Hospitalisation</h3>
+          </a>
+          <p>Chambres confortables avec soins 24h/24</p>
+        </div>
+      </div>
+      <div class="col-lg-4 col-md-6" data-aos="fade-up" data-aos-delay="400">
+        <div class="service-item position-relative">
+          <div class="icon">
+            <i class="fas fa-dna"></i>
+          </div>
+          <a href="#" class="stretched-link">
+            <h3>Laboratoire</h3>
+          </a>
+          <p>Analyses médicales complètes et précises</p>
+        </div>
+      </div>
+      <div class="col-lg-4 col-md-6" data-aos="fade-up" data-aos-delay="500">
+        <div class="service-item position-relative">
+          <div class="icon">
+            <i class="fas fa-wheelchair"></i>
+          </div>
+          <a href="#" class="stretched-link">
+            <h3>Urgences</h3>
+          </a>
+          <p>Service d'urgence disponible 24h/24</p>
+        </div>
+      </div>
+      <div class="col-lg-4 col-md-6" data-aos="fade-up" data-aos-delay="600">
+        <div class="service-item position-relative">
+          <div class="icon">
+            <i class="fas fa-notes-medical"></i>
+          </div>
+          <a href="#" class="stretched-link">
+            <h3>Consultations Spécialisées</h3>
+          </a>
+          <p>Accès à des spécialistes dans divers domaines</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Appointment CTA Section -->
+<section id="appointment-cta" class="appointment-cta section dark-background">
+  <div class="container" data-aos="fade-up">
+    <div class="row justify-content-center">
+      <div class="col-lg-8 text-center">
+        <h2>Besoin d'une Consultation?</h2>
+        <p>Réservez votre rendez-vous en ligne dès maintenant. Notre équipe vous contactera pour confirmer.</p>
+        <a class="cta-btn" href="{% url 'centremedical:reservation_appointment' %}">Réserver Maintenant</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.appointment-cta {
+  padding: 80px 0;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+}
+.appointment-cta h2 {
+  color: white;
+  font-size: 2.5rem;
+  margin-bottom: 20px;
+}
+.appointment-cta p {
+  color: rgba(255,255,255,0.9);
+  font-size: 1.1rem;
+  margin-bottom: 30px;
+}
+.cta-btn {
+  display: inline-block;
+  padding: 15px 40px;
+  background: white;
+  color: #667eea;
+  border-radius: 50px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: all 0.3s;
+}
+.cta-btn:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+}
+</style>
+{% endblock %}

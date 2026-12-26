@@ -1,0 +1,247 @@
+{% comment %}DÉTAIL D'UN EXAMEN RÉALISÉ + VISIONNEUSE D'IMAGE (tâche 74).
+
+UN SEUL composant pour les écrans qui doivent RELIRE un résultat : l'onglet
+« Patients examinés » du laboratoire et de l'imagerie, et l'écran « Examens » du
+médecin. En écrire un second aurait fait diverger l'affichage — et surtout, la
+visionneuse d'image n'aurait existé que d'un côté.
+
+LECTURE SEULE : aucun champ de saisie ici. Corriger un résultat appartient au
+poste qui l'a produit (`#modalSaisirResultat`, à l'écran du laboratoire) : cette
+fenêtre ne sert qu'à lire, et ne peut donc pas modifier un compte rendu.
+
+`ouvrirDetailExamen(d)` reçoit une ligne au format de `_ligne_examen_labo` — la
+forme COMMUNE rendue par `getExamenLabo` et `labo/examens-patient`.
+
+À inclure dans le bloc `script`, pour s'exécuter après jQuery.
+{% endcomment %}
+<div class="modal fade" id="modalDetailExamen" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title"><i class="fa fa-file-medical-alt"></i> Détail de l'examen</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"
+                        data-bs-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="card bg-light mb-3">
+                    <div class="card-body py-2">
+                        <div class="row">
+                            <div class="col-md-6 mb-1"><strong>Patient :</strong> <span id="detExPatient">—</span></div>
+                            <div class="col-md-6 mb-1"><strong>Examen :</strong> <span id="detExExamen">—</span></div>
+                            {% comment %}MÉDECIN DEMANDEUR : le prescripteur. Il figure
+                            aussi dans la liste du poste — la fenêtre le rappelle,
+                            parce qu'un résultat se relit rarement sans savoir qui
+                            avait demandé l'examen, ni pourquoi.{% endcomment %}
+                            <div class="col-md-6 mb-1"><strong>Médecin demandeur :</strong> <span id="detExMedecin">—</span></div>
+                            <div class="col-md-6 mb-1"><strong>Origine :</strong> <span id="detExOrigine">—</span></div>
+                            <div class="col-md-6 mb-1"><strong>Demandé le :</strong> <span id="detExDate">—</span></div>
+                            <div class="col-md-6 mb-1"><strong>Statut :</strong> <span id="detExStatut">—</span></div>
+                            <div class="col-md-6 mb-1"><strong>Validé par :</strong> <span id="detExValide">—</span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-group mb-2">
+                    <label class="mb-0">Commentaire du médecin</label>
+                    <div class="border rounded bg-white p-2" id="detExComment"
+                         style="min-height:38px; white-space:pre-wrap;">—</div>
+                </div>
+
+                {% comment %}BUT DE L'EXAMEN (tâche 96, §3) — à côté du commentaire,
+                parce que le Laboratoire et l'Imagerie doivent comprendre DEUX choses
+                différentes : COMMENT prélever (« à jeun », « sous antibiotiques »)
+                et CE QUE le médecin cherche à vérifier (« éliminer une anémie »).
+                Les confondre dans un seul bloc obligerait à démêler les deux à la
+                lecture.
+
+                La valeur vient de la DEMANDE enregistrée (`ExamEffectuez.but`), par
+                la clé `but` du détail. Une demande antérieure au champ affiche une
+                mention explicite plutôt qu'un vide : le laboratoire doit pouvoir
+                distinguer « le médecin n'a rien écrit » de « l'information a été
+                perdue ».{% endcomment %}
+                <div class="form-group mb-2">
+                    <label class="mb-0">But de l'examen</label>
+                    <div class="border rounded bg-white p-2" id="detExBut"
+                         style="min-height:38px; white-space:pre-wrap;">—</div>
+                </div>
+
+                <div class="form-group mb-2">
+                    <label class="mb-0">Résultats</label>
+                    <div class="border rounded bg-white p-2" id="detExResultat"
+                         style="min-height:60px; white-space:pre-wrap;">—</div>
+                </div>
+
+                <div class="form-group mb-2">
+                    <label class="mb-0">Conclusion / interprétation</label>
+                    <div class="border rounded bg-white p-2" id="detExInterpretation"
+                         style="min-height:38px; white-space:pre-wrap;">—</div>
+                </div>
+
+                {% comment %}PIÈCE JOINTE / IMAGE (§11). Le bouton s'adapte au FICHIER
+                RÉEL : une image s'ouvre dans la visionneuse, un PDF ou un document
+                s'ouvre dans un onglet — le libellé le dit, plutôt que de promettre
+                une image qui n'en est pas une. Rien n'est téléchargé ni remplacé.{% endcomment %}
+                <div id="detExImageBloc" class="d-none">
+                    <button type="button" class="btn btn-outline-primary" id="detExImageBouton">
+                        <i class="fa fa-image"></i> Voir l'image
+                    </button>
+                </div>
+            </div>
+            <div class="modal-footer">
+                {% comment %}IMPRIMER DEPUIS LA FENÊTRE DE DÉTAIL (tâche 109, §3.C).
+
+                « Cette distinction doit être appliquée dans TOUTES les interfaces
+                concernées du médecin classique. » Le composant étant PARTAGÉ —
+                consultation, écran du laboratoire, onglet « Examens » —, un seul
+                bouton ici les couvre toutes, et elles ne peuvent pas diverger.
+
+                LE BOUTON EST MASQUÉ PAR DÉFAUT : il n'apparaît qu'une fois la
+                famille connue, et prend alors le libellé du document qu'il ouvre.
+                Un examen dont la famille n'est pas déterminée n'offre donc pas
+                d'impression — mieux vaut aucun bouton qu'un bouton qui imprime
+                le mauvais document.{% endcomment %}
+                <a class="btn btn-danger d-none" id="detExRapportImagerie"
+                   target="_blank" rel="noopener">
+                    <i class="fa fa-file-pdf-o"></i> Rapport d'imagerie
+                </a>
+                <button type="button" class="btn btn-warning d-none" id="detExImprimerBouton">
+                    <i class="fa fa-print"></i> <span id="detExImprimerLibelle">Imprimer</span>
+                </button>
+                <button type="button" class="btn btn-secondary" data-dismiss="modal"
+                        data-bs-dismiss="modal">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% comment %}VISIONNEUSE D'IMAGE — l'image est AFFICHÉE, jamais remplacée ni
+téléchargée d'office ; le lien ouvre la taille réelle dans un nouvel onglet,
+qui reste le seul moyen de zoomer sans imposer une bibliothèque de plus.{% endcomment %}
+<div class="modal fade" id="modalImage" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-xl" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title"><i class="fa fa-image"></i> Image de l'examen</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"
+                        data-bs-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body text-center bg-light">
+                <img id="modalImageImg" src="" alt="Image de l'examen"
+                     style="max-width:100%; max-height:70vh;">
+            </div>
+            <div class="modal-footer">
+                <a href="#" id="modalImageLien" target="_blank" rel="noopener"
+                   class="btn btn-outline-primary">
+                    <i class="fa fa-expand"></i> Ouvrir en taille réelle
+                </a>
+                <button type="button" class="btn btn-secondary" data-dismiss="modal"
+                        data-bs-dismiss="modal">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// AFFICHAGE DU DÉTAIL — les valeurs viennent de la base (nom, résultat,
+// interprétation) : elles sont posées par `.text()`, qui ÉCHAPPE, et non
+// concaténées dans du HTML.
+window.ouvrirDetailExamen = function (d) {
+    d = d || {};
+    $('#detExPatient').text(d.patient || '—');
+    $('#detExExamen').text(d.nom_examen || '—');
+    $('#detExMedecin').text(d.medecin || '—');
+
+    var origine = (d.passage ? 'Venue du ' + d.passage : '');
+    if (d.etape) { origine += (origine ? ' — ' : '') + d.etape; }
+    $('#detExOrigine').text(origine || '—');
+
+    $('#detExDate').text(d.demande_le || '—');
+    $('#detExComment').text(d.com || 'Aucun commentaire du médecin.');
+    // Une demande ANTÉRIEURE au champ n'a pas de but : on le DIT, plutôt que
+    // d'afficher un cadre vide que le laboratoire prendrait pour une saisie
+    // perdue.
+    $('#detExBut').text(d.but || 'Aucun but précisé pour cette demande.');
+    $('#detExResultat').text(d.resultat || '—');
+    $('#detExInterpretation').text(d.interpretation || '—');
+
+    var badges = {REALISE: 'badge-success', EN_COURS: 'badge-warning',
+                  DEMANDE: 'badge-secondary'};
+    $('#detExStatut').html('<span class="badge ' + (badges[d.statut] || 'badge-secondary')
+                           + '"></span>')
+                       .find('span').text(d.statut_libelle || d.statut || '—');
+
+    var valide = d.valide_par || '';
+    if (d.valide_le) { valide += (valide ? ' — ' : '') + d.valide_le; }
+    $('#detExValide').text(valide || '—');
+
+    var $bloc = $('#detExImageBloc');
+    if (d.fichier) {
+        // Image ou document ? Le libellé et le geste en dépendent.
+        var estImage = /\.(jpe?g|png|gif|webp|bmp)$/i.test(d.fichier);
+        $('#detExImageBouton')
+            .data('url', d.fichier)
+            .data('image', estImage ? 1 : 0)
+            .html('<i class="fa ' + (estImage ? 'fa-image' : 'fa-paperclip') + '"></i> '
+                  + (estImage ? "Voir l'image" : "Ouvrir la pièce jointe"));
+        $bloc.removeClass('d-none');
+    } else {
+        $bloc.addClass('d-none');
+    }
+
+    // LE BOUTON D'IMPRESSION SUIT LA FAMILLE (tâche 109, §3.C).
+    //
+    // Laboratoire -> le compte rendu biologique du laboratoire (même vue que
+    // celle de son poste). Imagerie -> la fiche d'examens prescrits, dont la
+    // présentation ne change pas. La famille vient de la LIGNE (`d.famille`,
+    // servie par `_ligne_examen_labo`) : elle n'est pas recalculée ici, où le
+    // catalogue n'est pas chargé et où la règle finirait par diverger.
+    var $rapport = $('#detExRapportImagerie');
+    if (d.rapport_imagerie_url) {
+        $rapport.attr('href', d.rapport_imagerie_url).removeClass('d-none');
+    } else {
+        $rapport.addClass('d-none').attr('href', '');
+    }
+
+    var $btn = $('#detExImprimerBouton');
+    var fiche = "{% url 'centremedical:imprimer_examen' 'PLACEHOLDER' %}";
+    var compte = "{% url 'centremedical:rapport_labo_pdf' 'PLACEHOLDER' %}";
+    $btn.data('url', '');
+    if (d.code && d.famille === 'LABORATOIRE') {
+        $btn.data('url', compte.replace('PLACEHOLDER', encodeURIComponent(d.code)))
+            .removeClass('d-none');
+        // « LABO » ET NON « Compte rendu du laboratoire » (tâche 112, §4) : le
+        // même mot que la colonne Impression de l'onglet Examens, pour que le
+        // médecin reconnaisse le document d'un écran à l'autre.
+        $('#detExImprimerLibelle').text('Labo');
+    } else if (d.code && d.famille === 'IMAGERIE') {
+        $btn.data('url', fiche.replace('PLACEHOLDER', encodeURIComponent(d.code)))
+            .removeClass('d-none');
+        $('#detExImprimerLibelle').text("Imprimer l'examen prescrit");
+    } else {
+        $btn.addClass('d-none');
+    }
+
+    $('#modalDetailExamen').modal('show');
+};
+
+$(document).on('click', '#detExImprimerBouton', function () {
+    var url = $(this).data('url');
+    if (url) { window.open(url, '_blank'); }
+});
+
+$(document).on('click', '#detExImageBouton', function () {
+    var url = $(this).data('url');
+    if (!url) { return; }
+    if ($(this).data('image')) {
+        $('#modalImageImg').attr('src', url);
+        $('#modalImageLien').attr('href', url);
+        $('#modalImage').modal('show');
+    } else {
+        window.open(url, '_blank', 'noopener');
+    }
+});
+</script>

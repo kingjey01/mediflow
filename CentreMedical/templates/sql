@@ -1,0 +1,238 @@
+
+SELECT DISTINCT    
+     '' as qte,
+      
+        '' as dateop,
+        '' as pslg,
+        '' AS nom,
+        '' AS sexe,
+        '' as date_nais,
+        '' as etatcivil,
+        '' as adresse,
+	 '' as diagnostique,
+	 '' as examen, 
+	 '' as val_normal,
+	
+	  '' as resultat,
+	'' as designation,
+	CAST(CentreMedical_consultation.created_at AS DATE) AS date_,
+	CentreMedical_consultation.poids,
+	CentreMedical_consultation.temperature as temp,
+	CentreMedical_consultation.tention,
+	'A' as rupture
+FROM CentreMedical_patient  
+	LEFT JOIN "CentreMedical_consultation" ON  CentreMedical_patient.id  =  CentreMedical_consultation.patient_id
+	WHERE CentreMedical_patient.id =  40089
+union
+SELECT DISTINCT      
+        '' as qte,
+      
+        '' as dateop,
+        '' as pslg,
+        CentreMedical_patient.nom AS nom,
+        CentreMedical_patient.sexe AS sexe,
+        CentreMedical_patient.date_nais,
+        CentreMedical_patient.etatcivil,
+        CentreMedical_patient.adresse,
+	 CentreMedical_diagnostique.diagnostique,
+	 '' as examen, 
+	  '' as val_normal,
+	 
+	  '' as resultat,
+	'' as designation,
+	CAST(CentreMedical_diagnostique.created_at AS DATE) AS date_,
+	'' as tention,
+	 '' as poids,
+	'' as temp,
+	'B' as rupture
+FROM CentreMedical_patient
+	LEFT JOIN "CentreMedical_diagnostique" ON  CentreMedical_patient.id =  CentreMedical_diagnostique.patient_id
+	WHERE CentreMedical_patient.id =  40089
+union
+
+SELECT DISTINCT 
+        '' as qte,
+      
+        '' as dateop,
+        '' as pslg,
+        '' AS nom,
+        '' AS sexe,
+        '' as date_nais,
+        '' as etatcivil,
+        '' as adresse,
+	'' as diagnostique,
+		 CentreMedical_examens.examen,
+	 CentreMedical_examens.val_normal,
+
+	 CentreMedical_resultatpatient.resultat,
+	'' as designation,
+	CAST(CentreMedical_exameffectuez.created_at AS DATE) AS date_,
+	'' as tention,
+	 '' as poids,
+	'' as temp,
+	'C' as rupture
+FROM  CentreMedical_exameffectuez
+	LEFT JOIN "CentreMedical_patient" ON  CentreMedical_exameffectuez.patient_id  =  40089
+	LEFT JOIN "CentreMedical_examens" ON  CentreMedical_exameffectuez.examen_id  =  CentreMedical_examens.id
+	LEFT JOIN "CentreMedical_resultatpatient" ON  CentreMedical_exameffectuez.id  =  CentreMedical_resultatpatient.examEffect_id
+	WHERE CentreMedical_patient.id =  40089
+union 
+
+SELECT DISTINCT 
+        gestionstock_etatbesoin.qte,
+      
+       CAST(gestionstock_etatbesoin.dateop AS DATE) as dateop,
+        gestionstock_etatbesoin.pslg,
+        '' AS nom,
+        '' AS sexe,
+        '' as date_nais,
+        '' as etatcivil,
+        '' as adresse,
+	'' as diagnostique,
+		'' as examen, 
+	  '' as val_normal,
+	 '' as resultat,
+	"FARTICLE"."DESIGNATION",
+	'' AS date_,
+	'' as tention,
+	 '' as poids,
+	'' as temp,
+	'D' as rupture
+FROM  gestionstock_etatbesoin
+	LEFT JOIN "FARTICLE" ON  gestionstock_etatbesoin.article_id = "FARTICLE"."ARTICLE" 
+	LEFT JOIN "CentreMedical_patient" ON CAST(gestionstock_etatbesoin.location_id AS BIGINT)  = 40089
+	WHERE CentreMedical_patient.id =  40089
+order by rupture
+
+
+------------------rapport
+
+SELECT DISTINCT 
+     gestionstock_etatbesoin.*,
+	 CentreMedical_patient.*,
+	 '' as diagnostique,
+	 0 as id,
+	 '' as examen, 
+	 '' as val_normal,
+	  '' as code,
+	  '' as resultat,
+	'' as locationd,
+	'' as designation,
+	CAST(CentreMedical_consultation.created_at AS DATETIME) AS date_,
+	CentreMedical_consultation.poids,
+	CentreMedical_consultation.temperature as temp,
+	CentreMedical_consultation.tention,
+	'A' as rupture
+FROM gestionstock_etatbesoin  
+	LEFT JOIN "CentreMedical_patient" ON CAST(gestionstock_etatbesoin.location_id AS BIGINT)  = CentreMedical_patient.id
+	LEFT JOIN "CentreMedical_consultation" ON  CentreMedical_patient.id  =  CentreMedical_consultation.patient_id
+	WHERE CentreMedical_patient.id =  $P{id_patient}
+union
+SELECT DISTINCT 
+     gestionstock_etatbesoin.*,
+	 CentreMedical_patient.*,
+	 CentreMedical_diagnostique.diagnostique,
+	 0 as id,
+	 '' as examen, 
+	  '' as val_normal,
+	   '' as code,
+	  '' as resultat,
+	(select d.designation from FLOCATION as d where d.location=gestionstock_etatbesoin.location_id) as locationd,
+	"FARTICLE"."DESIGNATION",
+	CAST(CentreMedical_diagnostique.created_at AS DATETIME) AS date_,
+	'' as tention,
+	 0 as poids,
+	0 as temp,
+	'B' as rupture
+FROM gestionstock_etatbesoin
+	LEFT JOIN "FARTICLE" ON  gestionstock_etatbesoin.article_id = "FARTICLE"."ARTICLE" 
+	LEFT JOIN "CentreMedical_patient" ON CAST(gestionstock_etatbesoin.location_id AS BIGINT)  = CentreMedical_patient.id
+	LEFT JOIN "CentreMedical_diagnostique" ON  CentreMedical_patient.id =  CentreMedical_diagnostique.patient_id
+	WHERE CentreMedical_patient.id =  $P{id_patient}
+union
+SELECT DISTINCT 
+     gestionstock_etatbesoin.*,
+	 CentreMedical_patient.*,
+	 '' as diagnostique,
+	 CentreMedical_exameffectuez.id,
+	 CentreMedical_examens.examen,
+	 CentreMedical_examens.val_normal,
+	  '' as code,
+	 CentreMedical_resultatpatient.resultat,
+	'' as locationd,
+	'' as designation,
+	CAST(CentreMedical_exameffectuez.created_at AS DATETIME) AS date_,
+	0 as poids,
+	0 as temp,
+	'' as tention,
+	'C' as rupture
+FROM gestionstock_etatbesoin  
+   LEFT JOIN "CentreMedical_patient" ON CAST(gestionstock_etatbesoin.location_id AS BIGINT)  = CentreMedical_patient.id
+	LEFT JOIN "CentreMedical_exameffectuez" ON  CentreMedical_exameffectuez.patient_id  =  CentreMedical_patient.id
+	LEFT JOIN "CentreMedical_examens" ON  CentreMedical_exameffectuez.examen_id  =  CentreMedical_examens.id
+	LEFT JOIN "CentreMedical_resultatpatient" ON CentreMedical_exameffectuez.code = CentreMedical_resultatpatient.code
+	WHERE CentreMedical_patient.id =   $P{id_patient} 
+union
+SELECT DISTINCT 
+     gestionstock_etatbesoin.*,
+	 CentreMedical_patient.*,
+	 '' as diagnostique,
+	  0 as id,
+	 '' as examen, 
+	  '' as val_normal,
+	  '' as code,
+	  '' as resultat,
+	(select d.designation from FLOCATION as d where d.location=gestionstock_etatbesoin.location_id) as locationd,
+	"FARTICLE"."DESIGNATION",
+	'' AS date_,
+	0 as poids,
+	0 as temp,
+	'' as tention,
+	'D' as rupture
+FROM gestionstock_etatbesoin
+	LEFT JOIN "FARTICLE" ON  gestionstock_etatbesoin.article_id = "FARTICLE"."ARTICLE" 
+	LEFT JOIN "CentreMedical_patient" ON CAST(gestionstock_etatbesoin.location_id AS BIGINT)  = CentreMedical_patient.id
+	WHERE CentreMedical_patient.id =   $P{id_patient} 
+ORDER BY ruptu
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+> Get more help at https://help.gradle.org.
+==============================================================================
+
+BUILD FAILED in 31m 33s
+[!] Gradle threw an error while downloading artifacts from the network.
+
+($F{rupture}.equals( "A" ))?"Signes Vitaux":($F{rupture}.equals( "B" ))?"Consultation":($F{rupture}.equals( "C" ))?"Examens":($F{rupture}.equals( "D" ))?"Ordonance":""
+
+
+* What went wrong:
+Could not dispatch a message to the daemon.
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights.
+
+* Get more help at https://help.gradle.org
+[!] Gradle threw an error while downloading artifacts from the network.
+Retrying Gradle Build: #1, wait time: 100ms
+
+Exited.
+Flutter: Running Gradle task 'assembleDebug'...
+Flutter: Running Gradle task 'assembleDebug'...
+Launching lib\main.dart on SM J500F in debug mode...
+Exception in thread "main" java.lang.RuntimeException: Timeout of 120000 reached waiting for exclusive access to file: C:\Users\HP\.gradle\wrapper\dists\gradle-7.5-all\6qsw290k5lz422uaf8jf6m7co\gradle-7.5-all.zip
+	at org.gradle.wrapper.ExclusiveFileAccessManager.access(ExclusiveFileAccessManager.java:61)
+	at org.gradle.wrapper.Install.createDist(Install.java:48)
+	at org.gradle.wrapper.WrapperExecutor.execute(WrapperExecutor.java:128)
+	at org.gradle.wrapper.GradleWrapperMain.main(GradleWrapperMain.java:61)
+[!] Gradle threw an error while downloading artifacts from the network.
+Retrying Gradle Build: #1, wait time: 100ms
+Exception in thread "main" java.lang.RuntimeException: Timeout of 120000 reached waiting for exclusive access to file: C:\Users\HP\.gradle\wrapper\dists\gradle-7.5-all\6qsw290k5lz422uaf8jf6m7co\gradle-7.5-all.zip
+	at org.gradle.wrapper.ExclusiveFileAccessManager.access(ExclusiveFileAccessManager.java:61)
+	at org.gradle.wrapper.Install.createDist(Install.java:48)
+	at org.gradle.wrapper.WrapperExecutor.execute(WrapperExecutor.java:128)
+	at org.gradle.wrapper.GradleWrapperMain.main(GradleWrapperMain.java:61)
+[!] Gradle threw an error while downloading artifacts from the network.

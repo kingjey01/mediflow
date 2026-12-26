@@ -1,0 +1,802 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% comment %}TÂCHES 97/98/99 — ÉCRAN DE L'AFFECTATEUR D'IMAGERIE.
+
+Réservé au poste actif `AFFECTATION_IMAGERIE`. La vue ET les endpoints
+revalident le poste à chaque appel : ce gabarit n'est pas la protection.
+
+UNE CARTE PAR PATIENT (tâche 99, §1). La carte porte le nom du patient UNE
+SEULE FOIS, puis la liste de TOUS ses examens — quatre ou cinq compris. Chaque
+examen garde les SIENS : son badge d'état, son spécialiste affecté, son urgence et
+son commentaire. Une nouvelle carte n'apparaît que pour un AUTRE patient.
+
+PLEINE LARGEUR, EMPILÉES VERTICALEMENT — décision revue par l'utilisateur, qui a
+écarté le slider horizontal un temps envisagé. Chaque carte occupe toute la
+largeur de la page, les cartes s'empilent, et l'écran en montre TROIS par page :
+c'est le lot demandé au serveur (`LOT_CARTES_IMAGERIE`), les trois suivantes se
+chargeant en atteignant le bas de la page. La recherche, les filtres et la
+pagination du serveur sont conservés tels quels.
+
+AFFECTATION EN AJAX (tâche 99, §3). L'ancienne soumission rechargeait l'écran
+sans rien confirmer ; l'écriture aboutissait pourtant. L'écran envoie donc par
+AJAX et AFFICHE ce que le serveur répond — succès ou refus, texte compris.
+{% endcomment %}
+
+{% block style %}
+    {{ block.super }}{% comment %}TÂCHE 134 — conserve `select2.min.css` du parent ; sans lui, Select2 s'initialise sans style.{% endcomment %}
+    <style>
+        /* --- PLEINE LARGEUR, VERTICALEMENT (tâche 99, révision) ---
+           Le slider horizontal est abandonné : chaque carte occupe toute la
+           largeur de la page et les cartes s'empilent. L'écran en montre TROIS
+           par page — c'est le lot demandé au serveur (`LOT_CARTES_IMAGERIE`) —
+           et la suite se charge en atteignant le bas. */
+        .aff-piste { display: block; }
+        .aff-item { width: 100%; margin-bottom: 1rem; }
+
+        .aff-carte { border-left: 4px solid #4A6FA5; width: 100%; }
+        .aff-carte.aff-tout-affecte { border-left-color: #28a745; }
+        .aff-carte.aff-rien-affecte { border-left-color: #6c757d; }
+        .aff-examen { border-top: 1px solid #e9ecef; padding-top: .5rem; margin-top: .5rem; }
+        .aff-examen:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+        .aff-examen.aff-eleve { border-left: 3px solid #dc3545; padding-left: .5rem; }
+        .aff-coupe { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+                     overflow: hidden; word-break: break-word; }
+        .aff-fleche { border: 0; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.2);
+                      border-radius: 50%; width: 38px; height: 38px; line-height: 1; }
+        #affCharge { min-height: 34px; }
+    </style>
+{% endblock %}
+
+{% block title %}
+    <h3><i class="fas fa-tasks text-primary"></i> Imagerie — Affectation</h3>
+    <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Affectation imagerie</li>
+    </ol>
+{% endblock %}
+
+{% block content %}
+{% url 'gestionstock:home' as retour_parent %}
+<div class="mb-2">{% include 'includes/bouton_retour.html' with retour_url=retour_parent %}</div>
+
+<div class="col-12">
+    <div class="alert alert-info d-flex align-items-center" role="alert">
+        <i class="fas fa-tasks fa-2x mr-3"></i>
+        <div>
+            <strong>Affectation des demandes d'imagerie.</strong><br>
+            <small>Confiez chaque examen à un médecin spécialiste, avec son niveau
+            d'urgence et un commentaire. C'est le spécialiste affecté qui saisira le
+            protocole — l'affectation ne vaut pas validation.</small>
+        </div>
+    </div>
+
+    {% if not specialistes %}
+    <div class="alert alert-warning" role="alert">
+        <i class="fas fa-exclamation-triangle"></i>
+        Aucun médecin ne porte le poste <strong>Spécialiste</strong> dans votre
+        société : aucune affectation n'est possible tant qu'un praticien n'a pas
+        reçu ce poste sur son compte.
+    </div>
+    {% endif %}
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 d-flex flex-wrap justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-x-ray"></i> Demandes d'imagerie de votre société
+            </h6>
+            <div>
+                {% comment %}TÂCHE 100, §2 — DEUX GRANDEURS DISTINCTES : le
+                badge « Examens à affecter » compte les LIGNES, celui des
+                patients compte les DOSSIERS. Un patient à quatre examens non
+                affectés reste un seul patient.{% endcomment %}
+                <span class="badge badge-primary">Patients à affecter : <span id="affNbPatients">{{ nb_patients_a_affecter }}</span></span>
+                <span class="badge badge-warning ml-1">Examens à affecter : <span id="affNbSansSpecialiste">{{ nb_sans_specialiste }}</span></span>
+                <span class="badge badge-success ml-1">Affectées : <span id="affNbAffectees">{{ nb_affectees }}</span></span>
+            </div>
+        </div>
+        <div class="card-body">
+
+            <div id="affMessage"></div>
+
+            <ul class="nav nav-pills mb-2" role="tablist">
+                <li class="nav-item">
+                    <a class="nav-link {% if parcours == 'interne' %}active{% endif %}"
+                       href="?parcours=interne">
+                        <i class="fas fa-tasks"></i> Affectations internes
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if parcours == 'externe' %}active{% endif %}"
+                       href="?parcours=externe">
+                        <i class="fas fa-user-plus"></i> Affectations externes
+                    </a>
+                </li>
+            </ul>
+
+            <ul class="nav nav-tabs mb-3" role="tablist">
+                <li class="nav-item">
+                    <a class="nav-link active aff-onglet" href="#" data-onglet="jour">
+                        <i class="fas fa-calendar-day"></i> Examens du jour
+                    </a>
+                </li>
+                {% comment %}TÂCHE 157 — LES DEMANDES QUI ATTENDENT ENCORE UN
+                SPÉCIALISTE, TOUTES DATES CONFONDUES. L'onglet « Jour » ne
+                montre que la date du jour ; une demande non affectée la veille
+                n'y apparaît plus. Le filtre est porté par le serveur
+                (`_filtrer_onglet_imagerie`), pas par l'écran.{% endcomment %}
+                <li class="nav-item">
+                    <a class="nav-link aff-onglet" href="#" data-onglet="a_affecter">
+                        <i class="fas fa-user-plus"></i> Demandes à affecter
+                        <span class="badge badge-warning ml-1">{{ nb_sans_specialiste }}</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link aff-onglet" href="#" data-onglet="historique">
+                        <i class="fas fa-history"></i> Historique
+                    </a>
+                </li>
+            </ul>
+
+            {% comment %}FILTRES EN FLEX, PLUS EN GRILLE (tâche 102, §6).
+
+            Même correction que sur l'écran du spécialiste, et pour la même
+            raison : les colonnes Bootstrap portent des marges négatives, et un
+            contrôle plus large que sa colonne empiète sur le voisin. En
+            `flex-wrap`, le retour à la ligne est automatique et le chevauchement
+            impossible. `min-width: 0` est indispensable sur chaque cellule : sans
+            lui, un contenu large empêche la cellule de rétrécir et repousse la
+            ligne au lieu de se replier.{% endcomment %}
+            <div class="d-flex flex-wrap align-items-end mb-3">
+                <div class="mr-3 mb-2" style="flex: 1 1 240px; min-width: 0;">
+                    <label class="mb-1">Recherche</label>
+                    <input type="text" class="form-control form-control-sm" id="affQ"
+                           placeholder="Patient, médecin ou examen…">
+                </div>
+                {% comment %}TÂCHE 100, §7 — RECHERCHE PAR MÉDECIN DEMANDEUR,
+                EN BASE. Elle ne remplace pas la recherche libre : elle porte
+                sur `ExamEffectuez.user`, le prescripteur, jamais sur le
+                spécialiste affecté.{% endcomment %}
+                <div class="mr-3 mb-2" style="flex: 1 1 200px; min-width: 0;">
+                    <label class="mb-1">Médecin demandeur</label>
+                    <input type="text" class="form-control form-control-sm" id="affDemandeur"
+                           placeholder="Nom du prescripteur…">
+                </div>
+                <div class="mr-3 mb-2" style="flex: 1 1 200px; min-width: 0;">
+                    <label class="mb-1">Spécialiste</label>
+                    <select class="form-control form-control-sm" id="affFiltreSpecialiste" data-select2="no">
+                        <option value="">Tous</option>
+                        {% for m in specialistes %}
+                        <option value="{{ m.id }}">Dr {{ m.nom }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mr-3 mb-2" style="flex: 0 1 160px; min-width: 0;">
+                    <label class="mb-1">Statut</label>
+                    <select class="form-control form-control-sm" id="affFiltreStatut" data-select2="no">
+                        <option value="">Tous</option>
+                        {% for code, libelle in statuts %}
+                        <option value="{{ code }}">{{ libelle }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mr-3 mb-2" style="flex: 0 1 160px; min-width: 0;">
+                    <label class="mb-1">Urgence</label>
+                    <select class="form-control form-control-sm" id="affFiltreUrgence" data-select2="no">
+                        <option value="">Toutes</option>
+                        {% for code, libelle in urgences %}
+                        <option value="{{ code }}">{{ libelle }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="mb-2 ml-auto">
+                    <button type="button" class="btn btn-outline-secondary btn-sm text-nowrap"
+                            id="affReinit" title="Réinitialiser les filtres">
+                        <i class="fa fa-times"></i> Réinitialiser
+                    </button>
+                </div>
+            </div>
+
+            {% comment %}LE FORMULAIRE N'EST PLUS SOUMIS (tâche 99, §3) : il sert de
+            conteneur de champs, et c'est l'AJAX qui envoie. On garde un
+            `csrf_token` — c'est lui que le JavaScript reprend.{% endcomment %}
+            <form id="affForm" onsubmit="return false;">
+                {% csrf_token %}
+                {% comment %}BARRE DE SÉLECTION (remise à la demande).
+
+                ELLE NE PORTE QUE LA SÉLECTION, et c'est voulu : les sélecteurs de
+                spécialiste et d'urgence y figuraient aussi, mais ils DOUBLAIENT
+                la barre de filtres juste au-dessus — deux contrôles pour la même
+                valeur, dont l'un filtrait la liste et l'autre préparait
+                l'affectation. Deux rôles sous une même apparence : de quoi
+                croire qu'un filtre affectait. Ils sont donc retirés, et le
+                spécialiste de chaque examen se choisit là où il s'applique — dans
+                sa propre ligne.
+
+                L'ENVOI À LOT RESTE ENTIER : cocher ici, puis « Affecter la
+                sélection » transmet TOUS les examens cochés en un seul appel.
+                Chaque ligne devant porter son spécialiste, le serveur le
+                rappelle si l'une d'elles en manque.{% endcomment %}
+                <div class="d-flex align-items-center flex-wrap mb-2">
+                    <button type="button" class="btn btn-outline-primary btn-sm mr-3"
+                            id="affToutSelectionner">
+                        <i class="fa fa-check-square"></i> Tout sélectionner
+                    </button>
+                    <small class="text-muted">
+                        <span id="affNbCoches">0</span> examen(s) coché(s) sur cette page
+                    </small>
+                </div>
+
+                <div class="aff-piste" id="affPiste"></div>
+                <div id="affCharge" class="text-center text-muted py-2"></div>
+
+                <button type="button" class="btn btn-primary mt-2" id="affValiderBtn">
+                    <i class="fa fa-check"></i> Affecter la sélection
+                </button>
+                <span class="text-muted ml-2"><small>
+                    Seuls les examens cochés sont enregistrés.
+                </small></span>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Fenêtre : texte complet d'une demande -->
+<div class="modal fade" id="affDetailModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="fa fa-eye"></i>
+                    Examen — <span id="affDetailTitre">—</span></h5>
+                <button type="button" class="close text-white" data-dismiss="modal"
+                        aria-label="Fermer" onclick="$('#affDetailModal').modal('hide');">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body" id="affDetailCorps"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal"
+                        onclick="$('#affDetailModal').modal('hide');">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+{{ specialistes|json_script:"aff-specialistes" }}
+{{ urgences_json|json_script:"aff-urgences" }}
+<script>
+// =============================================================================
+// ÉTAT DU SLIDER ET DU CHARGEMENT (tâches 98/99)
+// =============================================================================
+//
+// L'état vit ici et n'est JAMAIS reconstruit depuis le DOM : `offset` dit où
+// reprendre, `suivant` s'il reste des cartes, `chargement` empêche deux
+// demandes simultanées. C'est ce qui évite les doublons — un observateur de
+// défilement se déclenche plusieurs fois pendant un même chargement.
+// LECTURE DÉFENSIVE DU JSON INTÉGRÉ. `JSON.parse(null.textContent)` lève une
+// TypeError qui emporte TOUT le script : plus de cartes, plus d'onglets, plus
+// rien — le symptôme exact constaté. Une balise absente ou illisible rend
+// désormais une liste vide, et l'écran continue de fonctionner.
+function affJson(id) {
+    var elt = document.getElementById(id);
+    if (!elt) { return []; }
+    try {
+        return JSON.parse(elt.textContent) || [];
+    } catch (e) {
+        return [];
+    }
+}
+
+var AFF = {
+    offset: 0,
+    suivant: true,
+    chargement: false,
+    onglet: 'jour',
+    parcours: '{{ parcours|default:"interne" }}',
+    donnees: {},     // id de demande -> données du dernier lot reçu
+    specialistes: affJson('aff-specialistes'),
+    urgences: affJson('aff-urgences')
+};
+
+// TOUTE ERREUR EST MONTRÉE, JAMAIS AVALÉE. Un écran qui reste vide sans rien
+// dire oblige à ouvrir la console du navigateur pour savoir pourquoi ; il doit
+// dire lui-même ce qui l'empêche de fonctionner.
+function affErreurFatale(e) {
+    var où = (e && e.message) ? e.message : e;
+    if (window.console && window.console.error) { window.console.error(e); }
+    var zone = document.getElementById('affMessage');
+    if (zone) {
+        zone.innerHTML = '<div class="alert alert-danger py-2 mb-2">'
+            + '<strong>L\'écran n\'a pas pu s\'initialiser.</strong> '
+            + 'Erreur : ' + $('<div>').text(où).html()
+            + '</div>';
+    }
+}
+
+function affEsc(valeur) {
+    return $('<div>').text(valeur == null ? '' : valeur).html();
+}
+
+function affParametres() {
+    return {
+        onglet: AFF.onglet,
+        parcours: AFF.parcours,
+        q: $('#affQ').val() || '',
+        demandeur: $('#affDemandeur').val() || '',
+        specialiste: $('#affFiltreSpecialiste').val() || '',
+        statut: $('#affFiltreStatut').val() || '',
+        urgence: $('#affFiltreUrgence').val() || '',
+        offset: AFF.offset,
+        limit: {{ lot }}
+    };
+}
+
+function affMessage(texte, classe) {
+    $('#affMessage').empty().append(
+        $('<div>').addClass('alert alert-' + classe + ' py-2 mb-2')
+                  .append($('<i>').addClass('fa fa-info-circle mr-1'),
+                          $('<span>').text(texte)));
+}
+
+// ===== Construction d'un examen, à l'intérieur de la carte du patient ========
+function affTexteCoupe(valeur) {
+    var texte = valeur || '—';
+    return $('<div>').addClass('aff-coupe small text-muted').attr('title', texte)
+                     .text(texte);
+}
+
+// LE BADGE D'ÉTABLISSEMENT (tâche 105, §2) : Interne ou Externe.
+//
+// EXTERNE EST EN ORANGE, ET C'EST VOULU : un examen confié à un prestataire
+// extérieur ne repartira pas par le laboratoire du centre, et l'affectateur doit
+// le repérer sans avoir à lire. « Interne » reste discret — c'est le cas courant,
+// et le signaler aussi fort ne distinguerait plus rien.
+//
+// La valeur vient du SERVEUR (`etablissement_libelle`, calculé depuis le
+// référentiel), jamais d'une traduction faite ici : un code inconnu afficherait
+// sinon un libellé inventé.
+function affBadgeEtablissement(d) {
+    var externe = (d.etablissement === 'EXTERNE');
+    return $('<span>')
+        .addClass('badge ' + (externe ? 'badge-warning' : 'badge-info'))
+        .attr('title', externe
+            ? 'Examen confié à un prestataire extérieur'
+            : 'Examen réalisé dans le centre')
+        .text(d.etablissement_libelle || (externe ? 'Externe' : 'Interne'));
+}
+
+function affBlocExamen(d) {
+    AFF.donnees[d.id] = d;
+
+    // LE VERROU, VU PAR L'ÉCRAN (tâche 100, §2). Le serveur reste seul juge —
+    // il refuse de toute façon à l'écriture — mais on ne propose pas un geste
+    // qu'il rejettera : les contrôles sont désactivés et la raison est écrite.
+    var verrouille = (d.modifiable === false);
+
+    var $bloc = $('<div>').addClass('aff-examen').attr('data-demande', d.id);
+    if (d.urgence === 'ELEVE') { $bloc.addClass('aff-eleve'); }
+
+    // En-tête de l'examen : case + nom + BADGE DE STATUT (conservé, §1).
+    var $tete = $('<div>').addClass('custom-control custom-checkbox');
+    $tete.append($('<input>').attr({type: 'checkbox', id: 'aff-case-' + d.id,
+                                    name: 'demandes[]', value: d.id})
+                             .addClass('custom-control-input aff-case')
+                             .prop('disabled', verrouille),
+                 $('<label>').addClass('custom-control-label')
+                             .attr('for', 'aff-case-' + d.id)
+                             .append($('<strong>').text(d.examen || '—'),
+                                     ' ',
+                                     $('<span>').addClass('badge ' + d.badge_classe)
+                                                .text(d.badge),
+                                     ' ',
+                                     // ÉTABLISSEMENT (tâche 105, §2) — INTERNE ou
+                                     // EXTERNE, À CÔTÉ DU STATUT : l'affectateur
+                                     // doit le voir avant de confier l'examen, car
+                                     // un examen EXTERNE ne part pas au laboratoire
+                                     // du centre. Un second badge, donc, et non une
+                                     // ligne de plus — l'information se lit d'un
+                                     // coup d'œil, comme le statut.
+                                     affBadgeEtablissement(d)));
+    $bloc.append($tete);
+
+    if (verrouille) {
+        $bloc.append($('<div>').addClass('small text-muted mb-1')
+            .append($('<i>').addClass('fa fa-lock mr-1'),
+                    $('<span>').text("Prise en charge par le spécialiste — "
+                                     + "réaffectation impossible.")));
+    }
+
+    // LE MÉDECIN DEMANDEUR, VISIBLE SUR LA CARTE (tâche 100, §6).
+    //
+    // C'est le PRESCRIPTEUR (`ExamEffectuez.user`), pas le spécialiste affecté :
+    // les deux personnes sont distinctes dès qu'un médecin demande un examen
+    // qu'un confrère réalise. On l'affiche en badge, avec le style des badges
+    // existants, sans toucher au reste de la carte.
+    if (d.demandeur) {
+        $bloc.append($('<div>').addClass('mt-1')
+            .append($('<span>').addClass('badge badge-light')
+                                .text('Demandeur : ' + d.demandeur)));
+    }
+
+    // LE SPÉCIALISTE AFFECTÉ, VISIBLE SANS OUVRIR LES DÉTAILS (tâche 99, §1).
+    if (d.specialiste) {
+        $bloc.append($('<div>').addClass('small text-success')
+                               .append($('<i>').addClass('fa fa-user-md mr-1'),
+                                       $('<span>').text('Dr ' + d.specialiste)));
+    } else {
+        $bloc.append($('<div>').addClass('small text-muted')
+                               .text("Pas encore affecté"));
+    }
+
+    $bloc.append($('<div>').addClass('mt-1')
+        .append($('<span>').addClass('text-muted small').text('Clinique : '),
+                affTexteCoupe(d.commentaire_clinique)));
+    $bloc.append($('<div>')
+        .append($('<span>').addClass('text-muted small').text('But : '),
+                affTexteCoupe(d.but)));
+
+    var $sel = $('<select>').addClass('form-control form-control-sm mt-1')
+                            .attr('name', 'specialiste[' + d.id + ']')
+                            .attr('data-select2', 'no');
+    $sel.append($('<option>').attr('value', '').text('— Choisir un spécialiste —'));
+    $.each(AFF.specialistes, function (i, m) {
+        var $o = $('<option>').attr('value', m.id)
+                              .text('Dr ' + m.nom + (m.specialite ? ' — ' + m.specialite : ''));
+        if (String(d.specialiste_id) === String(m.id)) { $o.attr('selected', 'selected'); }
+        $sel.append($o);
+    });
+    $bloc.append($sel);
+
+    var $urg = $('<select>').addClass('form-control form-control-sm mt-1')
+                            .attr('name', 'urgence[' + d.id + ']')
+                            .attr('data-select2', 'no');
+    $urg.append($('<option>').attr('value', '').text('— Urgence —'));
+    $.each(AFF.urgences, function (i, u) {
+        var $o = $('<option>').attr('value', u.code).text(u.libelle);
+        if (d.urgence === u.code) { $o.attr('selected', 'selected'); }
+        $urg.append($o);
+    });
+    $bloc.append($urg);
+
+    $bloc.append($('<input>').attr({
+        type: 'text', maxlength: '250', name: 'commentaire[' + d.id + ']',
+        placeholder: "Commentaire d'affectation (optionnel)"
+    }).addClass('form-control form-control-sm mt-1').val(d.commentaire_affectation || ''));
+
+    // TOUT EST DÉSACTIVÉ D'UN COUP quand l'affectation est verrouillée : les deux
+    // sélecteurs ET le commentaire. Le faire ici, après construction, évite
+    // d'oublier un contrôle en en ajoutant un plus tard — c'est exactement
+    // l'oubli qui laisserait une porte ouverte à l'écran.
+    if (verrouille) {
+        $bloc.find('select, input[type="text"]').prop('disabled', true);
+    }
+
+    // CLIC SUR LE BLOC -> texte intégral. On exclut les contrôles : cliquer dans
+    // un sélecteur ne doit pas ouvrir la fenêtre.
+    $bloc.on('click', function (ev) {
+        if ($(ev.target).closest('select, input, button, a, label').length) { return; }
+        affOuvrirDetail(d.id);
+    });
+    return $bloc;
+}
+
+// ===== Une carte = UN patient, tous ses examens (tâche 99, §1) ===============
+function affCartePatient(carte) {
+    var $carte = $('<div>').addClass('card mb-2 aff-carte p-2');
+
+    // L'état de la carte se lit sur les examens RÉELS qu'elle contient.
+    var sansSpecialiste = 0;
+    $.each(carte.demandes, function (i, d) { if (!d.specialiste_id) { sansSpecialiste++; } });
+    if (sansSpecialiste === 0) { $carte.addClass('aff-tout-affecte'); }
+    if (sansSpecialiste === carte.demandes.length) { $carte.addClass('aff-rien-affecte'); }
+
+    // LE NOM DU PATIENT, UNE SEULE FOIS (tâche 99, §1).
+    //
+    // « TOUT CE PATIENT » (remis à la demande) : coche les examens de CETTE
+    // carte, et elle seule. C'est le lot « par patient » que la tâche 97, §2.B,
+    // demande — un patient, plusieurs examens, une seule décision.
+    $carte.append($('<div>').addClass('d-flex justify-content-between align-items-center mb-2')
+        .append($('<strong>').append($('<i>').addClass('fa fa-user mr-1'),
+                                     $('<span>').text(carte.patient || 'Patient inconnu'),
+                                     $('<small>').addClass('text-muted font-weight-normal ml-2')
+                                       .text(carte.demandes[0] ? (carte.demandes[0].patient_age || 'Âge non renseigné') : ''),
+                                     $('<span>').addClass('badge badge-secondary ml-2')
+                                       .text('Catégorie : ' + ((carte.demandes[0] && carte.demandes[0].patient_categorie) || 'Non renseignée')),
+                                     $('<span>').addClass('badge ml-2 ' + ((carte.demandes[0] && carte.demandes[0].origine === 'EXTERNE') ? 'badge-warning' : 'badge-info'))
+                                       .text('Patient : ' + ((carte.demandes[0] && carte.demandes[0].origine_libelle) || 'Interne')))),
+        $('<div>').addClass('d-flex align-items-center flex-wrap').append(
+            $('<span>').addClass('badge badge-light mr-2')
+                      .text(carte.demandes.length + ' examen' + (carte.demandes.length > 1 ? 's' : '')),
+            $('<button>').attr({type: 'button',
+                                'data-patient': carte.patient_id,
+                                title: 'Cocher tous les examens de ce patient'})
+                         .addClass('btn btn-sm btn-outline-primary mr-2 aff-tout-patient')
+                         .append($('<i>').addClass('fa fa-check-square mr-1'),
+                                 $('<span>').text('Tout ce patient')),
+            // TÂCHE 101, §4 — AFFECTER PATIENT PAR PATIENT, SANS DESCENDRE.
+            // Le bouton global obligeait à parcourir toute la liste avant de
+            // valider ; celui-ci agit sur les examens cochés de CETTE carte, avec
+            // le spécialiste, l'urgence et le commentaire déjà choisis sur chaque
+            // ligne. Il ne remplace pas le bouton global : il l'abrège.
+            $('<button>').attr({type: 'button',
+                                title: 'Affecter les examens cochés de ce patient'})
+                         .addClass('btn btn-sm btn-success aff-affecter-carte')
+                         .append($('<i>').addClass('fa fa-check mr-1'),
+                                 $('<span>').text('Affecter les examens sélectionnés'))));
+
+    $.each(carte.demandes, function (i, d) { $carte.append(affBlocExamen(d)); });
+    // `data-patient` sur la CARTE : c'est ce que vise « Tout ce patient ». Le
+    // porter ici plutôt que sur chaque examen évite de dépendre d'un sélecteur
+    // descendant qui se casserait au premier changement de structure.
+    return $('<div>').addClass('aff-item')
+                     .attr('data-patient', carte.patient_id)
+                     .append($carte);
+}
+
+function affOuvrirDetail(id) {
+    var d = AFF.donnees[id];
+    if (!d) { return; }
+    $('#affDetailTitre').text(d.examen || '—');
+    var $corps = $('<div>');
+    function bloc(titre, valeur) {
+        $corps.append($('<div>').addClass('form-group mb-2').append(
+            $('<label>').addClass('mb-0 font-weight-bold').text(titre),
+            $('<div>').addClass('border rounded bg-white p-2')
+                      .css('white-space', 'pre-wrap').text(valeur || '—')));
+    }
+    bloc('Patient', d.patient);
+    bloc('Âge', d.patient_age || 'Non renseigné');
+    bloc('Groupe sanguin', d.patient_groupe_sanguin || 'Non renseigné');
+    bloc('Catégorie patient', d.patient_categorie || 'Non renseignée');
+    bloc('Médecin demandeur', d.demandeur);
+    bloc('Commentaire clinique', d.commentaire_clinique);
+    bloc('But', d.but);
+    bloc('Spécialiste affecté', d.specialiste ? 'Dr ' + d.specialiste : '');
+    bloc("Commentaire d'affectation", d.commentaire_affectation);
+    $('#affDetailCorps').empty().append($corps);
+    $('#affDetailModal').modal('show');
+}
+
+// ===== Chargement progressif, DANS LE SLIDER =================================
+function affChargerSuite() {
+    if (AFF.chargement || !AFF.suivant) { return; }
+    AFF.chargement = true;
+    $('#affCharge').html('<i class="fa fa-spinner fa-spin"></i> Chargement…');
+
+    $.getJSON('{% url "centremedical:affectation_imagerie_lignes" %}', affParametres(),
+        function (d) {
+            var $piste = $('#affPiste');
+            $.each(d.cartes || [], function (i, carte) {
+                $piste.append(affCartePatient(carte));
+            });
+            AFF.offset = d.offset + (d.rendus || 0);
+            AFF.suivant = !!d.suivant;
+            affEtatVide();
+            // Les cases du nouveau lot sont vierges : le compte les intègre.
+            affCompterCoches();
+        })
+        .fail(function (xhr) {
+            affMessage((xhr.responseJSON && xhr.responseJSON.error)
+                       || "Les demandes n'ont pas pu être chargées.", 'danger');
+            $('#affCharge').empty();
+        })
+        .always(function () { AFF.chargement = false; });
+}
+
+function affEtatVide() {
+    if (AFF.offset === 0) {
+        $('#affCharge').empty().append(
+            $('<div>').addClass('alert alert-light border mb-0')
+                      .text(AFF.onglet === 'jour'
+                            ? "Aucun patient pour ces critères aujourd'hui."
+                            : "Aucun patient dans l'historique pour ces critères."));
+        return;
+    }
+    $('#affCharge').empty().append(
+        AFF.suivant
+        ? $('<div>').addClass('text-muted')
+                    .text('Trois de plus se chargent en atteignant le bas de la page…')
+        : $('<div>').addClass('text-muted').text('Fin de la liste.'));
+}
+
+// COMPTEUR DE SÉLECTION. Défini ICI, au niveau du script, et non dans
+// l'initialisation : le rechargement d'un lot doit pouvoir le remettre à zéro,
+// et une fonction déclarée dans une autre portée ne l'aurait pas permis.
+function affCompterCoches() {
+    var n = $('#affPiste .aff-case:checked').length;
+    var total = $('#affPiste .aff-case').length;
+    $('#affNbCoches').text(n);
+    $('#affToutSelectionner').html(n > 0 && n === total
+        ? '<i class="fa fa-square"></i> Tout désélectionner'
+        : '<i class="fa fa-check-square"></i> Tout sélectionner');
+}
+
+// REPARTIR DE ZÉRO : vide la piste ET l'état. Sans cela, un changement de filtre
+// ajouterait le nouveau lot à l'ancien.
+function affReinitialiser(garderMessage) {
+    $('#affPiste').empty();
+    AFF.offset = 0;
+    AFF.suivant = true;
+    AFF.donnees = {};
+    if (!garderMessage) { $('#affMessage').empty(); }
+    affCompterCoches();
+    affChargerSuite();
+}
+
+$(function () {
+    // SI L'INITIALISATION ÉCHOUE, ON LE DIT À L'ÉCRAN. Sans ce filet, la moindre
+    // erreur laisse une page muette : pas de cartes, pas d'onglets, et aucune
+    // indication — le symptôme exact qui a été signalé.
+    try {
+        affInitialiser();
+    } catch (e) {
+        affErreurFatale(e);
+    }
+});
+
+function affInitialiser() {
+    affReinitialiser();
+
+    // CHARGEMENT AU DÉFILEMENT VERTICAL. Les cartes étant empilées et de pleine
+    // largeur, c'est le défilement de la PAGE qui compte : on observe la zone de
+    // chargement, et son entrée dans la fenêtre demande le lot suivant. Trois
+    // cartes par page, puis les trois suivantes.
+    //
+    // `IntersectionObserver` plutôt qu'un gestionnaire de `scroll` : celui-ci
+    // serait appelé des dizaines de fois par seconde pour la même décision.
+    var sentinelle = document.getElementById('affCharge');
+    if (sentinelle && window.IntersectionObserver) {
+        new IntersectionObserver(function (entrees) {
+            $.each(entrees, function (i, e) {
+                if (e.isIntersecting) { affChargerSuite(); }
+            });
+        }, {rootMargin: '150px'}).observe(sentinelle);
+    }
+
+    var minuteur = null;
+    $(document).on('input', '#affQ, #affDemandeur', function () {
+        window.clearTimeout(minuteur);
+        minuteur = window.setTimeout(function () { affReinitialiser(); }, 350);
+    });
+    $(document).on('change', '#affFiltreSpecialiste, #affFiltreStatut, #affFiltreUrgence',
+                   function () { affReinitialiser(); });
+    $(document).on('click', '#affReinit', function () {
+        $('#affQ, #affDemandeur').val('');
+        $('#affFiltreSpecialiste, #affFiltreStatut, #affFiltreUrgence').val('');
+        affReinitialiser();
+    });
+    $(document).on('click', '.aff-onglet', function (ev) {
+        ev.preventDefault();
+        AFF.onglet = $(this).data('onglet');
+        $('.aff-onglet').removeClass('active');
+        $(this).addClass('active');
+        affReinitialiser();
+    });
+
+    // ===== SÉLECTION GROUPÉE (remise à la demande) ===========================
+    //
+    // Les trois gestes ci-dessous ne font que COCHER : l'envoi reste un seul
+    // bouton (« Affecter la sélection »), qui transmet tous les examens cochés
+    // avec leurs valeurs. Rien n'est écrit ici.
+    $(document).on('change', '#affPiste .aff-case', affCompterCoches);
+
+    // « TOUT SÉLECTIONNER » : bascule sur les cartes CHARGÉES. Le libellé suit
+    // l'état, pour que le même bouton serve aux deux sens.
+    $(document).on('click', '#affToutSelectionner', function () {
+        var $cases = $('#affPiste .aff-case');
+        if (!$cases.length) { return; }
+        var toutes = $cases.filter(':checked').length === $cases.length;
+        $cases.prop('checked', !toutes);
+        $(this).html(toutes
+            ? '<i class="fa fa-check-square"></i> Tout sélectionner'
+            : '<i class="fa fa-square"></i> Tout désélectionner');
+        affCompterCoches();
+    });
+
+    // « TOUT CE PATIENT » : bascule sur les examens de CETTE carte.
+    $(document).on('click', '.aff-tout-patient', function () {
+        var $cases = $(this).closest('.aff-item').find('.aff-case');
+        var toutes = $cases.length > 0
+                     && $cases.filter(':checked').length === $cases.length;
+        $cases.prop('checked', !toutes);
+        affCompterCoches();
+    });
+
+    // ===== AFFECTATION EN AJAX (tâches 99, §3 et 101, §4) ====================
+    //
+    // DEUX BOUTONS, UN SEUL ENVOI. Le bouton global affecte tous les examens
+    // cochés de la page ; celui placé dans chaque carte n'affecte que les
+    // examens cochés de CE patient — c'est le geste « patient par patient » que
+    // la tâche 101 demande, et il évite de parcourir toute la liste avant de
+    // pouvoir valider.
+    //
+    // Les deux passent par `affEnvoyerSelection` : même jeton CSRF, même format,
+    // mêmes messages. Deux envois écrits séparément auraient fini par diverger,
+    // et l'un des deux aurait oublié le jeton — le défaut exact qui rendait
+    // l'affectation muette.
+    $(document).on('click', '#affValiderBtn', function () {
+        affEnvoyerSelection($('#affPiste .aff-case:checked'), $(this));
+    });
+
+    $(document).on('click', '.aff-affecter-carte', function () {
+        // Seuls les examens cochés DE CETTE CARTE : les autres examens du patient
+        // ne sont pas touchés, et ceux des autres patients non plus.
+        affEnvoyerSelection($(this).closest('.aff-item').find('.aff-case:checked'),
+                            $(this));
+    });
+}
+
+// L'ENVOI COMMUN AUX DEUX BOUTONS.
+function affEnvoyerSelection($cases, $btn) {
+    if (!$cases.length) {
+        affMessage("Cochez au moins un examen à affecter.", 'warning');
+        return;
+    }
+
+    var form = new FormData();
+    form.append('parcours', AFF.parcours);
+    // LE JETON CSRF, OBLIGATOIRE. Le formulaire n'est plus soumis par le
+    // navigateur : c'est donc à l'écran de le transmettre. Sans cette ligne,
+    // Django refusait la requête en 403 et RIEN n'était enregistré.
+    var jeton = $('#affForm input[name="csrfmiddlewaretoken"]').val();
+    if (jeton) { form.append('csrfmiddlewaretoken', jeton); }
+
+    // On ne transmet QUE les examens cochés, avec LEURS valeurs — c'est ce qui
+    // permet à deux examens d'un même patient de partir chez deux spécialistes
+    // différents, et c'est aussi ce qui laisse le spécialiste OBLIGATOIRE ligne
+    // par ligne : une ligne sans spécialiste est refusée par le serveur.
+    $.each($cases, function (i, c) { form.append('demandes[]', $(c).val()); });
+    $.each($cases.closest('.aff-examen'), function (i, ligne) {
+        var $l = $(ligne);
+        var id = $l.attr('data-demande');
+        form.append('specialiste[' + id + ']', $l.find('select[name^="specialiste"]').val() || '');
+        form.append('urgence[' + id + ']', $l.find('select[name^="urgence"]').val() || '');
+        form.append('commentaire[' + id + ']', $l.find('input[name^="commentaire"]').val() || '');
+    });
+
+    // INDICATEUR ET ANTI-DOUBLE-CLIC : le bouton est désactivé pendant l'envoi,
+    // et deux clics rapides ne produisent qu'une écriture.
+    var libelle = $btn.html();
+    $btn.prop('disabled', true)
+        .html('<i class="fa fa-spinner fa-spin"></i> Enregistrement…');
+    $('#affMessage').empty();
+
+    $.ajax({
+        url: '{% url "centremedical:affectation_imagerie_affecter" %}',
+        type: 'POST',
+        data: form,
+        processData: false,
+        contentType: false,
+        success: function (rep) {
+            affMessage(rep.message || 'Examen(s) affecté(s) avec succès.', 'success');
+            // Les compteurs viennent du SERVEUR : les recalculer ici ne porterait
+            // que sur les cartes chargées, pas sur la société.
+            if (rep.nb_sans_specialiste !== undefined) {
+                $('#affNbSansSpecialiste').text(rep.nb_sans_specialiste);
+                $('#affNbAffectees').text(rep.nb_affectees);
+                if (rep.nb_patients_a_affecter !== undefined) {
+                    $('#affNbPatients').text(rep.nb_patients_a_affecter);
+                }
+            }
+            // RECHARGEMENT SANS RECHARGER LA PAGE : le message reste affiché, et
+            // les badges et les données des cartes reviennent du serveur.
+            affReinitialiser(true);
+        },
+        error: function (xhr) {
+            // LE MESSAGE DU SERVEUR EST MONTRÉ TEL QUEL : un examen déjà pris en
+            // charge, un spécialiste manquant, une urgence hors barème — chaque
+            // refus dit lequel et pourquoi. Rien n'est masqué, et rien n'a été
+            // écrit à moitié : le serveur valide tout avant d'enregistrer.
+            var msg = (xhr.responseJSON && xhr.responseJSON.error)
+                      || "L'affectation a échoué.";
+            affMessage(msg, 'danger');
+        },
+        complete: function () {
+            $btn.prop('disabled', false).html(libelle);
+        }
+    });
+}
+</script>
+{% endblock %}

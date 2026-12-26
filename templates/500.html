@@ -1,0 +1,15 @@
+{% extends 'erreurs/base_erreur.html' %}
+
+{% block titre %}Erreur interne{% endblock %}
+{% block code %}500{% endblock %}
+{% block entete %}Une erreur interne est survenue{% endblock %}
+{% block explication %}
+    L'application n'a pas pu traiter votre demande. L'incident a été enregistré et
+    peut être signalé à l'administrateur.
+{% endblock %}
+{% block action_sup %}
+    <a class="bouton secondaire" href="javascript:location.reload()">Réessayer</a>
+{% endblock %}
+{% block aide %}
+    <div class="aide">Si l'erreur se reproduit, notez l'heure et l'action effectuée : cela permet de retrouver la cause.</div>
+{% endblock %}

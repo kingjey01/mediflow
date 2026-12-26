@@ -1,0 +1,268 @@
+{% comment %}Cartes de l'accueil pour un MÉDECIN (tâche 99, §1).
+
+Elles ne décrivent PAS l'établissement : le serveur les calcule sur la fiche du
+praticien connecté (`CentreMedical/accueil_stats.py`, branche MEDECIN). Le
+gabarit n'a donc aucun filtrage à faire — il affiche ce que le serveur lui donne.
+
+Deux familles :
+  * l'ACTIVITÉ DU JOUR et l'état de SON suivi (consultations) ;
+  * les DÉCISIONS qu'il a enregistrées, une seule carte par patient.
+
+La fenêtre de détail au clic (data-stat-type) est branchée dans main.html.{% endcomment %}
+                  <div class="row">
+
+                      <!-- Total consultation du jour (tâche 123, §2) -->
+                      {% comment %}LES VENUES DU JOUR, et pas seulement les
+                      consultations créées : un patient déjà suivi qui revient
+                      compte ici. Le serveur compte des `Passage` attribués au
+                      praticien connecté — jamais « nouvelles consultations +
+                      passages », qui compterait deux fois un nouvel arrivant.
+                      La carte voisine garde sa définition d'origine.{% endcomment %}
+                      <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-dark shadow h-100 py-2 stats-card"
+                               data-stat-type="total_consultations_du_jour"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-dark text-uppercase mb-1">Total consultation du jour
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{total_consultations_du_jour|default:0}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-dark" role="progressbar"
+                                                          style="width: {{ total_consultations_du_jour|default:0 }}%" aria-valuenow="{{ total_consultations_du_jour|default:0 }}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-clipboard-list fa-2x text-gray-800"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Nouvelle consultation du jour -->
+                      <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-primary shadow h-100 py-2 stats-card"
+                               data-stat-type="consultations_du_jour"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">Nouvelle consultation du jour
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{consultations_du_jour|default:0}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-primary" role="progressbar"
+                                                          style="width: {{ consultations_du_jour|default:0 }}%" aria-valuenow="{{ consultations_du_jour|default:0 }}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-calendar-day fa-2x text-primary"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Consultations en cours -->
+                      <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-info shadow h-100 py-2 stats-card"
+                               data-stat-type="consultations_en_cours"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Consultations en cours
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{consultations_en_cours|default:0}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-info" role="progressbar"
+                                                          style="width: {{ consultations_en_cours|default:0 }}%" aria-valuenow="{{ consultations_en_cours|default:0 }}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-stethoscope fa-2x text-primary"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Consultations clôturées -->
+                      <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-secondary shadow h-100 py-2 stats-card"
+                               data-stat-type="consultations_cloturees"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-secondary text-uppercase mb-1">Consultations clôturées
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{consultations_cloturees|default:0}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-secondary" role="progressbar"
+                                                          style="width: {{ consultations_cloturees|default:0 }}%" aria-valuenow="{{ consultations_cloturees|default:0 }}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-check-circle fa-2x text-secondary"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Patients autorisés en sortie -->
+                      <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-warning shadow h-100 py-2 stats-card"
+                               data-stat-type="patients_sortie_autorisee"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">Patients autorisés en sortie
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{sortie_autorisee|default:0}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-warning" role="progressbar"
+                                                          style="width: {{ sortie_autorisee|default:0 }}%" aria-valuenow="{{ sortie_autorisee|default:0 }}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-door-open fa-2x text-warning"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Patients en hospitalisation -->
+                      <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-success shadow h-100 py-2 stats-card"
+                               data-stat-type="patients_hospitalises"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Patients en hospitalisation
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{hospitalisation|default:0}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-success" role="progressbar"
+                                                          style="width: {{ hospitalisation|default:0 }}%" aria-valuenow="{{ hospitalisation|default:0 }}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-hospital fa-2x text-primary"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Patients en observation -->
+                      <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-info shadow h-100 py-2 stats-card"
+                               data-stat-type="patients_observation"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Patients en observation
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{observation|default:0}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-info" role="progressbar"
+                                                          style="width: {{ observation|default:0 }}%" aria-valuenow="{{ observation|default:0 }}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-eye fa-2x text-primary"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Patients ambulatoires -->
+                      <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-info shadow h-100 py-2 stats-card"
+                               data-stat-type="patients_ambulatoires"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Patients ambulatoires
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{ambulatoire|default:0}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-info" role="progressbar"
+                                                          style="width: {{ ambulatoire|default:0 }}%" aria-valuenow="{{ ambulatoire|default:0 }}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-ambulance fa-2x text-primary"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                  </div>

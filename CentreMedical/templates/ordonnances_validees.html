@@ -1,0 +1,234 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block title %}
+<h3>Ordonnances validées</h3>
+<ol class="breadcrumb" style="background: transparent">
+    <li class="breadcrumb-item"><a href="{% url 'gestionstock:home' %}"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+    <li class="breadcrumb-item"><a href="{% url 'centremedical:pharmatie' %}">Pharmacie</a></li>
+    <li class="breadcrumb-item active">Ordonnances validées</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+{% comment %}TÂCHE 145, ÉTAPE 6 — INTERFACE AUTONOME.
+Même table `etatbesoin` que la délivrance : aucune seconde ordonnance, aucune
+modification de quantité, aucune sortie de stock depuis cet écran.{% endcomment %}
+<div class="container-fluid">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+        <h4 class="mb-2"><i class="fas fa-check-circle text-primary"></i> Ordonnances validées</h4>
+        <div class="mb-2">
+            <a href="{% url 'centremedical:pharmatie' %}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left"></i> Retour Pharmacie
+            </a>
+            <button type="button" id="ordValideesRafraichir" class="btn btn-outline-primary">
+                <i class="fas fa-sync"></i> Rafraîchir
+            </button>
+        </div>
+    </div>
+
+    <div class="row mb-3">
+        <div class="col-6 col-lg-4 mb-2">
+            <div class="card border-left-primary shadow-sm h-100">
+                <div class="card-body py-2">
+                    <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">Ventes internes du jour</div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ resume_interne.jour.n|default:0 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-4 mb-2">
+            <div class="card border-left-success shadow-sm h-100">
+                <div class="card-body py-2">
+                    <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Montant CDF du jour</div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ resume_interne.jour.cdf|default:0|floatformat:2 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-4 mb-2">
+            <div class="card border-left-info shadow-sm h-100">
+                <div class="card-body py-2">
+                    <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Montant USD du jour</div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ resume_interne.jour.usd|default:0|floatformat:2 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-4 mb-2">
+            <div class="card border-left-primary shadow-sm h-100">
+                <div class="card-body py-2">
+                    <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">Ventes internes du mois</div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ resume_interne.mois.n|default:0 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-4 mb-2">
+            <div class="card border-left-success shadow-sm h-100">
+                <div class="card-body py-2">
+                    <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Montant CDF du mois</div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ resume_interne.mois.cdf|default:0|floatformat:2 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-4 mb-2">
+            <div class="card border-left-info shadow-sm h-100">
+                <div class="card-body py-2">
+                    <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Montant USD du mois</div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ resume_interne.mois.usd|default:0|floatformat:2 }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                Prescriptions validées de la société
+            </h6>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table id="ordValideesTable" class="table table-bordered table-striped"
+                       style="width:100%">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                            <th>Référence</th>
+                            <th>Patient</th>
+                            <th>Médecin</th>
+                            <th>Succursale</th>
+                            <th>Date</th>
+                            <th class="text-right">Médicaments</th>
+                            <th>Statut</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            <small class="text-muted">
+                Une ordonnance validée n'est pas forcément entièrement délivrée :
+                le statut distingue l'attente, la délivrance partielle et la
+                délivrance complète.
+            </small>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="ordValideeModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    Ordonnance <span id="ordValideeCode">—</span>
+                    <small class="text-muted" id="ordValideeStatut"></small>
+                </h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2">
+                    <strong>Patient :</strong> <span id="ordValideePatient">—</span> —
+                    <strong>Médecin :</strong> <span id="ordValideeMedecin">—</span> —
+                    <strong>Succursale :</strong> <span id="ordValideeSuccursale">—</span>
+                </p>
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered">
+                        <thead class="thead-light">
+                            <tr>
+                                <th>Médicament</th>
+                                <th>Conditionnement</th>
+                                <th class="text-right">Prescrit</th>
+                                <th class="text-right">Délivré</th>
+                                <th class="text-right">Restant</th>
+                                <th>Posologie</th>
+                                <th>Moment</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ordValideeLignes"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+function ordEsc(t){ return $('<div>').text(t == null ? '' : t).html(); }
+function ordStatutBadge(code, libelle){
+    var classe = code === 'DELIVREE' ? 'badge-success'
+               : code === 'PARTIELLE' ? 'badge-warning' : 'badge-secondary';
+    return '<span class="badge ' + classe + '">' + ordEsc(libelle) + '</span>';
+}
+var ordValideesTable = null;
+$(function () {
+    if ($.fn.DataTable && $('#ordValideesTable').length) {
+        ordValideesTable = $('#ordValideesTable').DataTable({
+            ajax: {url: '{% url "centremedical:ordonnances_validees" %}',
+                   dataSrc: 'data'},
+            columns: [
+                {data: 'code'},
+                {data: 'patient'},
+                {data: 'medecin'},
+                {data: 'succursale'},
+                {data: 'date'},
+                {data: 'nb_medicaments', className: 'text-right'},
+                {data: 'statut', render: function (d, t, r) {
+                    return ordStatutBadge(d, r.statut_libelle);
+                }},
+                {data: null, orderable: false, render: function (d, t, r) {
+                    return '<button type="button" class="btn btn-sm btn-outline-primary btn-voir-ordonnance"'
+                         + ' data-code="' + ordEsc(r.code) + '"><i class="fas fa-eye"></i> Voir</button>';
+                }}
+            ],
+            order: [[4, 'desc']],
+            pageLength: 25,
+            language: {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'}
+        });
+    }
+    $('#ordValideesRafraichir').on('click', function () {
+        if (ordValideesTable) { ordValideesTable.ajax.reload(null, false); }
+    });
+    $(document).on('click', '.btn-voir-ordonnance', function () {
+        var code = $(this).data('code');
+        $('#ordValideeCode').text(code);
+        $('#ordValideePatient').text('—');
+        $('#ordValideeMedecin').text('—');
+        $('#ordValideeSuccursale').text('—');
+        $('#ordValideeStatut').text('—');
+        $('#ordValideeLignes').html('<tr><td colspan="7" class="text-muted">Chargement…</td></tr>');
+        $('#ordValideeModal').modal('show');
+        $.getJSON('{% url "centremedical:ordonnance_validee_detail" %}', {code: code},
+                  function (d) {
+            if (d.error) {
+                $('#ordValideeLignes').html('<tr><td colspan="7" class="text-danger">'
+                    + ordEsc(d.error) + '</td></tr>');
+                return;
+            }
+            $('#ordValideePatient').text(d.patient);
+            $('#ordValideeMedecin').text(d.medecin);
+            $('#ordValideeSuccursale').text(d.succursale);
+            $('#ordValideeStatut').html(ordStatutBadge(d.statut, d.statut_libelle));
+            var h = '';
+            $.each(d.lignes || [], function (_, l) {
+                h += '<tr><td>' + ordEsc(l.article) + '</td>'
+                   + '<td>' + ordEsc(l.emballage) + '</td>'
+                   + '<td class="text-right">' + ordEsc(l.qte) + '</td>'
+                   + '<td class="text-right">' + ordEsc(l.qteliv) + '</td>'
+                   + '<td class="text-right">' + ordEsc(l.restant) + '</td>'
+                   + '<td>' + ordEsc(l.pslg || '—') + '</td>'
+                   + '<td>' + ordEsc(l.moment || '—') + '</td></tr>';
+            });
+            $('#ordValideeLignes').html(h || '<tr><td colspan="7" class="text-muted">Aucune ligne.</td></tr>');
+        }).fail(function (xhr) {
+            var m = (xhr.responseJSON && xhr.responseJSON.error) || 'Chargement impossible.';
+            $('#ordValideeLignes').html('<tr><td colspan="7" class="text-danger">'
+                + ordEsc(m) + '</td></tr>');
+        });
+    });
+});
+</script>
+{% endblock %}

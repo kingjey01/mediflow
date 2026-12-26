@@ -1,0 +1,96 @@
+<script>
+// TABLEAUX DYNAMIQUES (règle du projet) : les classements et la liste de
+// détail sont des DataTables. Pagination et sélecteur de nombre de lignes
+// actifs pour ne pas afficher toutes les lignes sur une même page.
+$(function () {
+    if (!$.fn.DataTable) { return; }
+    var langue = {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'};
+    $('.labo-datatable').DataTable({
+        paging: true,
+        pageLength: 5,
+        lengthMenu: [[5, 10, 25, 50, -1], [5, 10, 25, 50, 'Tous']],
+        lengthChange: true,
+        info: true,
+        searching: true,
+        ordering: true,
+        order: [[1, 'desc']],
+        language: langue,
+        autoWidth: false
+    });
+    if ($('#laboDetailTable').length) {
+        $('#laboDetailTable').DataTable({
+            paging: true,
+            pageLength: 25,
+            lengthMenu: [[10, 25, 50, 100, -1],
+                         [10, 25, 50, 100, 'Tous']],
+            lengthChange: true,
+            info: true,
+            searching: true,
+            // L'ordre chronologique est celui rendu par le serveur : le tri
+            // par clic n'a pas de sens sur des dates au format jj/mm/aaaa.
+            ordering: false,
+            language: langue,
+            autoWidth: false
+        });
+    }
+});
+
+</script>
+<script>
+(function () {
+    function lire(id) {
+        try {
+            return JSON.parse(document.getElementById(id).textContent);
+        } catch (e) { return null; }
+    }
+    if (!window.Chart) { return; }
+    var evolution = lire('laboEvolution');
+    var statuts = lire('laboStatuts');
+    var categories = lire('laboCategories');
+    var services = lire('laboServices');
+    var palette = ['#4A6FA5', '#6B8CBF', '#28A745', '#17A2B8',
+                   '#FFC107', '#DC3545'];
+
+    if (evolution) {
+        new Chart(document.getElementById('chartEvolution'), {
+            type: 'line',
+            data: {
+                labels: evolution.labels,
+                datasets: [
+                    {label: 'Demandés', data: evolution.demandes,
+                     borderColor: '#4A6FA5', backgroundColor: 'rgba(74,111,165,.15)',
+                     fill: true, tension: .2},
+                    {label: 'Effectués', data: evolution.effectues,
+                     borderColor: '#28A745', backgroundColor: 'rgba(40,167,69,.12)',
+                     fill: true, tension: .2}
+                ]
+            },
+            options: {responsive: true, maintainAspectRatio: false,
+                      scales: {yAxes: [{ticks: {beginAtZero: true}}]}}
+        });
+    }
+    if (statuts) {
+        new Chart(document.getElementById('chartStatuts'), {
+            type: 'doughnut',
+            data: {labels: statuts.labels,
+                   datasets: [{data: statuts.valeurs, backgroundColor: palette}]},
+            options: {responsive: true, maintainAspectRatio: false,
+                      legend: {position: 'bottom'}}
+        });
+    }
+    function barre(id, donnees, horizontal) {
+        if (!donnees) { return; }
+        new Chart(document.getElementById(id), {
+            type: horizontal ? 'horizontalBar' : 'bar',
+            data: {labels: donnees.labels,
+                   datasets: [{data: donnees.valeurs,
+                               backgroundColor: '#4A6FA5'}]},
+            options: {responsive: true, maintainAspectRatio: false,
+                      scales: {xAxes: [{ticks: {beginAtZero: true}}],
+                               yAxes: [{ticks: {beginAtZero: true}}]}}
+        });
+    }
+    barre('chartCategories', categories, true);
+    barre('chartServices', services, true);
+})();
+</script>

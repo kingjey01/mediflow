@@ -1,0 +1,592 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block style %}
+{{ block.super }}
+{% comment %}TÂCHE 134 — `block.super` conserve `select2.min.css` du parent.
+Sans lui, Select2 s'initialise sans style et le select natif reste visible.{% endcomment %}
+<style>
+    .vex-carte { border-left: 4px solid #4e73df; }
+    .vex-total { font-size: 1.05rem; font-weight: 700; }
+    .vex-ligne-bouton { white-space: nowrap; }
+    .vex-patient-resultat { cursor: pointer; }
+    .vex-patient-resultat:hover { background: #f1f5ff; }
+</style>
+{% endblock %}
+
+{% block title %}
+    <h3><i class="fas fa-cash-register text-primary"></i> Ventes externes</h3>
+    <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="{% url 'gestionstock:home' %}"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'centremedical:pharmatie' %}">Pharmacie</a></li>
+        <li class="breadcrumb-item active">Ventes externes</li>
+    </ol>
+{% endblock %}
+
+{% block content %}
+<div class="col-12">
+
+    <div class="alert alert-info d-flex align-items-center" role="alert">
+        <i class="fas fa-store fa-2x mr-3"></i>
+        <div>
+            <strong>Vente directe au comptoir.</strong><br>
+            <small>Aucune consultation ni prescription n'est nécessaire. Le
+            paiement est intégral, la vente est verrouillée après validation, et
+            le stock est déduit par les mouvements existants.</small>
+        </div>
+    </div>
+
+    <!-- ================= SYNTHÈSE (tâche 134, §9) ================= -->
+    <div class="row mb-3">
+        <div class="col-6 col-lg-3 mb-2">
+            <div class="card border-left-primary shadow-sm h-100">
+                <div class="card-body py-2">
+                    <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">Ventes du jour</div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ resume.jour.n|default:0 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3 mb-2">
+            <div class="card border-left-success shadow-sm h-100">
+                <div class="card-body py-2">
+                    <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Montant CDF du jour</div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ resume.jour.cdf|default:0|floatformat:2 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3 mb-2">
+            <div class="card border-left-info shadow-sm h-100">
+                <div class="card-body py-2">
+                    <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Ventes du mois</div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ resume.mois.n|default:0 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3 mb-2">
+            <div class="card border-left-warning shadow-sm h-100">
+                <div class="card-body py-2">
+                    <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">Montant CDF du mois</div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ resume.mois.cdf|default:0|floatformat:2 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3 mb-2">
+            <div class="card border-left-secondary shadow-sm h-100">
+                <div class="card-body py-2">
+                    <div class="text-xs font-weight-bold text-secondary text-uppercase mb-1">Montant USD du jour</div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ resume.jour.usd|default:0|floatformat:2 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-lg-3 mb-2">
+            <div class="card border-left-dark shadow-sm h-100">
+                <div class="card-body py-2">
+                    <div class="text-xs font-weight-bold text-dark text-uppercase mb-1">Montant USD du mois</div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ resume.mois.usd|default:0|floatformat:2 }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= NOUVELLE VENTE ================= -->
+    <div class="card shadow mb-4 vex-carte">
+        <div class="card-header py-2">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-plus-circle"></i> Nouvelle vente
+            </h6>
+        </div>
+        <div class="card-body">
+            {% csrf_token %}
+            <input type="hidden" id="vexJeton" value="{{ jeton }}">
+
+            <!-- Acheteur -->
+            <div class="form-row align-items-end">
+                <div class="col-12 col-md-4 mb-3">
+                    <label class="small mb-1">Type d'acheteur</label>
+                    <select id="vexTypeAcheteur" class="form-control form-control-sm">
+                        <option value="libre">Acheteur externe (nom libre)</option>
+                        <option value="patient">Patient déjà enregistré</option>
+                    </select>
+                </div>
+                <div class="col-12 col-md-5 mb-3" id="vexBlocPatient" style="display:none;">
+                    <label class="small mb-1">Rechercher un patient</label>
+                    <input type="text" id="vexRecherchePatient" class="form-control form-control-sm"
+                           placeholder="Nom ou numéro de dossier…" autocomplete="off">
+                    <div id="vexResultatsPatient" class="list-group mt-1"></div>
+                    <div id="vexPatientChoisi" class="small text-success mt-1"></div>
+                </div>
+                <div class="col-12 col-md-5 mb-3" id="vexBlocNomLibre">
+                    <label class="small mb-1">Nom de l'acheteur (facultatif)</label>
+                    <input type="text" id="vexAcheteurNom" class="form-control form-control-sm"
+                           maxlength="150" placeholder="Nom de la personne ou de l'entreprise (facultatif)">
+                </div>
+                <div class="col-12 col-md-3 mb-3">
+                    <label class="small mb-1">Taux de change (1 USD = … CDF)</label>
+                    <input type="text" id="vexTaux" class="form-control form-control-sm"
+                           value="{{ taux }}">
+                </div>
+            </div>
+
+            <!-- Ajout d'un médicament -->
+            <div class="form-row align-items-end">
+                <div class="col-12 col-md-5 mb-3">
+                    <label class="small mb-1">Médicament</label>
+                    <select id="vexProduit" class="form-control form-control-sm select2">
+                        <option value="">— Choisir un médicament —</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2 mb-3">
+                    <label class="small mb-1">Quantité</label>
+                    <input type="number" id="vexQuantite" class="form-control form-control-sm"
+                           min="1" step="1" value="1">
+                </div>
+                <div class="col-6 col-md-3 mb-3">
+                    <span class="small text-muted d-block" id="vexStockDispo">Stock disponible : —</span>
+                    <span class="small text-muted d-block" id="vexPrixDispo">Prix : —</span>
+                </div>
+                <div class="col-12 col-md-2 mb-3">
+                    <button type="button" id="vexAjouter" class="btn btn-sm btn-primary w-100">
+                        <i class="fa fa-cart-plus"></i> Ajouter
+                    </button>
+                </div>
+            </div>
+
+            <!-- Panier -->
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered mb-2" id="vexPanier">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Médicament</th>
+                            <th>Emballage</th>
+                            <th class="text-right">Stock</th>
+                            <th class="text-right">Qté</th>
+                            <th class="text-right">PU CDF</th>
+                            <th class="text-right">PU USD</th>
+                            <th class="text-right">S/T CDF</th>
+                            <th class="text-right">S/T USD</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="vexPanierCorps">
+                        <tr><td colspan="9" class="text-muted text-center">Panier vide.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Totaux et paiement -->
+            <div class="row">
+                <div class="col-12 col-md-6">
+                    <div class="form-row">
+                        <div class="col-6 mb-2">
+                            <label class="small mb-1">Devise du paiement</label>
+                            <select id="vexDevise" class="form-control form-control-sm">
+                                {% for code, libelle in devises %}
+                                <option value="{{ code }}">{{ libelle }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-6 mb-2">
+                            <label class="small mb-1">Montant payé</label>
+                            <input type="number" id="vexMontantPaye" class="form-control form-control-sm"
+                                   min="0" step="0.01" value="0">
+                        </div>
+                    </div>
+                    <div class="small text-muted" id="vexResteAPayer">À payer : —</div>
+                </div>
+                <div class="col-12 col-md-6 text-md-right">
+                    <div class="vex-total">Total CDF : <span id="vexTotalCdf">0,00</span></div>
+                    <div class="vex-total">Total USD : <span id="vexTotalUsd">0,00</span></div>
+                    <div id="vexErreur" class="text-danger small mt-2"></div>
+                    <button type="button" id="vexValider" class="btn btn-success mt-2">
+                        <i class="fa fa-check-circle"></i> Valider la vente
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= HISTORIQUE ================= -->
+    <div class="card shadow mb-4">
+        <div class="card-header py-2">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-history"></i> Historique des ventes externes
+            </h6>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered table-striped" id="vexHistorique">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                            <th>Référence</th>
+                            <th>Date</th>
+                            <th>Acheteur</th>
+                            <th class="text-right">Total CDF</th>
+                            <th class="text-right">Total USD</th>
+                            <th>Paiement</th>
+                            <th>État</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for v in ventes %}
+                        <tr>
+                            <td><strong>{{ v.reference }}</strong></td>
+                            <td data-order="{{ v.created_at|date:'Y-m-d H:i:s' }}">{{ v.created_at|date:"d/m/Y H:i" }}</td>
+                            <td>{{ v.acheteur_nom|default:"—" }}</td>
+                            <td class="text-right">{{ v.total_cdf|floatformat:2 }}</td>
+                            <td class="text-right">{{ v.total_usd|floatformat:2 }}</td>
+                            <td>{{ v.montant_paye|floatformat:2 }} {{ v.devise_paiement }}</td>
+                            <td>
+                                {% if v.annulee %}
+                                <span class="badge badge-danger">Annulée</span>
+                                {% else %}
+                                <span class="badge badge-success">Validée</span>
+                                {% endif %}
+                            </td>
+                            <td class="vex-ligne-bouton">
+                                <a class="btn btn-sm btn-outline-secondary" target="_blank"
+                                   href="{% url 'centremedical:vente_externe_facture' v.id %}">
+                                    <i class="fa fa-print"></i> Facture
+                                </a>
+                                {% if not v.annulee %}
+                                <button type="button" class="btn btn-sm btn-outline-danger vexAnnuler"
+                                        data-id="{{ v.id }}" data-reference="{{ v.reference }}">
+                                    <i class="fa fa-ban"></i> Annuler
+                                </button>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="8" class="text-muted">Aucune vente externe enregistrée.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal d'annulation -->
+<div class="modal fade" id="vexModalAnnuler" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Annuler la vente <span id="vexAnnulerReference"></span></h5>
+                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small">
+                    L'annulation ne supprime rien : la vente et ses mouvements
+                    restent dans l'historique, et des mouvements d'entrée
+                    correctifs rétablissent le stock.
+                </p>
+                <label class="small mb-1">Motif obligatoire</label>
+                <textarea id="vexMotifAnnulation" class="form-control form-control-sm" rows="3"
+                          maxlength="250"></textarea>
+                <div id="vexAnnulerErreur" class="text-danger small mt-2"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Fermer</button>
+                <button type="button" class="btn btn-danger" id="vexConfirmerAnnulation">
+                    <i class="fa fa-ban"></i> Confirmer l'annulation
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{ catalogue|json_script:"vexCatalogue" }}
+{% endblock %}
+
+{% block script %}
+<script>
+$(function () {
+    var CATALOGUE = JSON.parse(document.getElementById('vexCatalogue').textContent);
+    var PAR_CODE = {};
+    CATALOGUE.forEach(function (p) { PAR_CODE[p.article] = p; });
+
+    var panier = [];
+    var patientChoisi = null;
+    var URL_ENREGISTRER = "{% url 'centremedical:vente_externe_enregistrer' %}";
+    var URL_PATIENTS = "{% url 'centremedical:ventes_externes_patients' %}";
+    // Base d'URL sans identifiant : le gabarit d'annulation attend `/<id>/annuler`.
+    var URL_ANNULER = "{% url 'centremedical:vente_externe_annuler' 0 %}"
+        .replace('0/annuler', '');
+    var venteAAnnuler = null;
+
+    function csrf() {
+        return $('input[name="csrfmiddlewaretoken"]').first().val() || '';
+    }
+    function nombre(v) {
+        var n = parseFloat(String(v == null ? '' : v).replace(',', '.'));
+        return isFinite(n) ? n : 0;
+    }
+    function deux(v) { return Math.round(nombre(v) * 100) / 100; }
+    function taux() { return nombre($('#vexTaux').val()); }
+
+    function prixDe(produit) {
+        var t = taux();
+        var usd = nombre(produit.prix_usd);
+        var cdf = nombre(produit.prix_cdf);
+        if (usd <= 0 && cdf > 0 && t > 0) { usd = cdf / t; }
+        if (cdf <= 0 && usd > 0 && t > 0) { cdf = usd * t; }
+        return {usd: deux(usd), cdf: deux(cdf)};
+    }
+
+    // ---- Catalogue dans le select ---------------------------------------
+    var $produit = $('#vexProduit');
+    CATALOGUE.forEach(function (p) {
+        $('<option>').val(p.article)
+            .text(p.designation + ' — stock ' + p.stock)
+            .attr('data-stock', p.stock)
+            .appendTo($produit);
+    });
+    if (typeof initSelect2 === 'function') { initSelect2('#vexProduit'); }
+
+    function rafraichirPrixProduit() {
+        var p = PAR_CODE[$produit.val()];
+        if (!p) {
+            $('#vexStockDispo').text('Stock disponible : —');
+            $('#vexPrixDispo').text('Prix : —');
+            return;
+        }
+        var prix = prixDe(p);
+        $('#vexStockDispo').text('Stock disponible : ' + p.stock + ' ' + (p.emballage_libelle || ''));
+        $('#vexPrixDispo').text('Prix : ' + prix.cdf.toFixed(2) + ' CDF / ' + prix.usd.toFixed(2) + ' USD');
+    }
+    $produit.on('change', rafraichirPrixProduit);
+
+    // ---- Panier ----------------------------------------------------------
+    function rendrePanier() {
+        var $corps = $('#vexPanierCorps').empty();
+        if (!panier.length) {
+            $corps.append($('<tr>').append($('<td>').attr('colspan', 9)
+                .addClass('text-muted text-center').text('Panier vide.')));
+        }
+        var totalCdf = 0, totalUsd = 0;
+        panier.forEach(function (ligne, index) {
+            totalCdf += ligne.sous_cdf;
+            totalUsd += ligne.sous_usd;
+            var $tr = $('<tr>');
+            $tr.append($('<td>').text(ligne.designation));
+            $tr.append($('<td>').text(ligne.emballage_libelle || '—'));
+            $tr.append($('<td>').addClass('text-right').text(ligne.stock));
+            $tr.append($('<td>').addClass('text-right').text(ligne.quantite));
+            $tr.append($('<td>').addClass('text-right').text(ligne.prix_cdf.toFixed(2)));
+            $tr.append($('<td>').addClass('text-right').text(ligne.prix_usd.toFixed(2)));
+            $tr.append($('<td>').addClass('text-right').text(ligne.sous_cdf.toFixed(2)));
+            $tr.append($('<td>').addClass('text-right').text(ligne.sous_usd.toFixed(2)));
+            $tr.append($('<td>').append(
+                $('<button>').addClass('btn btn-sm btn-outline-danger').attr('type', 'button')
+                    .html('<i class="fa fa-times"></i>')
+                    .on('click', function () { panier.splice(index, 1); rendrePanier(); })));
+            $corps.append($tr);
+        });
+        $('#vexTotalCdf').text(totalCdf.toFixed(2));
+        $('#vexTotalUsd').text(totalUsd.toFixed(2));
+        majPaiement(totalCdf, totalUsd);
+    }
+
+    function majPaiement(totalCdf, totalUsd) {
+        var devise = $('#vexDevise').val();
+        var du = devise === 'USD' ? totalUsd : totalCdf;
+        $('#vexResteAPayer').text('À payer : ' + du.toFixed(2) + ' ' + devise);
+        return du;
+    }
+
+    function totaux() {
+        return panier.reduce(function (acc, l) {
+            acc.cdf += l.sous_cdf; acc.usd += l.sous_usd; return acc;
+        }, {cdf: 0, usd: 0});
+    }
+
+    $('#vexAjouter').on('click', function () {
+        $('#vexErreur').text('');
+        var code = $produit.val();
+        var p = PAR_CODE[code];
+        if (!p) { $('#vexErreur').text('Choisissez un médicament.'); return; }
+        var quantite = nombre($('#vexQuantite').val());
+        if (quantite <= 0) { $('#vexErreur').text('La quantité doit être positive.'); return; }
+        var existante = panier.find(function (l) { return l.article === code; });
+        var deja = existante ? existante.quantite : 0;
+        if (deja + quantite > p.stock) {
+            $('#vexErreur').text('Stock insuffisant : ' + p.stock + ' disponible(s) pour « '
+                                 + p.designation + ' ».');
+            return;
+        }
+        var prix = prixDe(p);
+        if (prix.usd <= 0 && prix.cdf <= 0) {
+            $('#vexErreur').text('Aucun prix de vente configuré pour « ' + p.designation + ' ».');
+            return;
+        }
+        if (existante) {
+            existante.quantite += quantite;
+            existante.sous_usd = deux(existante.quantite * existante.prix_usd);
+            existante.sous_cdf = deux(existante.quantite * existante.prix_cdf);
+        } else {
+            panier.push({
+                article: p.article,
+                designation: p.designation,
+                emballage_libelle: p.emballage_libelle,
+                stock: p.stock,
+                quantite: quantite,
+                prix_usd: prix.usd,
+                prix_cdf: prix.cdf,
+                sous_usd: deux(prix.usd * quantite),
+                sous_cdf: deux(prix.cdf * quantite)
+            });
+        }
+        $('#vexQuantite').val(1);
+        rendrePanier();
+    });
+
+    $('#vexDevise, #vexMontantPaye').on('change input', function () {
+        var t = totaux(); majPaiement(t.cdf, t.usd);
+    });
+
+    // Un changement de taux recalcule les lignes avec les prix du catalogue.
+    $('#vexTaux').on('change', function () {
+        panier.forEach(function (ligne) {
+            var p = PAR_CODE[ligne.article];
+            if (!p) { return; }
+            var prix = prixDe(p);
+            ligne.prix_usd = prix.usd;
+            ligne.prix_cdf = prix.cdf;
+            ligne.sous_usd = deux(prix.usd * ligne.quantite);
+            ligne.sous_cdf = deux(prix.cdf * ligne.quantite);
+        });
+        rendrePanier();
+        rafraichirPrixProduit();
+    });
+
+    // ---- Acheteur --------------------------------------------------------
+    $('#vexTypeAcheteur').on('change', function () {
+        var patient = $(this).val() === 'patient';
+        $('#vexBlocPatient').toggle(patient);
+        $('#vexBlocNomLibre').toggle(!patient);
+    });
+
+    var minuteur = null;
+    $('#vexRecherchePatient').on('input', function () {
+        var terme = $(this).val().trim();
+        $('#vexPatientChoisi').text('');
+        patientChoisi = null;
+        clearTimeout(minuteur);
+        if (terme.length < 2) { $('#vexResultatsPatient').empty(); return; }
+        minuteur = setTimeout(function () {
+            $.getJSON(URL_PATIENTS, {q: terme}).done(function (data) {
+                var $liste = $('#vexResultatsPatient').empty();
+                (data.items || []).forEach(function (p) {
+                    $('<button>').attr('type', 'button')
+                        .addClass('list-group-item list-group-item-action vex-patient-resultat')
+                        .text(p.nom + (p.numero ? ' — ' + p.numero : '')
+                              + (p.succursale ? ' (' + p.succursale + ')' : ''))
+                        .on('click', function () {
+                            patientChoisi = p;
+                            $('#vexPatientChoisi').text('Patient choisi : ' + p.nom);
+                            $('#vexResultatsPatient').empty();
+                            $('#vexRecherchePatient').val(p.nom);
+                        })
+                        .appendTo($liste);
+                });
+                if (!data.items || !data.items.length) {
+                    $liste.append($('<div>').addClass('list-group-item text-muted').text('Aucun patient.'));
+                }
+            });
+        }, 300);
+    });
+
+    // ---- Validation ------------------------------------------------------
+    $('#vexValider').on('click', function () {
+        $('#vexErreur').text('');
+        var $btn = $(this);
+        if ($btn.prop('disabled')) { return; }
+
+        var type = $('#vexTypeAcheteur').val();
+        if (type === 'patient' && !patientChoisi) {
+            $('#vexErreur').text('Sélectionnez un patient ou passez en nom libre.');
+            return;
+        }
+        // TÂCHE 145, ÉTAPE 3 — le nom de l'acheteur est FACULTATIF.
+        if (!panier.length) { $('#vexErreur').text('Le panier est vide.'); return; }
+        if (taux() <= 0) { $('#vexErreur').text('Le taux de change doit être supérieur à zéro.'); return; }
+
+        var t = totaux();
+        var devise = $('#vexDevise').val();
+        var du = devise === 'USD' ? t.usd : t.cdf;
+        var paye = nombre($('#vexMontantPaye').val());
+        if (paye + 0.01 < du) {
+            $('#vexErreur').text('Le paiement doit être intégral : ' + du.toFixed(2)
+                                 + ' ' + devise + ' attendu.');
+            return;
+        }
+
+        var charge = {
+            jeton: $('#vexJeton').val(),
+            patient_id: type === 'patient' && patientChoisi ? patientChoisi.id : null,
+            acheteur_nom: type === 'libre' ? $('#vexAcheteurNom').val() : '',
+            taux: taux(),
+            devise_paiement: devise,
+            montant_paye: paye,
+            lignes: panier.map(function (l) {
+                return {article: l.article, quantite: l.quantite};
+            })
+        };
+
+        $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Enregistrement…');
+        $.ajax({
+            url: URL_ENREGISTRER,
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify(charge),
+            headers: {'X-CSRFToken': csrf()}
+        }).done(function (data) {
+            window.open(data.facture_url, '_blank');
+            window.location.reload();
+        }).fail(function (xhr) {
+            var message = (xhr.responseJSON && xhr.responseJSON.error)
+                || "La vente a échoué.";
+            $('#vexErreur').text(message);
+        }).always(function () {
+            $btn.prop('disabled', false).html('<i class="fa fa-check-circle"></i> Valider la vente');
+        });
+    });
+
+    // ---- Annulation ------------------------------------------------------
+    $(document).on('click', '.vexAnnuler', function () {
+        venteAAnnuler = $(this).data('id');
+        $('#vexAnnulerReference').text($(this).data('reference'));
+        $('#vexMotifAnnulation').val('');
+        $('#vexAnnulerErreur').text('');
+        $('#vexModalAnnuler').modal('show');
+    });
+
+    $('#vexConfirmerAnnulation').on('click', function () {
+        var motif = $('#vexMotifAnnulation').val().trim();
+        if (!motif) {
+            $('#vexAnnulerErreur').text("Le motif d'annulation est obligatoire.");
+            return;
+        }
+        var url = URL_ANNULER + venteAAnnuler + '/annuler';
+        var $btn = $(this).prop('disabled', true);
+        $.ajax({
+            url: url,
+            type: 'POST',
+            data: {motif: motif},
+            headers: {'X-CSRFToken': csrf()}
+        }).done(function () {
+            window.location.reload();
+        }).fail(function (xhr) {
+            var message = (xhr.responseJSON && xhr.responseJSON.error)
+                || "L'annulation a échoué.";
+            $('#vexAnnulerErreur').text(message);
+        }).always(function () {
+            $btn.prop('disabled', false);
+        });
+    });
+
+    rendrePanier();
+    rafraichirPrixProduit();
+});
+</script>
+{% endblock %}

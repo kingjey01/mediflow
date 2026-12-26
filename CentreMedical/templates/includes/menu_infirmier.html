@@ -1,0 +1,69 @@
+{% comment %}MENU DE LA PRISE EN CHARGE (INFIRMIER) — fonctions regroupées par
+activité. Tous les liens existants sont conservés ; les droits restent ceux du
+backend, le menu ne fait que les présenter.{% endcomment %}
+{% with url_courante=request.resolver_match.url_name %}
+<a class="nav-link {% if url_courante == 'traitements_infirmiers' %}active{% endif %}"
+   href="{% url 'centremedical:traitements_infirmiers' %}">
+    <i class="fas fa-user-nurse"></i><span>Soins</span>
+</a>
+
+<a class="nav-link {% if url_courante == 'consultations_en_cours' %}active{% endif %}"
+   href="{% url 'centremedical:consultations_en_cours' %}">
+    <i class="fa fa-folder-open"></i><span>Progression consultation</span>
+</a>
+
+<div class="dropdown show">
+    <a class="nav-link dropdown-toggle {% if url_courante == 'mes_prescriptions' or url_courante == 'suivi_traitements' or url_courante == 'rapports_infirmiers' %}active{% endif %}"
+       href="#" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+        <i class="fas fa-fw fa-file-medical-alt"></i><span style="margin-left:5px">Prescriptions et soins</span>
+    </a>
+    <ul class="dropdown-menu">
+        <li><a class="dropdown-item {% if url_courante == 'mes_prescriptions' %}active{% endif %}"
+               href="{% url 'centremedical:mes_prescriptions' %}"><i class="fas fa-fw fa-file-medical-alt mr-2"></i>Liste des prescriptions</a></li>
+        <li><a class="dropdown-item {% if url_courante == 'suivi_traitements' %}active{% endif %}"
+               href="{% url 'centremedical:suivi_traitements' %}"><i class="fas fa-fw fa-check-double mr-2"></i>Suivi des traitements</a></li>
+        <li><a class="dropdown-item {% if url_courante == 'rapports_infirmiers' %}active{% endif %}"
+               href="{% url 'centremedical:rapports_infirmiers' %}"><i class="fas fa-fw fa-clipboard-list mr-2"></i>Rapports infirmiers</a></li>
+    </ul>
+</div>
+
+<div class="dropdown show">
+    <a class="nav-link dropdown-toggle {% if url_courante == 'consommation_accessoires_pec' or url_courante == 'transferts_service_page' %}active{% endif %}"
+       href="#" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+        <i class="fas fa-fw fa-medkit"></i><span style="margin-left:5px">Consommations</span>
+    </a>
+    <ul class="dropdown-menu">
+        <li><a class="dropdown-item {% if url_courante == 'consommation_accessoires_pec' %}active{% endif %}"
+               href="{% url 'centremedical:consommation_accessoires_pec' %}"><i class="fas fa-fw fa-medkit mr-2"></i>Consommation</a></li>
+        <li><a class="dropdown-item {% if url_courante == 'transferts_service_page' %}active{% endif %}"
+               href="{% url 'centremedical:transferts_service_page' %}"><i class="fas fa-fw fa-exchange-alt mr-2"></i>Réquisitions de produits</a></li>
+    </ul>
+</div>
+
+<div class="dropdown show">
+    <a class="nav-link dropdown-toggle {% if url_courante == 'feuille_surveillance' %}active{% endif %}"
+       href="#" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+        <i class="fas fa-fw fa-heartbeat"></i><span style="margin-left:5px">Contrôle</span>
+    </a>
+    <ul class="dropdown-menu">
+        <li><a class="dropdown-item {% if url_courante == 'feuille_surveillance' %}active{% endif %}"
+               href="{% url 'centremedical:feuille_surveillance' %}"><i class="fas fa-fw fa-heartbeat mr-2"></i>Feuille de surveillance</a></li>
+    </ul>
+</div>
+
+<a class="nav-link {% if url_courante == 'rapports_pec' %}active{% endif %}"
+   href="{% url 'centremedical:rapports_pec' %}">
+    <i class="fas fa-fw fa-chart-bar"></i><span>Rapports</span>
+</a>
+
+<div class="dropdown show">
+    <a class="nav-link dropdown-toggle {% if url_courante == 'antecedent_options' %}active{% endif %}"
+       href="#" role="button" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+        <i class="fas fa-fw fa-cog"></i><span style="margin-left:5px">Paramètres</span>
+    </a>
+    <ul class="dropdown-menu">
+        <li><a class="dropdown-item {% if url_courante == 'antecedent_options' %}active{% endif %}"
+               href="{% url 'centremedical:antecedent_options' %}"><i class="fas fa-fw fa-list mr-2"></i>Gestion des antécédents</a></li>
+    </ul>
+</div>
+{% endwith %}

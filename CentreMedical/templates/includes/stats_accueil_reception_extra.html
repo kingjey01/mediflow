@@ -1,0 +1,80 @@
+{% comment %}RÉCEPTION — indicateurs propres, ajoutés aux cartes d'établissement
+conservées. Chaque carte porte `data-stat-type` : le clic ouvre la même liste
+que le chiffre, et le bouton d'impression produit le PDF correspondant.{% endcomment %}
+<div class="mb-3">
+    <h6 class="font-weight-bold text-primary text-uppercase mb-2">
+        <i class="fas fa-user-check"></i> Activité de la réception
+    </h6>
+    <div class="row">
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-primary shadow h-100 py-2 stats-card"
+                 data-stat-type="reception_patients_jour"
+                 style="cursor:pointer; transition: transform .2s ease;">
+                <div class="card-body">
+                    <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">Patients enregistrés du jour</div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ reception_patients_jour|default:0 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-info shadow h-100 py-2 stats-card"
+                 data-stat-type="reception_consultations_jour"
+                 style="cursor:pointer; transition: transform .2s ease;">
+                <div class="card-body">
+                    <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Consultations du jour</div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ reception_consultations_jour|default:0 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-success shadow h-100 py-2 stats-card"
+                 data-stat-type="reception_rdv_jour"
+                 style="cursor:pointer; transition: transform .2s ease;">
+                <div class="card-body">
+                    <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Rendez-vous du jour</div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ reception_rdv_jour|default:0 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-warning shadow h-100 py-2 stats-card"
+                 data-stat-type="reception_rdv_attente"
+                 style="cursor:pointer; transition: transform .2s ease;">
+                <div class="card-body">
+                    <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">Rendez-vous en attente</div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ reception_rdv_attente|default:0 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-success shadow h-100 py-2 stats-card"
+                 data-stat-type="reception_rdv_honores"
+                 style="cursor:pointer; transition: transform .2s ease;">
+                <div class="card-body">
+                    <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Rendez-vous honorés</div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ reception_rdv_honores|default:0 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-danger shadow h-100 py-2 stats-card"
+                 data-stat-type="reception_rdv_annules"
+                 style="cursor:pointer; transition: transform .2s ease;">
+                <div class="card-body">
+                    <div class="text-xs font-weight-bold text-danger text-uppercase mb-1">Rendez-vous annulés / non honorés</div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ reception_rdv_annules|default:0 }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-3 col-md-6 mb-4">
+            <div class="card border-left-secondary shadow h-100 py-2 stats-card"
+                 data-stat-type="reception_non_orientes"
+                 style="cursor:pointer; transition: transform .2s ease;">
+                <div class="card-body">
+                    <div class="text-xs font-weight-bold text-secondary text-uppercase mb-1">Patients en attente d’orientation</div>
+                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ reception_non_orientes|default:0 }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

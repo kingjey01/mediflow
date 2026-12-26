@@ -1,0 +1,320 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block style %}
+    <link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet">
+    <style>
+        /* z-index sous la barre superieure (1045) : le menu utilisateur reste
+           cliquable pendant que le masque est affiche. */
+        .tt-mask { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 1040;
+                   display: none; align-items: center; justify-content: center; }
+        .tt-box { background: #fff; color: #212529; border-radius: 8px; width: 94%;
+                  max-width: 780px; max-height: 88vh; display: flex; flex-direction: column;
+                  box-shadow: 0 5px 25px rgba(0,0,0,.35); }
+        .tt-head { display: flex; justify-content: space-between; align-items: center;
+                   padding: 12px 16px; background: #1f7a5c; color: #fff; border-radius: 8px 8px 0 0; font-weight: 600; }
+        .tt-x { background: none; border: 0; color: #fff; font-size: 26px; line-height: 1; cursor: pointer; }
+        .tt-body { padding: 16px; overflow: auto; }
+        .tt-foot { padding: 12px 16px; text-align: right; border-top: 1px solid #eee; }
+        .tt-body p { margin: 0; white-space: pre-wrap; word-break: break-word; }
+        .tt-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+                   overflow: hidden; max-width: 260px; word-break: break-word; }
+        .badge-statut { font-size: .8rem; }
+    </style>
+{% endblock %}
+
+{% block title %}
+    <h3><i class="fas fa-briefcase-medical text-primary"></i> Soins</h3>
+    <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Soins</li>
+    </ol>
+{% endblock %}
+
+{% block content %}
+<div class="col-12">
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-briefcase-medical"></i> Soins — prise en charge infirmière
+            </h6>
+        </div>
+        <div class="card-body">
+            <!-- Onglets -->
+            <ul class="nav nav-tabs mb-3" id="traitTab" role="tablist">
+                <li class="nav-item">
+                    <a class="nav-link active" id="tab-traitements-tab" data-bs-toggle="tab" href="#tab-traitements" role="tab">
+                        <i class="fa fa-list-alt"></i> Traitements infirmiers ({{ liste_traitements|length }})
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link" id="tab-soins-tab" data-bs-toggle="tab" href="#tab-soins" role="tab">
+                        <i class="fa fa-heartbeat"></i> Soins réalisés par le service ({{ liste_observations|length }})
+                    </a>
+                </li>
+            </ul>
+
+            <div class="tab-content" id="traitTabContent">
+                <!-- ===== Onglet 1 : Traitements affectés ===== -->
+                <div class="tab-pane fade show active" id="tab-traitements" role="tabpanel">
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-striped" id="ttTable">
+                            <thead class="bg-primary text-white">
+                                <tr>
+                                    <th>Consultation</th>
+                                    <th>Patient</th>
+                                    <th>Service de soins</th>
+                                    <th>Infirmière</th>
+                                    <th>Traitement / soin affecté</th>
+                                    <th>Date</th>
+                                    <th>Statut</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for t in liste_traitements %}
+                                <tr>
+                                    <td>{{ t.consultation.numero_fiche_affiche|default:t.consultation_id }}</td>
+                                    <td><strong>{{ t.consultation.patient.nom|default:'—' }}</strong></td>
+                                    <td>{{ t.consultation.patient.service_soin.designation|default:'—' }}</td>
+                                    <td>{% if t.infirmiere %}{{ t.infirmiere.get_full_name|default:t.infirmiere.username }}{% else %}—{% endif %}</td>
+                                    <td class="tt-text" title="{{ t.traitement|default:'' }}">{{ t.traitement|default:'—' }}</td>
+                                    <td>{{ t.created_at|date:'d/m/Y H:i' }}</td>
+                                    <td>
+                                        {% if t.statut == 'TERMINE' %}<span class="badge badge-success badge-statut">Terminé</span>
+                                        {% elif t.statut == 'EN_COURS' %}<span class="badge badge-warning badge-statut">En cours</span>
+                                        {% elif t.statut == 'ANNULE' %}<span class="badge badge-secondary badge-statut">Annulé</span>
+                                        {% else %}<span class="badge badge-primary badge-statut">À faire</span>{% endif %}
+                                    </td>
+                                    <td class="text-nowrap">
+                                        <button type="button" class="btn btn-info btn-sm" onclick="ttOpen({{ t.id }})">
+                                            <i class="fa fa-eye"></i> Voir plus
+                                        </button>
+                                        {% if t.infirmiere_id == request.user.id or request.user.is_superuser %}
+                                        <button type="button" class="btn btn-success btn-sm" onclick="obsOpen({{ t.id }})">
+                                            <i class="fa fa-pencil-square-o"></i> Observations
+                                        </button>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% comment %}Pas de ligne <td colspan> : DataTables indexe
+                                chaque ligne par position de cellule, une cellule unique
+                                déclenche « Requested unknown parameter ». Le message vient
+                                de language.zeroRecords.{% endcomment %}
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- ===== Onglet 2 : Mes soins réalisés ===== -->
+                <div class="tab-pane fade" id="tab-soins" role="tabpanel">
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-striped" id="obsTable">
+                            <thead class="bg-primary text-white">
+                                <tr>
+                                    <th>Date du soin</th>
+                                    <th>Patient</th>
+                                    <th>Service de soins</th>
+                                    <th>Infirmière</th>
+                                    <th>Soin effectué</th>
+                                    <th>Dose</th>
+                                    <th>Résultat</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for o in liste_observations %}
+                                <tr>
+                                    <td>{{ o.date_soin|date:'d/m/Y H:i' }}</td>
+                                    <td><strong>{{ o.traitement.consultation.patient.nom|default:'—' }}</strong></td>
+                                    <td>{{ o.traitement.consultation.patient.service_soin.designation|default:'—' }}</td>
+                                    <td>{% if o.infirmiere %}{{ o.infirmiere.get_full_name|default:o.infirmiere.username }}{% else %}—{% endif %}</td>
+                                    <td class="tt-text" title="{{ o.soin_effectue|default:'' }}">{{ o.soin_effectue|default:'—' }}</td>
+                                    <td>{{ o.dose|default:'—' }}</td>
+                                    <td>
+                                        {% if o.resultat == 'REALISE' %}<span class="badge badge-success">Réalisé</span>
+                                        {% elif o.resultat == 'PARTIEL' %}<span class="badge badge-warning">Partiel</span>
+                                        {% elif o.resultat == 'REFUSE' %}<span class="badge badge-danger">Refusé</span>
+                                        {% else %}<span class="badge badge-light">—</span>{% endif %}
+                                    </td>
+                                </tr>
+                                {% comment %}Pas de ligne <td colspan> : voir l'onglet
+                                « Mes traitements ».{% endcomment %}
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Fenêtre : détail d'un traitement infirmier -->
+<div id="ttDetail" class="tt-mask" style="display:none;" onclick="if(event.target===this){ttClose();}">
+    <div class="tt-box">
+        <div class="tt-head">
+            <span><i class="fa fa-eye"></i> Détail du traitement infirmier</span>
+            <button type="button" class="tt-x" onclick="ttClose()" aria-label="Fermer">&times;</button>
+        </div>
+        <div class="tt-body" id="ttDetailBody">
+            <div class="text-center py-4"><i class="fa fa-spinner fa-spin fa-2x"></i></div>
+        </div>
+        <div class="tt-foot">
+            <button type="button" class="btn btn-secondary" onclick="ttClose()">Fermer</button>
+        </div>
+    </div>
+</div>
+
+<!-- Fenêtre : enregistrement des soins / observations -->
+<div id="obsForm" class="tt-mask" style="display:none;" onclick="if(event.target===this){obsClose();}">
+    <div class="tt-box">
+        <div class="tt-head" style="background:#1e7e34;">
+            <span><i class="fa fa-heartbeat"></i> Enregistrer le soin effectué</span>
+            <button type="button" class="tt-x" onclick="obsClose()" aria-label="Fermer">&times;</button>
+        </div>
+        <div class="tt-body">
+            <input type="hidden" id="obsTraitementId" value="">
+            <input type="hidden" id="obsCsrf" value="{{ csrf_token }}">
+            <div class="form-group">
+                <label>Soin effectué *</label>
+                <textarea id="obsSoin" class="form-control" rows="2" required placeholder="Ex : Injection prescrite administrée"></textarea>
+            </div>
+            <div class="row">
+                <div class="col-md-6 form-group">
+                    <label>Dose</label>
+                    <input type="text" id="obsDose" class="form-control" placeholder="Ex : 500 mg">
+                </div>
+                <div class="col-md-6 form-group">
+                    <label>Date / heure du soin</label>
+                    <input type="datetime-local" id="obsDate" class="form-control">
+                </div>
+            </div>
+            <div class="form-group">
+                <label>Observation</label>
+                <textarea id="obsObs" class="form-control" rows="2" placeholder="Observation sur l'état du patient / déroulement"></textarea>
+            </div>
+            <div class="form-group">
+                <label>Remarque</label>
+                <textarea id="obsRemarque" class="form-control" rows="2" placeholder="Remarque éventuelle"></textarea>
+            </div>
+            <div class="form-group">
+                <label>Résultat du soin</label>
+                <select id="obsResultat" class="form-control">
+                    <option value="REALISE" selected>Réalisé</option>
+                    <option value="PARTIEL">Partiel</option>
+                    <option value="REFUSE">Refusé</option>
+                </select>
+            </div>
+        </div>
+        <div class="tt-foot">
+            <button type="button" class="btn btn-secondary" onclick="obsClose()">Annuler</button>
+            <button type="button" class="btn btn-success" onclick="obsSave()"><i class="fa fa-check"></i> Enregistrer le soin</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script src="{% static 'assets/vendor_components/datatable/datatables.min.js' %}"></script>
+<script>
+function ttClose(){ var el = document.getElementById('ttDetail'); if(el) el.style.display = 'none'; }
+function obsClose(){ var el = document.getElementById('obsForm'); if(el) el.style.display = 'none'; }
+
+function ttOpen(id){
+    var mask = document.getElementById('ttDetail');
+    if(mask) mask.style.display = 'flex';
+    document.getElementById('ttDetailBody').innerHTML = '<div class="text-center py-4"><i class="fa fa-spinner fa-spin fa-2x"></i></div>';
+    $.getJSON('{% url "centremedical:traitement_infirmier_detail" %}', {id: id}, function(d){
+        var body = document.getElementById('ttDetailBody');
+        if(d.error){ body.innerHTML = '<div class="alert alert-danger">' + d.error + '</div>'; return; }
+        var html = '<table class="table table-sm table-bordered">' +
+            '<tr><th width="38%">Patient</th><td>' + (d.patient || '—') + '</td></tr>' +
+            '<tr><th>N° consultation</th><td>' + (d.consultation || '—') + '</td></tr>' +
+            '<tr><th>Date de naissance / Âge</th><td>' + (d.date_nais || '—') + ' &nbsp;·&nbsp; ' + (d.age || '—') + '</td></tr>' +
+            '<tr><th>Service / type de soins</th><td>' + (d.service_soin || '—') + '</td></tr>' +
+            '<tr><th>Traitement / soin affecté</th><td>' + (d.traitement || '—') + '</td></tr>' +
+            '<tr><th>Statut</th><td>' + (d.statut || '—') + '</td></tr>' +
+            '<tr><th>Médecin associé</th><td>' + (d.medecin || '—') + '</td></tr>' +
+            '<tr><th>Infirmière</th><td>' + (d.infirmiere || '—') + '</td></tr>' +
+            '<tr><th>Créé le</th><td>' + (d.date_creation || '—') + '</td></tr>' +
+            '<tr><th>Prise en charge</th><td>' + (d.date_prise_en_charge || '—') + '</td></tr>' +
+            '<tr><th>Finalisation</th><td>' + (d.date_finalisation || '—') + '</td></tr></table>';
+
+        html += '<h6 class="mt-3"><b><i class="fa fa-list"></i> Observations / soins réalisés</b></h6>';
+        var obs = d.observations || [];
+        if (!obs.length) {
+            html += '<p class="text-muted">Aucun soin enregistré pour ce traitement.</p>';
+        } else {
+            obs.forEach(function(o){
+                html += '<div class="border rounded p-2 mb-2">' +
+                    '<div><b>Soin effectué :</b> ' + (o.soin_effectue || '—') + '</div>' +
+                    '<div><b>Dose :</b> ' + (o.dose || '—') + ' &nbsp;|&nbsp; <b>Date :</b> ' + o.date_soin + ' &nbsp;|&nbsp; <b>Résultat :</b> ' + (o.resultat || '—') + '</div>' +
+                    (o.observation ? '<div><b>Observation :</b> ' + o.observation + '</div>' : '') +
+                    (o.remarque ? '<div><b>Remarque :</b> ' + o.remarque + '</div>' : '') +
+                    '</div>';
+            });
+        }
+        body.innerHTML = html;
+    }).fail(function(){ document.getElementById('ttDetailBody').innerHTML = '<div class="alert alert-danger">Erreur de chargement.</div>'; });
+}
+
+function obsOpen(id){
+    document.getElementById('obsTraitementId').value = id;
+    document.getElementById('obsSoin').value = '';
+    document.getElementById('obsDose').value = '';
+    document.getElementById('obsDate').value = '';
+    document.getElementById('obsObs').value = '';
+    document.getElementById('obsRemarque').value = '';
+    document.getElementById('obsResultat').value = 'REALISE';
+    var el = document.getElementById('obsForm');
+    if(el) el.style.display = 'flex';
+}
+
+function obsSave(){
+    var id = document.getElementById('obsTraitementId').value;
+    if(!id){ swal('Erreur', 'Traitement introuvable.', 'error'); return; }
+    var soin = document.getElementById('obsSoin').value.trim();
+    if(!soin){ swal('Champ requis', 'Renseignez le soin effectué.', 'warning'); return; }
+    var data = {
+        'traitement_id': id,
+        'soin_effectue': soin,
+        'dose': document.getElementById('obsDose').value.trim(),
+        'observation': document.getElementById('obsObs').value.trim(),
+        'remarque': document.getElementById('obsRemarque').value.trim(),
+        'resultat': document.getElementById('obsResultat').value,
+        'date_soin': document.getElementById('obsDate').value || ''
+    };
+    $.ajax({
+        url: '{% url "centremedical:observation_enregistrer" %}',
+        type: 'POST',
+        data: data,
+        headers: { 'X-CSRFToken': document.getElementById('obsCsrf').value },
+        success: function(resp){
+            if(resp.error){ swal('Echec', resp.error, 'error'); return; }
+            swal('Valider', resp.message || 'Soin enregistré.', 'success');
+            obsClose();
+            setTimeout(function(){ location.reload(); }, 900);
+        },
+        error: function(xhr){
+            var msg = (xhr.responseJSON && xhr.responseJSON.error) || 'Une erreur est survenue.';
+            swal('Echec', msg, 'error');
+        }
+    });
+}
+
+$(document).ready(function(){
+    if ($.fn.DataTable) {
+        var fr = {
+            zeroRecords: "Aucun élément à afficher.",
+            search: "Rechercher:",
+            lengthMenu: "Afficher _MENU_ lignes",
+            info: "Affichage _START_ à _END_ sur _TOTAL_",
+            paginate: { first: "Premier", previous: "Précédent", next: "Suivant", last: "Dernier" }
+        };
+        $('#ttTable').DataTable({ order: [[5, 'desc']], pageLength: 10, lengthMenu: [10, 25, 50, 100], language: fr });
+        $('#obsTable').DataTable({ order: [[0, 'desc']], pageLength: 10, lengthMenu: [10, 25, 50, 100], language: fr });
+    }
+});
+</script>
+{% endblock %}

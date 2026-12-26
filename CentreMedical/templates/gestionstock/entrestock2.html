@@ -1,0 +1,470 @@
+ {% extends 'main.html' %}
+{% load static %}
+
+
+{% block style %}
+            <link href="{% static 'assets/vendor_components/select2/dist/css/select2.min.css' %}" rel="stylesheet">
+            <link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet">
+
+        {% endblock %}
+ {% block title %}
+
+      <button style="display:none;" id="btnmodal" type="button" class="btn btn-rounded btn-info" data-toggle="modal" data-target="#modal-right">
+
+				  </button>
+      <!-- Modal -->
+  <div class="modal modal-right fade" id="modal-right" tabindex="-1">
+	  <div class="modal-dialog">
+		<div class="modal-content">
+		  <div class="modal-header">
+			<h5 class="modal-title" id="titre"></h5>
+			<button type="button" class="close" data-dismiss="modal">
+			  <span aria-hidden="true">&times;</span>
+			</button>
+		  </div>
+		  <div class="modal-body">
+
+            <p>Unité <select name="emballage" id="emballage" class="form-control select2"></select></p>
+            <p>Taux <input type="text" name="taux" id="taux" class="form-control" value="{{ taux }}"></p>
+            <p>Devise  <select name="devise" id="devise" class="form-control select2"><option value="USD">USD</option><option value="CDF">CDF</option></select></p>
+            <p>Qte Cmd <input type="text" name="qtecmd" id="qtecmd" class="form-control" placeholder=""></p>
+            <p>Qte livrée <input type="text" name="qte" id="qte" class="form-control" placeholder=""></p>
+            <p>PAU <input type="text" name="pa" value="0" id="pa" class="form-control" placeholder=""></p>
+{#            <p>Prix Vente<input type="text" name="privente" value="0" id="privente" class="form-control" placeholder=""></p>#}
+              <input type="hidden" name="privente" value="0" id="privente" class="form-control" placeholder="">
+
+                        <p style="color: red">Entree Prix Total(Facultatif Zigida) pour générer Prix Achat
+                        <input type="text"  name="prixtotal" id="prixtotal" class="form-control"></p>
+
+              <p><button id="ajoutarticle" type="button" class="btn btn-outline btn-info mb-5">Ajouter Produit</button></p>
+		  </div>
+
+		</div>
+	  </div>
+	</div>
+  <!-- /.modal -->
+
+     <div class="row" id="msx" style="display: none">
+            <div class="col-lg-12">
+           <div role="alert" id="stl">
+              <button type="button" class="close" data-dismiss="alert" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+              <strong>Message : </strong> <label id="lbl"></label>
+            </div>
+            </div>
+        </div>
+         
+            <h3>
+        Entrer Stock
+        </h3>
+        <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item" aria-current="page">Stock</li>
+            <li class="breadcrumb-item active">Entrer Stock</li>
+        </ol>
+
+          {% endblock %}
+
+{% block content %}
+
+
+
+	<div class="col-12">
+
+								
+			  <div class="box">
+
+				<div class="box-body">
+                <form action="#" id="fprm2" method="post" >
+                                {% csrf_token %}
+				  <!-- Color Picker -->
+				  <div class="form-group row">
+
+                  <div class="col-sm-2">
+                <label>Date Opération</label>
+                <input type="date"  id="dateop" name="dateop" value="{% now 'Y-m-d' %}" class="form-control" >
+                  </div>
+
+          
+
+				  	<div class="col-sm-3">
+								<label>N° bon commande</label>
+                        <select name="numbon" id="numbon" class="form-control select2" >
+                        
+									{% for i in bon  %}
+										<option value="{{i.commande}}" >{{ i.observation}} - {{ i.location.designation }} - {{ i.datejour }}</option>
+									{% endfor %}
+
+								</select>
+					</div>
+ <div class="col-sm-2">
+                          <label>Fournisseur</label>
+                          								<select name="fournisseur" id="fournisseur" required class="form-control select2" >
+                                    {% for i in fournisseur  %}
+										<option value="{{i.tiers}}" >{{ i.nompostnom}}</option>
+									{% endfor %}
+								</select>
+                      </div>
+                      <div class="col-sm-2">
+                          <label>N° bon Livraison</label>
+
+                          <input type="text"  id="numbonlivre" name="numbonlivre" class="form-control">
+
+                      </div> <div class="col-sm-3">
+                          <label>List Bon Livraison</label>
+                          <select name="listnumbonlivre" id="listnumbonlivre" class="form-control select2" >
+
+                          </select>
+                      </div>
+
+
+
+				  </div>
+
+          <div class="form-group row">
+{#              <div class="col-sm-3">#}
+{#                <label>Taux</label>#}
+{#                <input type="text"  id="taux" name="taux" class="form-control" value="{{ taux.taux }}">#}
+{##}
+{#          </div>#}
+{#              <div class="col-sm-3">#}
+{#                <label>Devise</label>#}
+{#                <select name="devise" id="devise" class="form-control select2" >#}
+{##}
+{##}
+{#										<option value="USD" >USD</option>#}
+{#										<option value="CDF" >CDF</option>#}
+{##}
+{##}
+{#								</select>#}
+{##}
+{#          </div>#}
+{#              <div class="col-sm-3">#}
+{#								<label>Mode</label>#}
+{#								<select name="mode" required id="mode" class="form-control select2" >#}
+{#									<option value="1" >Comptant</option>#}
+{#									<option value="2" >Crédit</option>#}
+{#									<option value="3" >Comptant</option>#}
+{#								</select>#}
+{#					</div>#}
+            <div class="col-sm-3">
+                <label>Observation</label>
+                 <textarea id="commentaire" name="commentaire" class="form-control form-control-lg form-control-success"></textarea>
+
+
+          </div>
+              {% if request.user.is_superuser %}
+
+                  <div class="col-sm-5" style="margin-top:22px">
+                      <button id="delarticle" type="button" class="btn btn-outline btn-warning mb-5">Supprimer commande</button>
+
+                  </div>
+
+
+              {% endif %}
+              <button id="vallivrai" type="button" class="btn btn-outline btn-danger mb-5" onclick="vallivr()">Valider livraison</button>
+              <button id="valcmd" type="button" class="btn btn-outline btn-info mb-5" onclick="valcmdd()">Clôture Commande</button>
+
+            
+
+          </div>
+
+                 </form>
+				  <!-- /.form group -->
+
+				  <!-- time Picker -->
+				  
+					<div class="form-group row">
+					  <div class="col-sm-12">
+
+					    <div class="box">
+
+					<!-- /.box-header -->
+					<div class="box-body">
+						<div class="table-responsive">
+						  <table id="example1" class="table editable-table table-bordered table-striped">
+							<thead style="background:gray">
+								<tr>
+									<th width="50px">#</th>
+									<th>Article</th>
+									<th width="70px">Qte cmd</th>
+									<th width="70px" >Emb</th>
+                                    <th width="70px">PU</th>
+									<th>Qte livrée.</th>
+{#									<th>Liv.Actuel.</th>#}
+                                    <th width="70px">Ecart</th>
+									<th>Fournisseur</th>
+									<th>Date</th>
+								</tr>
+							</thead>
+							<tbody>
+
+								
+							</tbody>
+							<tfoot style="background:gray">
+								<tr>
+									<th width="50px">#</th>
+									<th>Article</th>
+									<th  width="70px">Qte cmd</th>
+                                    <th width="70px">Emb</th>
+                                    <th width="70px">PU</th>
+
+                                    <th>Qte livrée.</th>
+{#                                    <th>Liv.Actuel.</th>#}
+                                    <th width="70px">Ecart</th>
+									<th>Fournisseur</th>
+									<th>Date</th>
+								</tr>
+							</tfoot>
+						  </table>
+						</div>
+					</div>
+					<!-- /.box-body -->
+				  </div>
+					</div>
+					<!-- /.form group -->
+			 
+				</div>
+				<!-- /.box-body -->
+			  </div>
+			  </div>
+							 
+
+			  <!-- /.box -->
+			</div>
+
+
+
+ {% endblock %}
+
+ {% block script %}
+
+            <script src="{% static 'assets/vendor_components/bootstrap-select/dist/js/bootstrap-select.js' %}"></script>
+            <script src="{% static 'assets/vendor_components/select2/dist/js/select2.full.js' %}"></script>
+            <script src="{% static 'assets/vendor_components/datatable/datatables.min.js' %}"></script>
+
+  
+<script>
+
+let controleur = 0;
+let idass = 0;
+console.log("test");
+$(document).ready(function () {
+    alert("test");
+    initSelect2();
+    $('#example1').DataTable();
+
+    affiche();
+    chargerlist();
+
+    // Calcul prix unitaire
+    $('#prixtotal').on('change', function () {
+        const total = parseFloat($(this).val());
+        const qte = parseFloat($('#qte').val());
+        if (!isNaN(total) && !isNaN(qte) && qte !== 0) {
+            $('#pa').val(total / qte);
+        }
+    });
+
+    // Changement bon
+    $('#numbon').on('change', function () {
+        chargerlist();
+        affiche();
+    });
+
+    $('#listnumbonlivre').on('change', function () {
+        $('#numbonlivre').val($(this).find('option:selected').text());
+    });
+
+    // Ajout article
+    $('#ajoutarticle').on('click', function () {
+        livree(idass);
+    });
+
+    // Suppression commande
+    $('#delarticle').on('click', function () {
+
+        if (!confirm("Voulez-vous vraiment supprimer cette commande ?")) return;
+
+        $.ajax({
+            url: "{% url 'gestionstock:boncommandevalidesup' %}",
+            type: "POST",
+            data: {
+                csrfmiddlewaretoken: "{{ csrf_token }}",
+                id: $('#numbon').val(),
+                veri: "2"
+            },
+            success: function (data) {
+                $('#msx').show();
+
+                toastResponse(data, function () {
+                    $('#numbon option[value="' + $('#numbon').val() + '"]').remove();
+                    $('#qte, #privente, #pa').val('');
+                    affiche();
+                });
+            }
+        });
+    });
+
+    // Sélection ligne tableau
+    $('#example1111 tbody').on('click', 'tr', function () {
+
+        idass = this.cells[0].textContent;
+
+        $('#titre').text(this.cells[1].textContent);
+        $('#qtecmd').val(this.cells[2].textContent);
+        $('#emballage').empty().append(
+            $('<option>', {
+                value: this.cells[3].textContent,
+                text: this.cells[3].textContent
+            })
+        );
+
+        $('#qte').val('');
+        $('#pa').val(this.cells[4].textContent);
+
+        $('#btnmodal').click();
+        setTimeout(() => $('#qte').select(), 500);
+    });
+
+    // Modification quantité / prix
+    $(document).on('change', '.qte, .pa', function () {
+
+        const $row = $(this).closest('tr');
+        const idcode = $row.find('.idcode').text();
+        const qte = $row.find('.qte');
+        const pa = $row.find('.pa').val();
+        const qtecmd = parseFloat($row.find('.qtecmd').text());
+
+        const diff = qtecmd - parseFloat(qte.val());
+        $row.find('.difference').text(diff);
+
+        if (controleur === 0) {
+            livree(idcode, qte, qtecmd, pa);
+        }
+        controleur = 0;
+    });
+});
+
+function livree(idass, qte, qtecmd, pa) {
+
+    if (!qte || qte.val() === "" || qtecmd === "") {
+        return toastError("Vérifier la quantité");
+    }
+
+    if ($('#numbonlivre').val() === "") {
+        return toastError("Vérifier le numéro bon livraison");
+    }
+
+    if (!pa) {
+        return toastError("Vérifier le prix d'achat");
+    }
+
+    $.ajax({
+        url: "{% url 'gestionstock:saveqte' %}",
+        type: "POST",
+        data: {
+            csrfmiddlewaretoken: "{{ csrf_token }}",
+            id: idass,
+            qte: qte.val(),
+            qtecmd: qtecmd,
+            cmp: 1,
+            pa: pa,
+            commentaire: $('#commentaire').val(),
+            fournisseur: $('#fournisseur').val(),
+            numbonlivre: $('#numbonlivre').val(),
+            dateop: $('#dateop').val()
+        },
+        success: function (data) {
+
+            toastResponse(data, function () {
+                controleur = 1;
+                qte.val(data.qte).change();
+            });
+        }
+    });
+}
+
+function affiche() {
+
+    $('#example1').DataTable({
+        bProcessing: true,
+        bDestroy: true,
+        sAjaxSource: "{% url 'gestionstock:getboncommande' %}?livraison=" + $('#numbon').val(),
+
+        columns: [
+            { data: 'id', render: d => `<span class="idcode">${d}</span>` },
+            { data: 'article__designation' },
+            { data: 'quantite', render: d => `<span class="qtecmd">${d}</span>` },
+            { data: 'emballage__emballage' },
+            {
+                data: 'prix_unitaire',
+                render: d => `<input class="form-control pa" type="text" value="${d}">`
+            },
+            {
+                data: 'qte_livree',
+                render: (d, t, r) =>
+                    `<input class="form-control qte" type="text" value="${d === "0" ? r.quantite : d}">`
+            },
+            {
+                data: 'difference',
+                render: (d, t, r) => `<span class="difference">${d == r.quantite ? 0 : d}</span>`
+            },
+            { data: 'commande__tiers__nompostnom' },
+            { data: 'commande__datejour' }
+        ]
+    });
+}
+
+function chargerlist() {
+    $.ajax({
+        url: "{% url 'gestionstock:getlistlivraison' %}",
+        type: "POST",
+        data: {
+            csrfmiddlewaretoken: "{{ csrf_token }}",
+            numbon: $('#numbon').val()
+        },
+        success: function (data) {
+            $('#listnumbonlivre').empty().append('<option value=""></option>');
+            $.each(data.data, function (_, value) {
+                $('#listnumbonlivre').append(
+                    $('<option>', {
+                        value: value.serielivraison,
+                        text: value.document
+                    })
+                );
+            });
+        }
+    });
+}
+
+function toastError(msg) {
+    $.toast({
+        heading: 'Gestion de stock',
+        text: msg,
+        position: 'top-right',
+        loaderBg: '#ff6849',
+        icon: 'error',
+        hideAfter: 3500
+    });
+    return false;
+}
+
+function toastResponse(data, onSuccess) {
+    if (data.id === "0") {
+        toastError(data.msg);
+    } else {
+        $.toast({
+            heading: 'Gestion de stock',
+            text: data.msg,
+            position: 'top-right',
+            loaderBg: '#ff6849',
+            icon: 'success',
+            hideAfter: 3500,
+            stack: 6
+        });
+        if (onSuccess) onSuccess();
+    }
+}
+
+</script>
+ {% endblock %}

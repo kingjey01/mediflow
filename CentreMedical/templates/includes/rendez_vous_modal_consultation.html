@@ -1,0 +1,126 @@
+{% comment %}MODALE « DONNER RENDEZ-VOUS » DEPUIS LE TRAITEMENT DE CONSULTATION.
+Le patient et la consultation sont PRÉREMPLIS et non modifiables ici : le
+rendez-vous doit garder le lien avec le dossier ouvert. L'étape courante est
+celle du workflow affiché au moment du clic.{% endcomment %}
+<div class="modal fade" id="rdvConsultationModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fa fa-calendar-plus"></i> Donner rendez-vous</h5>
+                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <form id="rdvConsultationForm">
+                <input type="hidden" name="patient_id" id="rdvConsPatientId">
+                <input type="hidden" name="consultation_id" id="rdvConsConsultationId">
+                <input type="hidden" name="etape_id" id="rdvConsEtapeId">
+                <input type="hidden" name="etape_libelle" id="rdvConsEtapeLibelle">
+                <div class="modal-body">
+                    <p class="mb-1"><strong>Patient :</strong> <span id="rdvConsPatientNom">—</span></p>
+                    <p class="mb-2"><strong>Consultation :</strong> <span id="rdvConsConsultationNum">—</span></p>
+                    <p class="mb-2 small text-muted">Étape d'origine : <span id="rdvConsEtapeNom">—</span></p>
+                    <div class="form-group">
+                        <label>Motif du rendez-vous</label>
+                        <textarea class="form-control" name="motif" rows="2"></textarea>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group col-md-6">
+                            <label>Date du rendez-vous *</label>
+                            <input type="date" class="form-control" name="date_rdv" required>
+                        </div>
+                        <div class="form-group col-md-6">
+                            <label>Heure (facultative)</label>
+                            <input type="time" class="form-control" name="heure_rdv">
+                        </div>
+                    </div>
+                    <div id="rdvConsMsg" class="small"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> Enregistrer</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    function csrf() { return $('input[name=csrfmiddlewaretoken]').first().val(); }
+
+    // Appelée par les boutons « Donner rendez-vous » des deux écrans de
+    // consultation (classique et médecine du travail).
+    window.ouvrirRdvConsultation = function (options) {
+        var o = options || {};
+        $('#rdvConsPatientId').val(o.patientId || '');
+        $('#rdvConsConsultationId').val(o.consultationId || '');
+        $('#rdvConsEtapeId').val(o.etapeId || '');
+        $('#rdvConsEtapeLibelle').val(o.etapeLibelle || '');
+        $('#rdvConsPatientNom').text(o.patientNom || '—');
+        $('#rdvConsConsultationNum').text(o.consultationId ? ('#' + o.consultationId) : '—');
+        $('#rdvConsEtapeNom').text(o.etapeLibelle || '—');
+        $('#rdvConsultationForm')[0].reset();
+        // reset() efface aussi les champs cachés : on les remet après.
+        $('#rdvConsPatientId').val(o.patientId || '');
+        $('#rdvConsConsultationId').val(o.consultationId || '');
+        $('#rdvConsEtapeId').val(o.etapeId || '');
+        $('#rdvConsEtapeLibelle').val(o.etapeLibelle || '');
+        $('#rdvConsMsg').text('');
+        $('#rdvConsultationModal').modal('show');
+    };
+
+    $(document).on('click', '#btnDonnerRdvConsultation', function () {
+        var $btn = $(this);
+        var wf = window.__wf || {};
+        var patient = window.__patientRdv || {};
+        var etapeId = wf.selectionId || wf.actuelle || '';
+        var etapeLibelle = '';
+        if (etapeId && wf.etapes) {
+            for (var i = 0; i < wf.etapes.length; i++) {
+                if (String(wf.etapes[i].id) === String(etapeId)) {
+                    etapeLibelle = wf.etapes[i].designation || '';
+                    break;
+                }
+            }
+        }
+        ouvrirRdvConsultation({
+            patientId: patient.id || $btn.data('patient-id') || '',
+            patientNom: patient.nom || $btn.data('patient-nom') || '',
+            consultationId: wf.consultId || $btn.data('consultation-id')
+                            || $('#consultation_id').val() || '',
+            etapeId: etapeId,
+            etapeLibelle: etapeLibelle || $btn.data('etape-libelle') || ''
+        });
+    });
+
+    $(document).on('submit', '#rdvConsultationForm', function (e) {
+        e.preventDefault();
+        var d = {};
+        $(this).serializeArray().forEach(function (x) { d[x.name] = x.value; });
+        if (!d.date_rdv) {
+            $('#rdvConsMsg').text('La date du rendez-vous est obligatoire.')
+                .addClass('text-danger');
+            return;
+        }
+        $.ajax({
+            url: '{% url "centremedical:rendez_vous_creer" %}',
+            type: 'POST',
+            headers: {'X-CSRFToken': csrf(), 'X-Requested-With': 'XMLHttpRequest'},
+            contentType: 'application/json',
+            data: JSON.stringify(d),
+            success: function (r) {
+                if (!r || !r.ok) {
+                    $('#rdvConsMsg').text((r && r.error) || 'Échec.')
+                        .addClass('text-danger');
+                    return;
+                }
+                $('#rdvConsultationModal').modal('hide');
+                swal('Rendez-vous enregistré', r.message, 'success');
+            },
+            error: function (xhr) {
+                $('#rdvConsMsg').text((xhr.responseJSON && xhr.responseJSON.error)
+                    || "L'enregistrement a échoué.").addClass('text-danger');
+            }
+        });
+    });
+});
+</script>

@@ -1,0 +1,1837 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% comment %}Écran partagé « Progression consultation » — l'onglet qui suit
+les épisodes d'un patient, ouverts comme terminés.
+
+Une consultation ouverte est le point de rendez-vous de trois postes :
+l'AFFECTATION y ajoute un passage quand le patient revient et clôture un dossier
+abandonné, l'INFIRMIÈRE y lit ce qui a été prescrit pour l'épisode, le MÉDECIN y
+reprend son suivi. Les actions affichées dépendent du poste actif
+(`session_module`), mais le tri est le même pour tous : par date croissante,
+parce que ce sont les dossiers qui traînent qui bloquent la réception.
+
+TÂCHE 142 — LE TABLEAU EST PAGINÉ ET RECHERCHÉ CÔTÉ SERVEUR. La DataTable
+cliente ne voyait que les 50 lignes de la page courante : un patient situé
+page 2 ou 6 était introuvable. La recherche `q` s'applique désormais à la
+requête complète, avant la pagination. La DATE reste la PREMIÈRE colonne,
+comme sur tous les tableaux liés aux patients.
+{% endcomment %}
+
+{% block style %}
+{{ block.super }}{% comment %}TÂCHE 134 — conserve `select2.min.css` du parent.{% endcomment %}
+<style>
+    /* Troncature propre des textes longs, avec « Voir plus » à côté. */
+    .cec-clamp {
+        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+        overflow: hidden; max-width: 320px;
+    }
+    /* Les badges de niveau d'urgence utilisent les classes de Bootstrap
+       (`badge-danger`, `badge-warning`) et la teinte orange de la maison :
+       exactement celles des tableaux de consultation. Aucune classe propre à
+       cet écran, donc aucune divergence possible entre les deux. */
+
+    /* Les boutons d'action restent sur UNE ligne, espacés régulièrement.
+       `gap` donne un écart constant de 8px sans marge à retirer sur le premier
+       ou le dernier bouton, et `nowrap` évite que la cellule se mette sur deux
+       lignes : le tableau garde une hauteur de ligne stable et sa largeur pour
+       les données. La cellule est en `nowrap` pour que le navigateur lui
+       attribue la largeur nécessaire, quitte à ce que le tableau défile. */
+    .cec-actions {
+        display: flex;
+        flex-wrap: nowrap;
+        gap: 8px;
+        align-items: center;
+    }
+    .cec-actions .btn { margin: 0; white-space: nowrap; }
+    #tableConsultEnCours td.cec-col-actions { white-space: nowrap; }
+
+    /* TÂCHE 142 — DÉFILEMENT VERTICAL À PARTIR D'ENVIRON DIX LIGNES.
+       La liste peut contenir 50 dossiers et allongeait toute la page. Le
+       conteneur garde une hauteur utile (dix lignes environ) et défile
+       verticalement, comme il défile déjà horizontalement sur écran réduit :
+       l'espace de l'interface reste stable. L'en-tête est collé en haut pour
+       que les colonnes restent lisibles pendant le défilement. */
+    .cec-scroll-y {
+        max-height: 700px;              /* repli pour les navigateurs sans min() */
+        max-height: min(700px, 70vh);   /* ~10 lignes, sans dépasser 70 % de l'écran */
+        overflow-y: auto;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    .cec-scroll-y thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background-color: #4e73df;   /* bg-primary, comme l'en-tête */
+        color: #fff;
+        /* La bordure du tableau ne suit pas toujours le sticky : un filet
+           interne garde la séparation en-tête / lignes. */
+        box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .2);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+{% url 'gestionstock:home' as retour_parent %}
+<div class="mb-2">{% include 'includes/bouton_retour.html' with retour_url=retour_parent %}</div>
+
+<div class="container-fluid py-3" style="color:#1f2d3d;">
+
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <h4 class="m-0"><i class="fa fa-folder-open"></i>
+            {% if statut_filtre == 'TERMINEE' %}Consultations terminées{% else %}Progression consultation{% endif %}
+        </h4>
+        <span class="badge {% if statut_filtre == 'TERMINEE' %}badge-secondary{% else %}badge-info{% endif %}">
+            {{ page_obj.paginator.count }} épisode(s)
+        </span>
+    </div>
+
+    {% comment %}TÂCHE 146 — interface autonome de la Prise en charge.{% endcomment %}
+    {% if session_module == "INFIRMIER" %}
+    <div class="mb-2">
+        <a href="{% url 'centremedical:consommation_accessoires_pec' %}"
+           class="btn btn-sm btn-outline-dark">
+            <i class="fa fa-medkit"></i> Consommation
+        </a>
+        {% comment %}TÂCHE 157 — produits transférés par la pharmacie.{% endcomment %}
+        <a href="{% url 'centremedical:transferts_service_page' %}"
+           class="btn btn-sm btn-outline-primary">
+            <i class="fa fa-exchange-alt"></i> Réquisitions de produits
+        </a>
+    </div>
+    {% endif %}
+
+    {% comment %}DEUX JEUX DE DONNÉES, JAMAIS MÉLANGÉS. Le choix de l'onglet est
+    transmis au SERVEUR (`?statut=`) : c'est lui qui décide du périmètre, l'écran
+    ne masque pas des lignes. Deux onglets et non un filtre client, pour qu'un
+    dossier clos ne puisse jamais se retrouver mêlé au travail en cours.{% endcomment %}
+    <ul class="nav nav-pills mb-3">
+        <li class="nav-item">
+            <a class="nav-link {% if statut_filtre != 'TERMINEE' %}active{% endif %}"
+               href="?statut=EN_COURS{% if type_filtre %}&type_consultation={{ type_filtre }}{% endif %}{% if q_filtre %}&q={{ q_filtre|urlencode }}{% endif %}">
+                <i class="fa fa-folder-open"></i> En cours
+                <span class="badge badge-light">{{ nb_en_cours }}</span>
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link {% if statut_filtre == 'TERMINEE' %}active{% endif %}"
+               href="?statut=TERMINEE{% if type_filtre %}&type_consultation={{ type_filtre }}{% endif %}{% if q_filtre %}&q={{ q_filtre|urlencode }}{% endif %}">
+                <i class="fa fa-lock"></i> Terminées
+                <span class="badge badge-light">{{ nb_terminees }}</span>
+            </a>
+        </li>
+    </ul>
+
+    {% comment %}TÂCHE 142 — SÉPARATION CLASSIQUES / MÉDECINE DU TRAVAIL.
+    Le filtre est transmis au backend ; l'onglet de statut est conservé.{% endcomment %}
+    <form method="get" class="d-flex flex-wrap align-items-end mt-3 mb-4">
+        <input type="hidden" name="statut" value="{{ statut_filtre }}">
+
+        <div class="mr-3 mb-2">
+            <label for="typeConsultation" class="small mb-1 d-block">Type de consultation</label>
+            <select name="type_consultation" id="typeConsultation"
+                    class="form-control form-control-sm" style="min-width: 200px;"
+                    onchange="this.form.submit()">
+                <option value="" {% if not type_filtre %}selected{% endif %}>Toutes</option>
+                <option value="classique" {% if type_filtre == 'classique' %}selected{% endif %}>Classiques</option>
+                <option value="aptitude" {% if type_filtre == 'aptitude' %}selected{% endif %}>Médecine du travail</option>
+            </select>
+        </div>
+
+        {% comment %}TÂCHE 142 — RECHERCHE SERVEUR. Elle porte sur tout le
+        périmètre filtré, pas sur la page courante. Le champ est large et
+        respire : marges haute/basse et gouttières régulières évitent tout
+        chevauchement, y compris quand les contrôles passent à la ligne.{% endcomment %}
+        <div class="flex-grow-1 mr-2 mb-2"
+             style="flex: 1 1 420px; min-width: 320px; max-width: 640px;">
+            <label for="rechercheConsultation" class="small mb-1 d-block">Recherche</label>
+            <input type="search" name="q" id="rechercheConsultation"
+                   value="{{ q_filtre }}" maxlength="100"
+                   class="form-control form-control-sm w-100"
+                   placeholder="Patient, n° fiche, médecin, motif, décision…">
+        </div>
+
+        <div class="mb-2 d-flex align-items-center">
+            <button type="submit" class="btn btn-sm btn-primary mr-2">
+                <i class="fa fa-search"></i> Rechercher
+            </button>
+            {% if q_filtre %}
+            <a class="btn btn-sm btn-outline-secondary"
+               href="?statut={{ statut_filtre }}{% if type_filtre %}&type_consultation={{ type_filtre }}{% endif %}">
+                Effacer
+            </a>
+            {% endif %}
+        </div>
+    </form>
+
+    {% comment %}TÂCHE 141 — LA RÉCEPTION CONSULTE, ELLE NE MODIFIE PAS.
+    Les boutons d'action sont déjà conditionnés au poste dans ce gabarit, et
+    les endpoints d'écriture refusent la Réception côté serveur. Ce bandeau
+    explique la lecture seule.{% endcomment %}
+    {% if session_module == "RECEPTION" %}
+    <div class="alert alert-info py-2 small">
+        <i class="fa fa-eye"></i> Consultation en <strong>lecture seule</strong> :
+        les actions médicales (passage, prescriptions, clôture, réouverture)
+        restent réservées aux postes autorisés.
+    </div>
+    {% endif %}
+
+    {% comment %}TÂCHE 142 — PÉRIMÈTRE AFFICHÉ, selon le poste actif.{% endcomment %}
+    {% if session_module == "MEDECIN" %}
+    <p class="text-muted small mb-2">
+        <i class="fa fa-user-md"></i> Vous voyez uniquement les consultations
+        dont vous êtes le médecin de référence.
+    </p>
+    {% elif session_module == "RECEPTION" or session_module == "AFFECTATION" or session_module == "INFIRMIER" %}
+    <p class="text-muted small mb-2">
+        <i class="fa fa-building"></i> Vous voyez toutes les consultations de
+        votre succursale.
+    </p>
+    {% endif %}
+
+    <p class="text-muted small mb-3">
+        {% if statut_filtre == 'TERMINEE' %}
+            Un épisode terminé ne se rouvre pas : ni passage, ni prescription, ni examen.
+            Le patient qui revient ouvre une <strong>nouvelle consultation</strong>.
+            « Détail » reste disponible : le dossier reste consultable.
+        {% else %}
+            Un patient qui a une consultation ouverte ne peut pas en commencer une autre :
+            il revient comme un <strong>passage</strong> rattaché à cet épisode.
+        {% endif %}
+    </p>
+    {% comment %}La couleur des lignes n'est pas décorative : elle reprend
+    EXACTEMENT le code couleur des tableaux de consultation, appliqué au niveau
+    d'urgence de la dernière venue. Le rappeler évite qu'on la croie arbitraire.{% endcomment %}
+    <p class="small mb-3">
+        Couleur de la ligne = niveau d'urgence de la dernière venue :
+        <span class="badge badge-danger">Élevé</span>
+        <span class="badge" style="background-color:#fd7e14;color:#fff">Moyen</span>
+        <span class="badge badge-warning">Faible</span>
+    </p>
+
+    {% if not lignes %}
+        <div class="alert alert-success">
+            {% if statut_filtre == 'TERMINEE' %}
+                <i class="fa fa-check"></i> Aucune consultation terminée.
+            {% else %}
+                <i class="fa fa-check"></i> Aucune consultation en cours.
+            {% endif %}
+        </div>
+    {% else %}
+    <div class="card shadow">
+        <div class="card-body">
+            <div class="table-responsive cec-scroll-y">
+                <table class="table table-bordered table-hover" id="tableConsultEnCours" width="100%">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                            <th>Date</th>
+                            <th>N° fiche</th>
+                            <th>Patient</th>
+                            <th>Âge</th>
+                            <th>Médecin</th>
+                            <th>Décision actuelle</th>
+                            <th>Catégorie du patient</th>
+                            <th>Dernier passage</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for l in lignes %}
+                        {% comment %}Couleur de ligne = niveau d'URGENCE de la
+                        dernière venue, avec EXACTEMENT les mêmes classes que les
+                        tableaux de consultation (rouge Élevé / orange Moyen /
+                        jaune Faible). Une seule représentation de couleur dans
+                        l'application : celle des consultations.{% endcomment %}
+                        <tr data-jours="{{ l.jours }}"
+                            class="{% if l.urgence == 'ELEVE' %}table-danger{% elif l.urgence == 'FAIBLE' %}table-warning{% endif %}"
+                            {% if l.urgence == 'MOYEN' %}style="background-color:#ffd9a8;"{% endif %}>
+                            {% comment %}Tri sur la date ET l'heure : un `data-order`
+                            réduit à la date laisserait les consultations du même
+                            jour dans un ordre arbitraire.{% endcomment %}
+                            <td data-order="{{ l.debut|date:'Y-m-d H:i:s' }}">
+                                {{ l.debut|date:"d/m/Y H:i" }}
+                                <br><small class="text-muted">{{ l.jours }} j</small>
+                            </td>
+                            <td>{{ l.fiche|default:"—" }}</td>
+                            <td>
+                                {{ l.patient.nom|default:"—" }}
+                                {% comment %}CONTINUITÉ : ce dossier est-il issu
+                                d'un dossier clôturé ? L'indicateur dit lequel, et
+                                distingue cette ligne d'un simple PASSAGE — les
+                                deux mènent au même patient, mais l'un ouvre un
+                                dossier neuf, l'autre continue l'existant.{% endcomment %}
+                                {% if l.parcours_medecine_travail %}
+                                    <br><span class="badge badge-info">Médecine du travail — {% if l.parcours_medecine_travail == 'TRAVAIL' %}consultation{% else %}aptitude physique{% endif %}</span>
+                                {% endif %}
+                                {% if l.est_suivante %}
+                                    <br><span class="badge badge-info"
+                                              title="Dossier neuf, étapes à zéro, rattaché au dossier #{{ l.parent.id }}">
+                                        <i class="fa fa-file-medical"></i>
+                                        Nouvelle consultation — issue du dossier #{{ l.parent.id }}
+                                    </span>
+                                {% endif %}
+                            </td>
+                            <td>{{ l.age|default:"—" }}</td>
+                            <td>
+                                {% if l.medecin %}Dr {{ l.medecin.Nom }}{% else %}
+                                    <span class="text-muted">—</span>{% endif %}
+                            </td>
+                            <td>
+                                {% if l.decision %}
+                                    <span class="badge badge-primary">{{ l.decision.designation|default:l.decision.code }}</span>
+                                {% else %}
+                                    <span class="text-muted">—</span>
+                                {% endif %}
+                            </td>
+                            {% comment %}TÂCHE 141 — LA COLONNE MONTRE LA CATÉGORIE
+                            DU PATIENT, et non le statut de la consultation. Le
+                            statut reste porté par les onglets En cours /
+                            Terminées et par les actions.{% endcomment %}
+                            <td>
+                                {% if l.patient and l.patient.categorie_malade %}
+                                    {{ l.patient.categorie_malade.designation }}
+                                {% else %}—{% endif %}
+                            </td>
+                            <td>
+                                {% if l.dernier_passage %}
+                                    {{ l.dernier_passage.date_arrivee|date:"d/m/Y" }}
+                                    {% if l.dernier_passage.heure_arrivee %}
+                                        {{ l.dernier_passage.heure_arrivee|time:"H:i" }}
+                                    {% endif %}
+                                    <br><span class="badge badge-secondary">{{ l.dernier_passage.motif.designation|default:"sans motif" }}</span>
+                                    {% comment %}Niveau d'urgence : c'est lui qui
+                                    explique la couleur de la ligne. Badges
+                                    identiques à ceux des tableaux de consultation.{% endcomment %}
+                                    {% if l.urgence == 'ELEVE' %}
+                                        <span class="badge badge-danger" title="Niveau d'urgence">Élevé</span>
+                                    {% elif l.urgence == 'MOYEN' %}
+                                        <span class="badge" style="background-color:#fd7e14;color:#fff" title="Niveau d'urgence">Moyen</span>
+                                    {% elif l.urgence == 'FAIBLE' %}
+                                        <span class="badge badge-warning" title="Niveau d'urgence">Faible</span>
+                                    {% endif %}
+                                    {% if l.douleur %}
+                                        {% comment %}La douleur reste affichée comme
+                                        information, mais en badge NEUTRE : elle ne
+                                        colore plus la ligne, sinon deux codes
+                                        couleur se concurrencent.{% endcomment %}
+                                        <span class="badge badge-secondary"
+                                              title="Niveau de douleur de la dernière venue">
+                                            Douleur {{ l.douleur_texte }}/10
+                                        </span>
+                                    {% endif %}
+                                    <br><small class="text-muted">{{ l.nb_passages }} passage(s)</small>
+                                {% else %}
+                                    <span class="text-muted">aucun passage</span>
+                                {% endif %}
+                            </td>
+                            {% comment %}Les boutons sont groupés sur une seule ligne
+                            (`.cec-actions`, écart constant de 8px) pour que la
+                            cellule ne s'étire pas en hauteur et laisse la place aux
+                            données.{% endcomment %}
+                            <td class="cec-col-actions">
+                              <div class="cec-actions">
+                                {% comment %}« Détail » est offert à TOUS les postes :
+                                c'est une vue en lecture seule de l'épisode — ses
+                                venues, leurs constantes et leurs prescriptions.{% endcomment %}
+                                <button type="button" class="btn btn-sm btn-outline-info detail"
+                                        data-consult="{{ l.consultation.id }}"
+                                        data-nom="{{ l.patient.nom }}">
+                                    <i class="fa fa-list-ul"></i> Détail
+                                    <span class="badge badge-light">{{ l.nb_passages }}</span>
+                                </button>
+
+                                {% comment %}Les actions d'un épisode OUVERT ne sont
+                                pas proposées sur un épisode terminé : ni nouveau
+                                passage, ni reprise, ni clôture. Le serveur refuse
+                                déjà ces écritures — l'écran n'offre pas un bouton
+                                qui ne peut qu'échouer.{% endcomment %}
+                                {% comment %}« PASSAGE » — TRIAGE ET PRISE EN
+                                CHARGE.
+
+                                Une infirmière réoriente elle aussi un patient
+                                vers un médecin : après la tournée de salle, elle
+                                ajoute une venue à la consultation en cours.
+                                C'est la MÊME opération que celle du Triage, avec
+                                la même modale et le même endpoint — seul le poste
+                                qui y accède s'élargit.
+
+                                Les conditions sont imbriquées et non combinées
+                                par `and`/`or` : dans un gabarit Django, `and` lie
+                                plus fort que `or`, et une expression mêlant les
+                                deux ne dirait pas ce qu'elle semble dire.{% endcomment %}
+                                {% if session_module == "AFFECTATION" %}
+                                    {% if l.dernier_passage %}
+                                    <a class="btn btn-sm btn-outline-primary btn-orienter-progression"
+                                       href="{% url 'centremedical:listePatient' %}?passage_id={{ l.dernier_passage.id }}#passage-{{ l.dernier_passage.id }}">
+                                        <i class="fa fa-arrow-right"></i> Orienter
+                                    </a>
+                                    {% endif %}
+                                    {% endif %}
+                                    <button type="button" class="btn btn-sm btn-primary passage d-none" style="display:none!important;" disabled>Passage</button>
+
+                                {% comment %}CHANGEMENT DE SERVICE D'AFFECTATION
+                                (demande utilisateur) — même logique que la Liste
+                                des patients. Le service, le motif et le médecin
+                                se corrigent sur le passage existant ; le
+                                serveur refuse dès que la consultation a
+                                commencé, et l'écran dit alors qu'il faut la
+                                clôturer avant de changer.{% endcomment %}
+                                {% if session_module == "AFFECTATION" or session_module == "MEDECIN" %}
+                                {% if not l.terminee %}
+                                    <button type="button" class="btn btn-sm btn-outline-warning btn-transfert-medecin"
+                                            data-consult="{{ l.consultation.id }}"
+                                            data-nom="{{ l.patient.nom|default:'' }}"
+                                            data-medecin-actuel="{{ l.medecin.id|default:'' }}"
+                                            title="Transférer la consultation à un autre médecin">
+                                        <i class="fa fa-exchange-alt"></i> Transférer
+                                    </button>
+                                {% endif %}
+                                {% endif %}
+
+                                {% if session_module == "INFIRMIER" %}
+                                    <button type="button" class="btn btn-sm btn-info prescriptions"
+                                            data-consult="{{ l.consultation.id }}">
+                                        <i class="fa fa-file-medical-alt"></i> Prescriptions
+                                        {% if l.nb_prescriptions %}
+                                            <span class="badge badge-light">{{ l.nb_prescriptions }}</span>
+                                        {% endif %}
+                                    </button>
+                                    {% comment %}TÂCHE 145, ÉTAPE 7 — accessoires
+                                    consommés par la Prise en charge. Distinct
+                                    des prescriptions et de la délivrance.{% endcomment %}
+                                    <button type="button" class="btn btn-sm btn-outline-dark consommable"
+                                            data-consult="{{ l.consultation.id }}"
+                                            data-patient="{{ l.patient.id }}"
+                                            data-nom="{{ l.patient.nom }}">
+                                        <i class="fa fa-medkit"></i> Consommables
+                                    </button>
+                                {% endif %}
+
+                                {% if session_module == "MEDECIN" and not l.terminee %}
+                                    {% comment %}« Reprendre » OUVRE l'épisode :
+                                    l'identifiant passe dans l'URL, et l'écran de
+                                    consultation l'ouvre d'emblée. Un simple lien
+                                    vers la liste obligeait à retrouver la ligne.{% endcomment %}
+                                    {% if l.parcours_medecine_travail %}
+                                    <a class="btn btn-sm btn-success"
+                                       href="{% url 'centremedical:aptitude_physique' %}?consultation_id={{ l.consultation.id }}&parcours={{ l.parcours_medecine_travail|lower }}">
+                                        <i class="fa fa-briefcase-medical"></i> Reprendre médecine du travail
+                                    </a>
+                                    {% else %}
+                                    <a class="btn btn-sm btn-success"
+                                       href="{% url 'centremedical:consultation' %}?consultation_id={{ l.consultation.id }}">
+                                        <i class="fa fa-stethoscope"></i> Reprendre
+                                    </a>
+                                    {% endif %}
+                                    {% comment %}La clôture est réservée au MÉDECIN :
+                                    ni l'accueil ni l'infirmière ne terminent un
+                                    épisode médical. Le serveur applique la même
+                                    règle, ce bouton n'en est que le reflet.{% endcomment %}
+                                    <button type="button" class="btn btn-sm btn-outline-danger cloturer"
+                                            data-consult="{{ l.consultation.id }}">
+                                        <i class="fa fa-lock"></i> Clôturer
+                                    </button>
+                                {% endif %}
+
+                                {% comment %}« Rouvrir » : un épisode clôturé
+                                n'acceptait plus rien — ni étape, ni
+                                prescription, ni passage — et une clôture faite
+                                trop tôt condamnait le dossier. Le bouton
+                                apparaît quand le SERVEUR accepterait la
+                                réouverture (médecin de référence de l'épisode,
+                                ou superutilisateur), et seulement sur un
+                                dossier terminé.{% endcomment %}
+                                {% if l.peut_rouvrir %}
+                                    <button type="button" class="btn btn-sm btn-outline-warning rouvrir"
+                                            data-consult="{{ l.consultation.id }}"
+                                            data-nom="{{ l.patient.nom }}">
+                                        <i class="fa fa-undo"></i> Rouvrir
+                                    </button>
+                                    {% comment %}« NOUVELLE CONSULTATION » — l'AUTRE
+                                    réponse à un dossier clôturé, et elle n'est
+                                    pas un passage.
+
+                                    Rouvrir reprend le MÊME dossier : ses étapes
+                                    déjà remplies restent remplies, son
+                                    historique continue. Nouvelle consultation
+                                    ouvre un dossier NEUF, étapes à zéro, relié
+                                    au précédent : c'est ce qu'il faut quand
+                                    l'épisode est réellement terminé et qu'un
+                                    nouveau commence.
+
+                                    Les deux boutons sont côte à côte à dessein,
+                                    avec des libellés explicites : les confondre
+                                    ferait soit traîner un dossier clos, soit
+                                    perdre la continuité du suivi.{% endcomment %}
+                                    {% comment %}…SAUF AU MÉDECIN (tâche 50). Il
+                                    intervient sur une consultation qui lui est
+                                    DÉJÀ affectée : ouvrir un dossier neuf est un
+                                    acte du Triage et de la Prise en charge. Le
+                                    laisser faire entretenait une boucle — créer
+                                    une consultation, s'y affecter, en créer une
+                                    autre…
+
+                                    Le bouton « Rouvrir », lui, RESTE : reprendre
+                                    un dossier qu'il suivait est de son ressort,
+                                    et la tâche le préserve explicitement.
+
+                                    Le serveur applique la même règle
+                                    (`InsertDate`), donc l'URL directe ne
+                                    contourne rien.{% endcomment %}
+                                    {% if session_module != "MEDECIN" %}
+                                    <button type="button" class="btn btn-sm btn-outline-primary nouvelle-consult"
+                                            data-parent="{{ l.consultation.id }}"
+                                            data-patient="{{ l.patient.id }}"
+                                            data-nom="{{ l.patient.nom }}">
+                                        <i class="fa fa-file-medical"></i> Nouvelle consultation
+                                    </button>
+                                    {% endif %}
+                                {% endif %}
+                              </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% comment %}TÂCHE 130 — PAGINATION CÔTÉ SERVEUR. Le numéro
+                est transmis dans l'URL ; le filtre d'onglet est conservé.{% endcomment %}
+                {% if page_obj.paginator.num_pages > 1 %}
+                <nav class="d-flex justify-content-between align-items-center mt-2">
+                    <span class="small text-muted">
+                        Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}
+                        — {{ page_obj.paginator.count }} épisode(s)
+                    </span>
+                    <ul class="pagination pagination-sm mb-0">
+                        {% if page_obj.has_previous %}
+                        <li class="page-item">
+                            <a class="page-link" href="?statut={{ statut_filtre }}{% if type_filtre %}&type_consultation={{ type_filtre }}{% endif %}{% if q_filtre %}&q={{ q_filtre|urlencode }}{% endif %}&page={{ page_obj.previous_page_number }}">Précédent</a>
+                        </li>
+                        {% endif %}
+                        {% if page_obj.has_next %}
+                        <li class="page-item">
+                            <a class="page-link" href="?statut={{ statut_filtre }}{% if type_filtre %}&type_consultation={{ type_filtre }}{% endif %}{% if q_filtre %}&q={{ q_filtre|urlencode }}{% endif %}&page={{ page_obj.next_page_number }}">Suivant</a>
+                        </li>
+                        {% endif %}
+                    </ul>
+                </nav>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+{% comment %}Modale « Nouveau passage » — AUTONOME.
+
+Elle enregistre la venue complète sans renvoyer l'utilisateur vers la liste des
+patients : motif (obligatoire), médecin, infirmière et signes vitaux. Le médecin
+et l'infirmière sont PRÉ-REMPLIS avec l'affectation actuelle de la consultation,
+et restent modifiables.
+
+Médecin et infirmière s'excluent l'un l'autre (l'affectation cible l'un OU
+l'autre) : le backend le contrôle aussi, le frontend ne fait qu'éviter la
+saisie d'un formulaire qui serait refusé.{% endcomment %}
+<div class="modal fade" id="passageModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="passageTitre">Nouveau passage</h5>
+                <button type="button" class="close text-white" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-2">Patient : <strong id="passagePatient">—</strong></p>
+                {% comment %}La phrase d'introduction CHANGE selon l'action : un
+                passage complète un épisode ouvert, une nouvelle consultation en
+                ouvre un autre, relié au précédent. Laisser un texte unique
+                ferait croire à un passage là où un dossier neuf est créé — la
+                confusion exacte que ces deux boutons doivent éviter.{% endcomment %}
+                <p class="text-muted small mb-3" id="passageIntro">
+                    Consultation <strong id="passageConsult">—</strong> — cet épisode reste
+                    ouvert, on y ajoute simplement une venue. <strong>Aucune nouvelle
+                    consultation n'est créée.</strong>
+                </p>
+                <p class="text-muted small mb-3 d-none" id="passageIntroNouvelle">
+                    <strong>Nouvelle consultation</strong> — un dossier NEUF est créé,
+                    étapes à zéro, relié au dossier <strong id="passageParent">—</strong>.
+                    L'historique précédent reste consultable, mais rien n'y est recopié :
+                    les données saisies ici appartiennent au nouveau dossier.
+                </p>
+                <div id="passageMsg"></div>
+
+                {% comment %}SERVICE AVANT LE MOTIF (demande utilisateur) : le
+                motif est FILTRÉ par le service choisi. Le service se choisit
+                donc d'abord, pour que la liste des motifs soit déjà la bonne.{% endcomment %}
+                <div class="form-group">
+                    <label for="passageServiceSoin">Service de soins</label>
+                    <select class="form-control" id="passageServiceSoin">
+                        <option value="">— Aucun —</option>
+                        {% for s in service_soins %}
+                            <option value="{{ s.id }}">{{ s.designation }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                {% comment %}RATTACHEMENT VOLONTAIRE (changement de service).
+                Vide = le serveur décide : même service -> dernier épisode ouvert
+                du service ; service différent -> nouvelle consultation
+                automatique, sans fermer la précédente.{% endcomment %}
+                <div class="form-group d-none" id="passageCibleBloc">
+                    <label for="passageConsultationCible">Rattacher à une consultation existante</label>
+                    <select class="form-control" id="passageConsultationCible">
+                        <option value="">— Automatique —</option>
+                    </select>
+                    <small class="text-muted">
+                        Laissez « Automatique » : même service = passage ajouté au
+                        dernier épisode du service ; service différent = nouvelle
+                        consultation créée.
+                    </small>
+                </div>
+
+                <div class="form-group">
+                    <label for="passageMotif">Motif du passage *</label>
+                    <select class="form-control" id="passageMotif" required>
+                        <option value="">— Choisir un motif —</option>
+                    </select>
+                </div>
+                {% comment %}PLAINTE PRINCIPALE DE CETTE VENUE (tâche 116, §1).
+
+                Distincte du motif, et propre à CE passage : une nouvelle venue
+                n'hérite pas de la plainte de la précédente. Facultative — un
+                passage sans plainte reste valide.{% endcomment %}
+                <div class="form-group">
+                    <label for="passagePlainte">Plainte principale</label>
+                    <textarea class="form-control" id="passagePlainte" rows="2"
+                              maxlength="2000"
+                              placeholder="Ce que le patient rapporte (facultatif)"></textarea>
+                </div>
+
+                <div class="form-row">
+                    <div class="col-md-6 form-group">
+                        <label for="passageMedecin">Médecin</label>
+                        <select class="form-control" id="passageMedecin">
+                            <option value="">— Aucun —</option>
+                            {% for m in medecins %}
+                                <option value="{{ m.id }}">{{ m.Nom }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6 form-group">
+                        <label for="passageInfirmiere">Infirmier(e) responsable</label>
+                        <select class="form-control" id="passageInfirmiere">
+                            <option value="">— Aucun —</option>
+                            {% for i in infirmieres %}
+                                <option value="{{ i.id }}">{{ i.get_full_name|default:i.username }}</option>
+                            {% endfor %}
+                        </select>
+                        <small class="text-muted">Obligatoire pour une prise en charge infirmière ; exclusif du médecin.</small>
+                    </div>
+                </div>
+
+                {% comment %}LES DIX SIGNES VITAUX, TOUS SAISIS ICI. Ce formulaire
+                n'en portait que quatre (température, tension, poids, pouls) :
+                une venue enregistrée au Triage était donc moins renseignée que
+                la même venue saisie à la réception, et les champs absents
+                repartaient vides sur le passage — le médecin ne voyait plus la
+                saturation ni la douleur prises à l'accueil.
+
+                Les libellés et l'ordre sont ceux du formulaire de réception
+                (`create_patient.html`) : les deux écrans doivent nommer les
+                mêmes choses de la même façon, sinon une constante devient
+                introuvable d'un écran à l'autre.{% endcomment %}
+                <div class="form-row">
+                    <div class="col-md-3 form-group">
+                        <label for="passageTemp">Température (°C)</label>
+                        <input type="text" inputmode="decimal" class="form-control" id="passageTemp">
+                    </div>
+                    <div class="col-md-3 form-group">
+                        <label for="passageTension">Tension artérielle (mmHg)</label>
+                        <input type="text" class="form-control" id="passageTension">
+                    </div>
+                    <div class="col-md-3 form-group">
+                        <label for="passagePoids">Poids (kg)</label>
+                        <input type="text" inputmode="decimal" class="form-control" id="passagePoids">
+                    </div>
+                    <div class="col-md-3 form-group">
+                        <label for="passagePouls">Pouls (bpm)</label>
+                        <input type="text" inputmode="decimal" class="form-control" id="passagePouls">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="col-md-3 form-group">
+                        <label for="passageSaturation">Saturation en oxygène (SpO₂ %)</label>
+                        <input type="text" inputmode="decimal" class="form-control" id="passageSaturation">
+                    </div>
+                    <div class="col-md-3 form-group">
+                        <label for="passageFR">Fréquence respiratoire (FR/min)</label>
+                        <input type="text" inputmode="decimal" class="form-control" id="passageFR">
+                    </div>
+                    <div class="col-md-3 form-group">
+                        <label for="passageTaille">Taille (cm)</label>
+                        <input type="text" inputmode="decimal" class="form-control" id="passageTaille">
+                    </div>
+                    <div class="col-md-3 form-group">
+                        <label for="passageDouleur">Niveau de douleur (0-10)</label>
+                        {% comment %}Valeur par défaut VIDE, et non « 0 » : sur
+                        l'échelle EVA, « 0 » est une mesure parfaitement valide
+                        (aucune douleur) et ne doit pas être confondu avec
+                        « non renseigné ». Même choix qu'à la réception.{% endcomment %}
+                        <select class="form-control" id="passageDouleur">
+                            <option value="" selected>— Sélectionner —</option>
+                            <option value="0">0 - Aucune douleur</option>
+                            <option value="1">1</option>
+                            <option value="2">2</option>
+                            <option value="3">3</option>
+                            <option value="4">4</option>
+                            <option value="5">5</option>
+                            <option value="6">6</option>
+                            <option value="7">7</option>
+                            <option value="8">8</option>
+                            <option value="9">9</option>
+                            <option value="10">10 - Douleur maximale</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="passageEtatGeneral">État général</label>
+                    <textarea class="form-control" id="passageEtatGeneral" rows="2"></textarea>
+                </div>
+
+                {% comment %}Niveau d'urgence de CETTE venue : mêmes valeurs que
+                le formulaire de réception (Faible / Moyen / Élevé), pour que la
+                ligne garde exactement la même logique de couleur qu'une
+                consultation. Il est pré-rempli avec l'urgence actuelle : sans
+                cela, enregistrer un passage la remettrait à « Faible » sans que
+                personne ne l'ait demandé.{% endcomment %}
+                <div class="form-row">
+                    <div class="col-md-6 form-group">
+                        <label for="passageUrgence">Niveau d'urgence</label>
+                        <select class="form-control" id="passageUrgence">
+                            <option value="FAIBLE">Faible</option>
+                            <option value="MOYEN">Moyen</option>
+                            <option value="ELEVE">Élevé</option>
+                        </select>
+                        <small class="text-muted">
+                            C'est lui qui colore la ligne, comme dans une consultation.
+                        </small>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-outline-warning" id="passageReinitialiser">
+                    <i class="fa fa-undo"></i> Réinitialiser
+                </button>
+                <button type="button" class="btn btn-primary" id="passageValider">
+                    <i class="fa fa-check"></i> Enregistrer le passage
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% comment %}CHANGEMENT DE SERVICE D'UNE AFFECTATION (demande utilisateur) —
+le MÊME formulaire et le MÊME endpoint que la Liste des patients. Aucune
+seconde logique : seule la porte d'entrée change.{% endcomment %}
+<div class="modal fade" id="modalChangerService" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fa fa-exchange"></i> Changer le service d'affectation</h5>
+                <button type="button" class="close" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="csPassage">
+                <div class="form-group">
+                    <label for="csService">Service de soins</label>
+                    <select class="form-control" id="csService">
+                        <option value="">— Conserver le service actuel —</option>
+                        {% for s in service_soins %}
+                        <option value="{{ s.id }}">{{ s.designation }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="csMotif">Motif du passage *</label>
+                    <select class="form-control" id="csMotif"></select>
+                </div>
+                <div class="form-group">
+                    <label for="csMedecin">Médecin affecté</label>
+                    <select class="form-control" id="csMedecin">
+                        <option value="">— Conserver l'affectation actuelle —</option>
+                        {% for x in medecins %}
+                        <option value="{{ x.id }}">{{ x.Nom }}{% if x.Specialite %} --[{{ x.Specialite }}]{% endif %}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="alert alert-warning py-2 mb-0">
+                    <i class="fa fa-lock"></i> Si la consultation a déjà commencé,
+                    le changement est refusé : clôturez d'abord l'affectation en
+                    cours. Utilisez ensuite <strong>« Passage »</strong> pour
+                    rattacher le patient à une consultation existante, ou
+                    <strong>« Nouvelle consultation »</strong> pour en ouvrir une
+                    distincte.
+                </div>
+                <div id="csMsg" class="small mt-2"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-primary" id="csValider">Enregistrer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% comment %}TÂCHE 145, ÉTAPE 7 — CONSOMMABLES DE LA PRISE EN CHARGE.
+Un produit du catalogue pharmacie, une quantité, un motif : l'utilisation est
+tracée et le stock est déduit UNE fois, via un mouvement `CONS`.{% endcomment %}
+<div class="modal fade" id="consommableModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="fa fa-medkit"></i> Consommable utilisé</h5>
+                <button type="button" class="close text-white" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="consoConsultation">
+                <p class="mb-2">Patient : <strong id="consoPatient">—</strong></p>
+                <div class="form-group">
+                    <label for="consoProduit">Produit / accessoire</label>
+                    <select class="form-control" id="consoProduit">
+                        <option value="">— Choisir —</option>
+                        {% for p in produits_consommables %}
+                        <option value="{{ p.article }}"
+                                data-emballage="{{ p.emballagee.designation|default:'' }}">
+                            {{ p.designation }} — {{ p.emballagee.designation|default:'sans conditionnement' }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-row">
+                    <div class="col-md-6 form-group">
+                        <label for="consoEmballage">Conditionnement</label>
+                        <input type="text" id="consoEmballage" class="form-control" readonly>
+                    </div>
+                    <div class="col-md-6 form-group">
+                        <label for="consoQuantite">Quantité utilisée</label>
+                        <input type="text" id="consoQuantite" class="form-control" placeholder="Ex. : 2">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label for="consoMotif">Motif / observation</label>
+                    <input type="text" id="consoMotif" class="form-control" maxlength="250"
+                           placeholder="Ex. : pose de cathéter, pansement…">
+                </div>
+                <div id="consoMsg" class="small"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-primary" id="consoValider">
+                    <i class="fa fa-check"></i> Enregistrer
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% comment %}Modale « Détail de l'épisode » — lisible par TOUS les postes.
+
+Elle montre la consultation, puis CHAQUE VENUE avec son motif, ses constantes et
+les prescriptions faites pendant cette venue. Les prescriptions antérieures au
+lien passage ↔ prescription n'ont pas de venue : elles sont affichées à part, au
+niveau de l'épisode, plutôt que rattachées à une visite choisie au hasard.{% endcomment %}
+<div class="modal fade" id="detailModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-xl" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">
+                    Consultation <span id="detailNum">—</span> — <span id="detailPatient">—</span>
+                </h5>
+                <button type="button" class="close text-white" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body" id="detailBody">
+                <p class="text-muted">Chargement…</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% comment %}Modale « Prescriptions de l'épisode » pour l'infirmière.{% endcomment %}
+<div class="modal fade" id="prescModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title">Prescriptions de l'épisode</h5>
+                <button type="button" class="close text-white" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body" id="prescBody">
+                <p class="text-muted">Chargement…</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% comment %}Modale « Voir plus » : texte complet d'un motif ou d'une plainte
+tronqué dans le tableau.{% endcomment %}
+<div class="modal fade" id="texteModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-secondary text-white">
+                <h5 class="modal-title" id="texteTitre">Détail</h5>
+                <button type="button" class="close text-white" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body"><div id="texteCorps" style="white-space:pre-wrap"></div></div>
+        </div>
+    </div>
+</div>
+{% include 'includes/transfert_medecin_modal.html' with medecins=medecins_transfert %}
+{% endblock %}
+
+{% block script %}
+<script>
+$(document).ready(function () {
+
+    // Constante numérique d'un champ de signes vitaux : la VIRGULE saisie au
+    // clavier devient un POINT, forme canonique lue par les écrans, les rapports
+    // et les exports (tâche 36, étape 3). Seule une virgule UNIQUE entourée de
+    // chiffres est un décimal : « 12/8 » et le texte libre passent inchangés.
+    function vitaleNombre(selecteur){
+        var texte = $.trim($(selecteur).val() || '');
+        if(!texte){ return ''; }
+        if(texte.split(',').length === 2 && /^-?\d+$/.test(texte.replace(',', ''))){
+            return texte.replace(',', '.');
+        }
+        return texte;
+    }
+
+    function csrf() {
+        return $('input[name=csrfmiddlewaretoken]').val()
+            || (document.cookie.match(/csrftoken=([^;]+)/) || [])[1] || '';
+    }
+
+    // TÂCHE 142 — PLUS DE DATATABLE CLIENTE.
+    // Le tri, la recherche et la pagination sont assurés par le SERVEUR :
+    // la recherche porte ainsi sur tout le périmètre, et non sur les seules
+    // 50 lignes déjà rendues.
+
+    // Les motifs viennent du référentiel : rien n'est codé en dur.
+    // TÂCHE 117 — le SERVICE choisi filtre les motifs, côté serveur.
+    var motifsCharges = null;   // dernier service chargé ('tous' = aucun)
+    function chargerMotifs(cb) {
+        var serviceId = $('#passageServiceSoin').val() || '';
+        var cle = serviceId || 'tous';
+        if (motifsCharges === cle) { if (cb) { cb(); } return; }
+        $.getJSON('{% url "centremedical:motifs_passage" %}',
+                  serviceId ? {service_id: serviceId} : {},
+                  function (d) {
+            var h = '<option value="">— Choisir un motif —</option>';
+            $.each(d.motifs || [], function (i, m) {
+                h += '<option value="' + m.id + '">' + m.designation + '</option>';
+            });
+            $('#passageMotif').html(h);
+            motifsCharges = cle;
+            if (cb) { cb(); }
+        }).fail(function () {
+            $('#passageMsg').html('<div class="alert alert-danger py-1 px-2 mb-0">'
+                + 'Impossible de charger les motifs. Rechargez la page.</div>');
+        });
+    }
+    $(document).on('change', '#passageServiceSoin', function () {
+        chargerMotifs();
+    });
+
+    // L'exclusivité « médecin OU infirmière » n'a plus d'objet : le champ
+    // infirmière a été retiré du formulaire, qui ne propose QUE le médecin.
+    // `appliquerExclusivite` et ses deux écouteurs sont donc supprimés — les
+    // garder aurait laissé une règle à deux branches dont une seule subsiste.
+
+    // VIDE TOUS LES SIGNES VITAUX du formulaire. Écrit UNE fois : la remise à
+    // zéro était répétée dans les deux handlers (passage et nouvelle
+    // consultation) avec la même liste de quatre champs, qui aurait dû être
+    // allongée deux fois à chaque constante ajoutée — et aurait fini par
+    // diverger, l'une des deux actions gardant la saisie précédente.
+    var CHAMPS_PASSAGE = ['#passageTemp', '#passageTension', '#passagePoids', '#passagePouls',
+                          '#passageSaturation', '#passageFR', '#passageTaille',
+                          '#passageEtatGeneral', '#passageDouleur'];
+
+    function reinitialiserVitaux() {
+        // `trigger('change')` est INDISPENSABLE sur les `<select>` : l'initialiseur
+        // global (`js/select2_init.js`) transforme tout `select.form-control` en
+        // select2, qui reconstruit son affichage à partir de l'événement. Sans
+        // lui, `.val('')` change bien la valeur en base mais l'écran continue de
+        // montrer l'ancienne — le formulaire ment sur ce qu'il enverra.
+        // Sur les `<input>`, l'événement est sans effet : même appel pour tous.
+        CHAMPS_PASSAGE.forEach(function (s) { $(s).val('').trigger('change'); });
+    }
+
+    // BOUTON « RÉINITIALISER » de la modale de passage.
+    //
+    // Il ANNULE LA SAISIE et restaure l'état chargé à l'ouverture : médecin
+    // préaffecté, urgence de la consultation, et constantes/plainte telles
+    // qu'elles étaient. Le patient, la consultation ciblée et le mode
+    // « nouvelle consultation » ne sont jamais touchés.
+    var etatInitialPassage = null;
+
+    function capturerEtatInitialPassage() {
+        var $m = $('#passageModal');
+        etatInitialPassage = {
+            service: $m.find('#passageServiceSoin').val() || '',
+            motif: $m.find('#passageMotif').val() || '',
+            medecin: $m.find('#passageMedecin').val() || '',
+            urgence: $m.find('#passageUrgence').val() || 'FAIBLE',
+            plainte: $m.find('#passagePlainte').val() || '',
+            vitaux: {}
+        };
+        CHAMPS_PASSAGE.forEach(function (s) {
+            etatInitialPassage.vitaux[s] = $m.find(s).val() || '';
+        });
+    }
+
+    $(document).on('click', '#passageReinitialiser', function () {
+        if (!etatInitialPassage) { return; }
+        var $m = $('#passageModal');
+        var etat = etatInitialPassage;
+
+        $m.find('#passagePlainte').val(etat.plainte);
+        CHAMPS_PASSAGE.forEach(function (s) {
+            $m.find(s).val(etat.vitaux[s] || '');
+        });
+        $m.find('#passageServiceSoin').val(etat.service);
+        $m.find('#passageMedecin').val(etat.medecin);
+        $m.find('#passageUrgence').val(etat.urgence);
+        $m.find('#passageServiceSoin, #passageMedecin, #passageUrgence, '
+                + CHAMPS_PASSAGE.join(', ')).trigger('change');
+        // Motifs du service RESTAURÉ, puis choix initial remis (généralement
+        // aucun). Le cache est invalidé pour ne pas garder la liste du service
+        // que l'utilisateur venait de choisir.
+        motifsCharges = null;
+        chargerMotifs(function () { $m.find('#passageMotif').val(etat.motif); });
+        $m.find('#passageMsg').empty();
+        $m.find('#passageTemp').focus();
+    });
+
+    // --- TRIAGE : nouveau passage, ou NOUVELLE CONSULTATION ---------------
+    //
+    // Le MÊME formulaire sert aux deux, et c'est `passageConsult` qui les
+    // distingue :
+    //
+    //   * renseigné  -> InsertDate complète CET épisode (un passage) ;
+    //   * vide       -> InsertDate crée une consultation NEUVE, reliée à
+    //                   `passageParent` (le dossier clôturé d'où l'on vient).
+    //
+    // Un seul formulaire, donc : mêmes champs, mêmes contrôles, mêmes règles.
+    // Seules l'introduction et la destination changent — deux formulaires
+    // séparés auraient fini par diverger sur la validation.
+    var passageConsult = null, passagePatient = null, passageParent = null;
+    var passageForcerCreation = false;
+    // Service de la consultation d'où part le passage : sert à décider si le
+    // service choisi est le même (rattachement) ou différent (nouvelle
+    // consultation automatique).
+    var passageServiceActuel = '';
+
+    $(document).on('click', '.passage', function () {
+        passageConsult = $(this).data('consult');
+        passageParent = null;
+        passageForcerCreation = false;
+        passagePatient = $(this).data('patient');
+        passageServiceActuel = String($(this).data('service') || '');
+        $('#passageTitre').text('Nouveau passage');
+        $('#passageIntro').removeClass('d-none');
+        $('#passageIntroNouvelle').addClass('d-none');
+        $('#passagePatient').text($(this).data('nom'));
+        $('#passageConsult').text('#' + passageConsult);
+        $('#passageMsg').empty();
+        reinitialiserVitaux();
+        // Ce bouton complète la consultation EN COURS : pas de sélecteur de
+        // rattachement, le passage va sur cet épisode.
+        $('#passageCibleBloc').addClass('d-none');
+        $('#passageConsultationCible').html('<option value="">— Automatique —</option>');
+        // Urgence : pré-remplie avec celle de la consultation. Enregistrer un
+        // passage ne doit pas la remettre à « Faible » à l'insu du médecin — la
+        // couleur de la ligne en dépend désormais directement.
+        // `trigger('change')` : le champ est un select2 (voir `reinitialiserVitaux`),
+        // sans quoi le pré-remplissage resterait invisible à l'écran.
+        $('#passageUrgence').val($(this).data('urgence') || 'FAIBLE').trigger('change');
+        // Pré-remplissage : l'affectation ACTUELLE de la consultation, que la
+        // réception peut modifier si le patient voit quelqu'un d'autre.
+        $('#passageMedecin').val($(this).data('medecin') || '');
+        $('#passageMedecin').prop('disabled', false);
+        $('#passageModal').modal('show');
+        $('#passageServiceSoin').val(passageServiceActuel);
+        chargerMotifs(function () { $('#passageMotif').val(''); });
+        // LA PLAINTE EST VIDÉE ELLE AUSSI : chaque passage a la sienne,
+        // et le texte de la venue précédente ne doit pas s'y retrouver.
+        $('#passagePlainte').val('');
+        // Le motif est vidé IMMÉDIATEMENT : la liste peut encore être en cours
+        // de rechargement, et l'état initial ne doit pas conserver la sélection
+        // de la modale précédente.
+        $('#passageMotif').val('');
+        // État de référence du bouton « Réinitialiser ».
+        capturerEtatInitialPassage();
+    });
+
+    // « Nouvelle consultation » : même formulaire, mais le dossier clôturé
+    // devient le PARENT du nouveau — il n'est ni rouvert, ni modifié.
+    $(document).on('click', '.nouvelle-consult', function () {
+        passageConsult = null;                 // vide = créer, et non compléter
+        passageParent = $(this).data('parent');
+        passageForcerCreation = true;
+        passageServiceActuel = '';
+        passagePatient = $(this).data('patient');
+        var $btn = $(this);
+        $('#passageTitre').text('Nouvelle consultation');
+        $('#passageIntro').addClass('d-none');
+        $('#passageIntroNouvelle').removeClass('d-none');
+        $('#passageParent').text('#' + passageParent);
+        $('#passagePatient').text($btn.data('nom'));
+        $('#passageMsg').empty();
+        reinitialiserVitaux();
+        // Dossier NEUF : aucun rattachement à choisir.
+        $('#passageCibleBloc').addClass('d-none');
+        $('#passageConsultationCible').html('<option value="">— Automatique —</option>');
+        // Aucune affectation à pré-remplir : c'est un dossier NEUF. Recopier le
+        // médecin du dossier précédent déciderait à la place de la réception.
+        $('#passageUrgence').val('FAIBLE').trigger('change');
+        $('#passageMedecin').val('');
+        $('#passageMedecin').prop('disabled', false);
+        $('#passageModal').modal('show');
+        chargerMotifs(function () { $('#passageMotif').val(''); });
+        // LA PLAINTE EST VIDÉE ELLE AUSSI : chaque passage a la sienne,
+        // et le texte de la venue précédente ne doit pas s'y retrouver.
+        $('#passagePlainte').val('');
+        // Le motif est vidé IMMÉDIATEMENT : la liste peut encore être en cours
+        // de rechargement, et l'état initial ne doit pas conserver la sélection
+        // de la modale précédente.
+        $('#passageMotif').val('');
+        // État de référence du bouton « Réinitialiser ».
+        capturerEtatInitialPassage();
+    });
+
+    $(document).on('change', '#passageMedecin', function () {
+        if ($(this).val()) { $('#passageInfirmiere').val(''); }
+    });
+    $(document).on('change', '#passageInfirmiere', function () {
+        if ($(this).val()) { $('#passageMedecin').val(''); }
+    });
+    $(document).on('click', '#passageValider', function () {
+        var motif = $('#passageMotif').val();
+        var medecin = $('#passageMedecin').val();
+        var infirmiere = $('#passageInfirmiere').val();
+        var msg = '';
+        if (!motif) { msg = 'Le motif du passage est obligatoire.'; }
+        else if (!medecin && !infirmiere) { msg = 'Affectez le patient à un médecin ou à un infirmier responsable.'; }
+        else if (medecin && infirmiere) { msg = 'Choisissez un médecin OU un infirmier, pas les deux.'; }
+        if (msg) {
+            $('#passageMsg').html('<div class="alert alert-danger py-1 px-2 mb-0">' + msg + '</div>');
+            return;
+        }
+        var btn = $(this);
+        btn.prop('disabled', true);
+        // RÈGLE DE RATTACHEMENT (identique aux signes vitaux) :
+        //   * une consultation existante choisie explicitement -> elle ;
+        //   * même service que la consultation d'origine -> elle (passage) ;
+        //   * service différent -> aucune consultation imposée, le serveur en
+        //     crée une nouvelle automatiquement. C'est ce qui évite le refus
+        //     « consultation classique / service aptitude ».
+        var serviceChoisi = String($('#passageServiceSoin').val() || '');
+        var cibleChoisie = $('#passageConsultationCible').val() || '';
+        var consultationPayload = cibleChoisie;
+        if (!consultationPayload) {
+            if (passageConsult
+                    && serviceChoisi === String(passageServiceActuel || '')) {
+                consultationPayload = passageConsult;   // même service
+            } else {
+                consultationPayload = '';               // service différent
+            }
+        }
+        $.ajax({
+            url: '{% url "centremedical:insertdata" %}',
+            type: 'POST',
+            contentType: 'application/json',
+            headers: {'X-CSRFToken': csrf(), 'X-Requested-With': 'XMLHttpRequest'},
+            data: JSON.stringify({
+                id_patient: passagePatient,
+                consultation_id: consultationPayload,
+                force_creation: passageForcerCreation ? 1 : 0,
+                // Dossier clôturé d'où part une NOUVELLE consultation. Vide
+                // pour un passage : le serveur retombe alors sur la dernière
+                // consultation clôturée du patient, s'il y en a une. On ne
+                // laisse jamais le lien dépendre d'un raisonnement caché.
+                parent_id: passageParent || '',
+                motif_id: motif,
+                // PLAINTE PRINCIPALE DU PASSAGE (tâche 116, §1) : elle part avec
+                // la venue, et le serveur l'enregistre sur CE passage.
+                plainte: $('#passagePlainte').val() || '',
+                num: '',
+                medecin: medecin,
+                // Service de soins (tâche 66, §1). Le backend refuse une valeur
+                // hors du périmètre de la société connectée.
+                service_soin: $('#passageServiceSoin').val(),
+                infirmiere: infirmiere,
+                // Constantes numériques : virgule -> point avant l'envoi, comme à
+                // la réception (tâche 36, étape 3). La tension (« 12/8 ») est
+                // transmise telle quelle.
+                temperature: vitaleNombre('#passageTemp'),
+                tension: $('#passageTension').val(),
+                poids: vitaleNombre('#passagePoids'),
+                pouls: vitaleNombre('#passagePouls'),
+                saturation: vitaleNombre('#passageSaturation'),
+                frequence_respiratoire: vitaleNombre('#passageFR'),
+                taille: vitaleNombre('#passageTaille'),
+                etat_general: $('#passageEtatGeneral').val(),
+                // Douleur : transmise telle quelle, y compris « 0 », qui est une
+                // mesure (« aucune douleur ») et non un champ vide.
+                niveau_douleur: $('#passageDouleur').val(),
+                // Urgence de la VENUE : elle part sur le passage, et c'est elle
+                // qui colore la ligne (même logique que la consultation).
+                niveau_urgence: $('#passageUrgence').val()
+            }),
+            success: function (d) {
+                btn.prop('disabled', false);
+                if (d && d.error) {
+                    $('#passageMsg').html('<div class="alert alert-danger py-1 px-2 mb-0">' + d.error + '</div>');
+                    return;
+                }
+                $('#passageModal').modal('hide');
+                swal("Passage enregistré !",
+                     (d && d.message) || "La venue est rattachée à la consultation en cours.",
+                     "success");
+                setTimeout(function () { location.reload(); }, 1000);
+            },
+            error: function (xhr) {
+                btn.prop('disabled', false);
+                var m = (xhr.responseJSON && xhr.responseJSON.error) || "L'enregistrement a échoué.";
+                $('#passageMsg').html('<div class="alert alert-danger py-1 px-2 mb-0">' + m + '</div>');
+            }
+        });
+    });
+
+    // --- Changement de service d'affectation ------------------------------
+    // MÊME endpoint que la Liste des patients (`modifier_affectation_passage`).
+    // --- Changement de service : MÊME formulaire que « Passage » -----------
+    // On réutilise la modale de passage (service, motif, plainte, constantes)
+    // et l'endpoint `InsertDate`, exactement comme « Liste des patients →
+    // Enregistrement des signes vitaux ». Le serveur choisit la consultation :
+    // même service -> dernier épisode ouvert ; service différent -> nouvelle
+    // consultation automatique, sans fermer la précédente.
+    function chargerConsultationsCibles(patientId){
+        var h = '<option value="">— Automatique —</option>';
+        $('#passageConsultationCible').html(h);
+        if(!patientId){ return; }
+        $.getJSON('{% url "centremedical:consultations_ouvertes" %}',
+                  {patient_id: patientId},
+                  function(d){
+            var html = '<option value="">— Automatique —</option>';
+            $.each(d.consultations || [], function(_, c){
+                var type = c.parcours === 'TRAVAIL' ? 'Consultation médecine du travail'
+                    : (c.est_aptitude ? 'Aptitude physique' : 'Classique');
+                var libelle = type + ' #' + c.id
+                    + (c.service_soin ? ' — ' + c.service_soin : '');
+                html += '<option value="' + c.id + '">' + esc(libelle) + '</option>';
+            });
+            $('#passageConsultationCible').html(html);
+        });
+    }
+
+    $(document).on('click', '.changer-service', function(){
+        var $b = $(this);
+        // Pas de consultation imposée : le serveur applique la règle de
+        // compatibilité (même service ou création automatique).
+        passageConsult = null;
+        passageParent = null;
+        passageForcerCreation = false;
+        passagePatient = $b.data('patient');
+        $('#passageTitre').text("Changement de service");
+        $('#passageIntro').removeClass('d-none');
+        $('#passageIntroNouvelle').addClass('d-none');
+        $('#passagePatient').text($b.data('nom'));
+        $('#passageConsult').text('#' + ($b.data('consult') || '—'));
+        $('#passageMsg').empty();
+        reinitialiserVitaux();
+        $('#passageUrgence').val($b.data('urgence') || 'FAIBLE').trigger('change');
+        $('#passageMedecin').val($b.data('medecin') || '');
+        $('#passageMedecin').prop('disabled', false);
+        var serviceActuel = String($b.data('service') || '');
+        passageServiceActuel = serviceActuel;
+        $('#passageServiceSoin').val(serviceActuel);
+        chargerMotifs(function(){
+            $('#passageMotif').val(String($b.data('motif') || ''));
+        });
+        $('#passagePlainte').val('');
+        // Rattachement volontaire possible ; « Automatique » reste le défaut.
+        $('#passageCibleBloc').removeClass('d-none');
+        chargerConsultationsCibles($b.data('patient'));
+        $('#passageModal').modal('show');
+        capturerEtatInitialPassage();
+    });
+
+    // --- Clôture : réservée au MÉDECIN ------------------------------------
+    // Le bouton n'est rendu que pour ce poste, et le serveur refuse les autres :
+    // ni l'accueil ni l'infirmière ne terminent un épisode médical.
+    $(document).on('click', '.cloturer', function () {
+        var consult = $(this).data('consult');
+        swal({
+            title: "Clôturer la consultation #" + consult + " ?",
+            text: "L'épisode sera terminé : le patient pourra en commencer un nouveau lors de sa prochaine venue.",
+            type: "warning",
+            showCancelButton: true,
+            confirmButtonColor: "#DD6B55",
+            confirmButtonText: "Clôturer",
+            cancelButtonText: "Annuler",
+            closeOnConfirm: true
+        }, function (ok) {
+            if (!ok) { return; }
+            $.ajax({
+                url: '{% url "centremedical:cloturer_consultation" %}',
+                type: 'POST',
+                headers: {'X-CSRFToken': csrf()},
+                data: {consultation_id: consult},
+                success: function (d) {
+                    swal("Clôturée !", (d && d.message) || "La consultation est clôturée.", "success");
+                    setTimeout(function () { location.reload(); }, 1000);
+                },
+                error: function (xhr) {
+                    // Déjà annoncé (tâche 58, §4) : le gestionnaire global des
+                    // 403 se taît pour ne pas doubler la fenêtre.
+                    xhr.refusAffiche = true;
+                    var m = (xhr.responseJSON && xhr.responseJSON.error) || "La clôture a échoué.";
+                    swal("Refusé", m, "error");
+                }
+            });
+        });
+    });
+
+    // --- Réouverture : réservée au MÉDECIN EN CHARGE ----------------------
+    // Un épisode clôturé n'acceptait plus rien : ni étape, ni prescription, ni
+    // passage. Rouvrir le remet en cours SANS rien recréer — prescriptions,
+    // étapes et passages sont toujours en base, c'est le statut qui les rendait
+    // inaccessibles.
+    //
+    // Le motif est demandé ICI parce qu'il est obligatoire côté serveur : la
+    // clôture annulée part avec lui dans la trace, et une réouverture sans
+    // raison écrite serait indiscernable d'une erreur de manipulation.
+    $(document).on('click', '.rouvrir', function () {
+        var consult = $(this).data('consult');
+        var nom = $(this).data('nom') || '';
+        swal({
+            title: "Rouvrir la consultation #" + consult + " ?",
+            text: "Le suivi reprendra sur cet épisode" + (nom ? " (" + nom + ")" : "")
+                  + " : étapes, prescriptions et passages déjà enregistrés seront de nouveau accessibles.",
+            type: "input",
+            showCancelButton: true,
+            confirmButtonText: "Rouvrir",
+            cancelButtonText: "Annuler",
+            closeOnConfirm: false,
+            inputPlaceholder: "Motif de la réouverture (obligatoire)"
+        }, function (motif) {
+            // Annulation : SweetAlert rend `false`/`null`, et non une chaîne.
+            if (motif === false || motif === null || motif === undefined) { return; }
+            if (!String(motif).trim()) {
+                swal.showInputError("Le motif de la réouverture est obligatoire.");
+                return;
+            }
+            $.ajax({
+                url: '{% url "centremedical:rouvrir_consultation" %}',
+                type: 'POST',
+                headers: {'X-CSRFToken': csrf()},
+                data: {consultation_id: consult, motif: motif},
+                success: function (d) {
+                    swal("Rouverte !", (d && d.message) || "La consultation est de nouveau en cours.", "success");
+                    setTimeout(function () { location.reload(); }, 1000);
+                },
+                error: function (xhr) {
+                    // Déjà annoncé (tâche 58, §4) : le gestionnaire global des
+                    // 403 se taît pour ne pas doubler la fenêtre.
+                    xhr.refusAffiche = true;
+                    var m = (xhr.responseJSON && xhr.responseJSON.error) || "La réouverture a échoué.";
+                    // La saisie du motif est encore ouverte (`closeOnConfirm`
+                    // désactivé) : on la ferme avant d'annoncer le refus, sinon
+                    // deux fenêtres se superposent.
+                    swal.close();
+                    swal("Refusé", m, "error");
+                }
+            });
+        });
+    });
+
+    // --- INFIRMIÈRE : prescriptions de l'épisode --------------------------
+    $(document).on('click', '.prescriptions', function () {
+        var consult = $(this).data('consult');
+        $('#prescBody').html('<p class="text-muted">Chargement…</p>');
+        $('#prescModal').modal('show');
+        $.getJSON('{% url "centremedical:prescription_context" %}', {consultation_id: consult},
+            function (d) {
+                var h = '<p class="mb-3">Patient : <strong>' + (d.patient ? d.patient.nom : '—')
+                      + '</strong> <span class="text-muted">(' + (d.patient ? d.patient.age : '') + ')</span></p>';
+                if (d.decision) {
+                    h += '<p class="mb-3">Décision : <span class="badge badge-primary">'
+                       + d.decision.designation + '</span></p>';
+                }
+                var presc = d.prescriptions || [];
+                if (!presc.length) {
+                    h += '<div class="alert alert-warning mb-0">Aucune prescription rattachée à cette consultation.</div>';
+                } else {
+                    $.each(presc, function (i, p) {
+                        h += '<div class="card mb-2"><div class="card-header py-1">'
+                           + '<strong>' + p.date + '</strong>'
+                           + (p.medecin ? ' — Dr. ' + p.medecin : '')
+                           + ' <span class="badge badge-info">' + p.type_traitement + '</span>'
+                           + (p.emplacement ? ' <span class="badge badge-secondary">' + p.emplacement + '</span>' : '')
+                           + '</div><div class="card-body py-2"><table class="table table-sm mb-0">'
+                           + '<thead><tr><th>Médicament</th><th>Qté</th><th>Posologie</th><th>Fréquence</th><th>Jours</th></tr></thead><tbody>';
+                        $.each(p.lignes || [], function (j, l) {
+                            h += '<tr><td>' + (l.medicament || '—') + '</td><td>' + l.quantite
+                               + '</td><td>' + (l.posologie || '—') + '</td><td>' + (l.frequence || '—')
+                               + '</td><td>' + (l.duree_jours || '—') + '</td></tr>';
+                        });
+                        h += '</tbody></table></div></div>';
+                    });
+                }
+                $('#prescBody').html(h);
+            }).fail(function () {
+                $('#prescBody').html('<div class="alert alert-danger mb-0">Chargement impossible.</div>');
+            });
+    });
+
+    // --- Détail de l'épisode : venues et prescriptions par venue -----------
+    function esc(txt) {
+        if (txt === null || txt === undefined) { return ''; }
+        return String(txt).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+                          .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // Feuille des prescriptions médicales (PDF). Même motif d'URL que l'écran de
+    // consultation : l'identifiant de la prescription est substitué au « /0/ ».
+    // Le document ainsi imprimé EST l'ordonnance de la consultation : les lignes
+    // y figurent avec quantité, posologie, moments et durée.
+    var URL_PRESC_IMPRIMER = '{% url "centremedical:imprimer_prescription" 0 %}';
+
+    // SIGNES VITAUX D'UNE VENUE, LES DIX. Le détail n'en listait que cinq,
+    // écrites une par une : la saturation, la fréquence respiratoire, la taille
+    // et la douleur manquaient, et une constante ajoutée au modèle l'aurait été
+    // aussi. Ici les champs forment une TABLE — un seul endroit à compléter, et
+    // chaque libellé y est nommé, donc aucun ne peut disparaître en silence.
+    var CONSTANTES_AFFICHEES = [
+        ['temperature', 'Température', '°C'],
+        ['tention', 'Tension', 'mmHg'],
+        ['pouls', 'Pouls', 'bpm'],
+        ['saturation', 'SpO₂', '%'],
+        ['frequence_respiratoire', 'Fréq. respiratoire', '/min'],
+        ['poids', 'Poids', 'kg'],
+        ['taille', 'Taille', 'cm'],
+        ['niveau_douleur', 'Douleur', '/10'],
+        ['niveau_urgence', 'Urgence', ''],
+        ['etat_general', 'État général', '']
+    ];
+    // L'urgence est stockée en CODE (FAIBLE/MOYEN/ELEVE), jamais en libellé :
+    // l'écrire tel quel afficherait « ELEVE » en capitales, qui n'est pas une
+    // information lisible. Mêmes libellés que partout ailleurs.
+    var URGENCES_LIBELLES = { 'FAIBLE': 'Faible', 'MOYEN': 'Moyen', 'ELEVE': 'Élevé' };
+
+    function blocConstantes(v) {
+        var cellules = [];
+        $.each(CONSTANTES_AFFICHEES, function (i, c) {
+            var valeur = (v || {})[c[0]];
+            // Une constante vide n'est pas affichée : « non mesurée » et
+            // « mesurée à 0 » sont deux choses différentes, et une cellule vide
+            // laisserait croire à une saisie perdue.
+            if (valeur === null || valeur === undefined || String(valeur).trim() === '') { return; }
+            valeur = String(valeur);
+            if (c[0] === 'niveau_urgence') { valeur = URGENCES_LIBELLES[valeur] || valeur; }
+            cellules.push('<div class="col-6 col-md-4 mb-1">'
+                        + '<small class="text-muted">' + esc(c[1]) + '</small><br>'
+                        + '<strong>' + esc(valeur) + (c[2] ? ' ' + esc(c[2]) : '') + '</strong>'
+                        + '</div>');
+        });
+        if (!cellules.length) {
+            return '<div class="mb-2"><small class="text-muted">Constantes : '
+                 + 'non ressaisies à cette venue</small></div>';
+        }
+        return '<div class="mb-2"><small class="text-muted">Constantes :</small>'
+             + '<div class="row mt-1">' + cellules.join('') + '</div></div>';
+    }
+
+    function blocPrescriptions(liste) {
+        if (!liste || !liste.length) {
+            return '<small class="text-muted">aucune prescription</small>';
+        }
+        var h = '';
+        $.each(liste, function (i, p) {
+            h += '<div class="border rounded p-2 mb-2">'
+               + '<div><strong>' + esc(p.date) + '</strong>'
+               + (p.medecin ? ' — Dr. ' + esc(p.medecin) : '')
+               + ' <span class="badge badge-info">' + esc(p.type_traitement) + '</span>'
+               // ÉTAPE d'origine : d'où l'ordonnance vient dans le parcours. Vide
+               // pour les prescriptions antérieures au lien (tâche 35) — on
+               // n'affiche alors rien, plutôt qu'une mention inventée.
+               + (p.etape ? ' <span class="badge badge-light" title="Étape ayant produit cette prescription">'
+                            + '<i class="fa fa-flag"></i> ' + esc(p.etape) + '</span>' : '')
+               + (p.emplacement ? ' <span class="badge badge-secondary">' + esc(p.emplacement) + '</span>' : '')
+               // L'ordonnance se retrouve ICI, après coup, sans être imposée à
+               // l'enregistrement : le médecin continue sa consultation, puis
+               // imprime depuis le détail de l'épisode.
+               // IMPRIMABLE (tâche 52) : le serveur dit qui peut imprimer CETTE
+               // ordonnance. Un médecin n'imprime que les siennes — l'écran ne
+               // lui propose donc pas celle d'un confrère, au lieu de le laisser
+               // découvrir un refus après avoir cliqué.
+               + (p.id && p.imprimable ? ' <a class="btn btn-sm btn-outline-success ml-1" target="_blank"'
+                         + ' href="' + URL_PRESC_IMPRIMER.replace('/0/', '/' + p.id + '/') + '"'
+                         + ' title="Imprimer l\'ordonnance"><i class="fa fa-print"></i> Ordonnance</a>' : '')
+               + '</div>';
+            if (p.lignes && p.lignes.length) {
+                h += '<table class="table table-sm mb-0 mt-1"><thead><tr>'
+                   + '<th>Médicament</th><th>Qté</th><th>Posologie</th><th>Fréquence</th><th>Jours</th>'
+                   // COMMENTAIRE de la ligne : la consigne du médecin doit suivre
+                   // l'ordonnance partout où elle est lue (tâche 38).
+                   + '<th>Commentaire</th>'
+                   + '</tr></thead><tbody>';
+                $.each(p.lignes, function (j, l) {
+                    h += '<tr><td>' + (esc(l.medicament) || '—') + '</td><td>' + esc(l.quantite)
+                       + '</td><td>' + (esc(l.posologie) || '—') + '</td><td>' + (esc(l.frequence) || '—')
+                       + '</td><td>' + (l.duree_jours || '—') + '</td>'
+                       + '<td>' + (esc(l.remarques) || '<span class="text-muted">—</span>') + '</td></tr>';
+                });
+                h += '</tbody></table>';
+            }
+            h += '</div>';
+        });
+        return h;
+    }
+
+    // Ouverture d'un dossier de la CHAÎNE (précédent ou suivant) depuis la
+    // modale de détail. On déclenche un clic sur un bouton « Détail » PORTEUR du
+    // bon identifiant, plutôt que de refaire l'appel et le rendu : le dossier se
+    // lit alors exactement comme les autres, et les deux chemins ne peuvent pas
+    // diverger. Le bouton n'est jamais inséré dans la page.
+    $(document).on('click', '.detail-parent', function () {
+        // L'élément doit être DANS le document pour que le clic remonte jusqu'à
+        // `document`, où le gestionnaire délégué l'attend : un bouton détaché
+        // déclencherait bien un clic, mais rien ne l'écouterait. On l'ajoute
+        // donc masqué, on clique, on le retire — le gestionnaire lit
+        // l'identifiant de façon synchrone, avant l'appel réseau.
+        var $proxy = $('<button type="button" class="detail d-none"></button>')
+            .data('consult', $(this).data('consult'))
+            .appendTo('body');
+        $proxy.trigger('click');
+        $proxy.remove();
+    });
+
+    $(document).on('click', '.detail', function () {
+        var consult = $(this).data('consult');
+        $('#detailNum').text('#' + consult);
+        $('#detailPatient').text($(this).data('nom') || '');
+        $('#detailBody').html('<p class="text-muted">Chargement…</p>');
+        $('#detailModal').modal('show');
+
+        $.getJSON('{% url "centremedical:consultation_detail" %}', {consultation_id: consult},
+            function (d) {
+                if (d.error) {
+                    $('#detailBody').html('<div class="alert alert-danger mb-0">' + esc(d.error) + '</div>');
+                    return;
+                }
+                var c = d.consultation || {};
+                // IDENTITÉ complète : le nom seul ne suffit pas à identifier un
+                // patient dans un dossier (deux homonymes sont fréquents).
+                var h = '<div class="alert alert-light border">'
+                      + '<div class="row">'
+                      + '<div class="col-md-4"><strong>Patient :</strong> ' + (esc(c.patient) || '—')
+                      +   (c.patient_age ? ' <small class="text-muted">(' + esc(c.patient_age) + ')</small>' : '') + '</div>'
+                      + '<div class="col-md-4"><strong>Né(e) le :</strong> ' + (esc(c.patient_naissance) || '—') + '</div>'
+                      + '<div class="col-md-4"><strong>Sexe :</strong> ' + (esc(c.patient_sexe) || '—') + '</div>'
+                      {% comment %}Profession et groupe sanguin : éléments
+                      d'identité, au même titre que la date de naissance. Le
+                      groupe sanguin se lit en urgence — il n'a pas à être
+                      cherché dans un autre écran.{% endcomment %}
+                      + '<div class="col-md-4"><strong>Profession :</strong> ' + (esc(c.patient_profession) || '—') + '</div>'
+                      + '<div class="col-md-4"><strong>Groupe sanguin :</strong> '
+                      + (c.patient_groupe_sanguin
+                         ? '<span class="badge badge-danger">' + esc(c.patient_groupe_sanguin) + '</span>'
+                         : '—') + '</div>'
+                      + '<div class="col-md-4"><strong>N° fiche :</strong> ' + (esc(c.fiche) || '—') + '</div>'
+                      + '<div class="col-md-4"><strong>Début :</strong> ' + (esc(c.debut) || '—') + '</div>'
+                      + '<div class="col-md-4"><strong>Statut :</strong> ' + (esc(c.statut) || '—') + '</div>'
+                      + '<div class="col-md-4"><strong>Médecin :</strong> ' + (esc(c.medecin) || '—') + '</div>'
+                      + '<div class="col-md-4"><strong>Infirmière :</strong> ' + (esc(c.infirmiere) || '—') + '</div>'
+                      + (c.date_cloture ? '<div class="col-md-4"><strong>Clôturée le :</strong> ' + esc(c.date_cloture)
+                          + (c.cloture_par ? ' <small class="text-muted">par ' + esc(c.cloture_par) + '</small>' : '') + '</div>' : '')
+                      + '<div class="col-md-8"><strong>Motif initial :</strong> ' + (esc(c.motif_initial) || '—') + '</div>'
+                      + (c.decision ? '<div class="col-12"><strong>Décision :</strong> <span class="badge badge-primary">' + esc(c.decision) + '</span></div>' : '')
+                      + '</div></div>';
+
+                // RÉOUVERTURES : les champs de clôture sont EFFACÉS au moment de
+                // rouvrir — l'en-tête ci-dessus ne peut donc plus dire qui avait
+                // clôturé, ni pourquoi. La clôture annulée a été recopiée dans la
+                // trace avant d'être retirée : c'est ici qu'elle se lit.
+                // CONTINUITÉ — bloc SÉPARÉ, avant les données de l'épisode.
+                // L'historique doit être lisible sans être confondu avec ce qui
+                // appartient à la consultation affichée : deux blocs, deux
+                // propriétaires. On ne montre ici que des REPÈRES (numéros,
+                // dates) ; le contenu se lit en ouvrant le dossier concerné.
+                var parent = d.parent, suivantes = d.suivantes || [];
+                if (parent || suivantes.length) {
+                    h += '<h6 class="mt-3"><i class="fa fa-sitemap"></i> Continuité du dossier</h6>';
+                    if (parent) {
+                        h += '<div class="alert alert-info py-2 mb-2">'
+                           +   '<strong>Nouvelle consultation</strong> — ce dossier découle du '
+                           +   '<strong>dossier #' + esc(parent.id) + '</strong>'
+                           +   (parent.debut ? ' ouvert le ' + esc(parent.debut) : '')
+                           +   (parent.medecin ? ' par Dr ' + esc(parent.medecin) : '')
+                           +   ' <span class="badge badge-secondary">' + esc(parent.statut) + '</span>'
+                           +   (parent.nb_passages ? ' <span class="badge badge-light">'
+                                                    + parent.nb_passages + ' passage(s)</span>' : '')
+                           +   '<br><small class="text-muted">Ses données ne sont pas recopiées ici : '
+                           +   'ses étapes démarrent à zéro.</small>'
+                           +   '<br><button type="button" class="btn btn-sm btn-outline-info mt-1 detail-parent"'
+                           +   ' data-consult="' + esc(parent.id) + '">'
+                           +   '<i class="fa fa-search"></i> Voir le dossier précédent</button>'
+                           + '</div>';
+                    }
+                    if (suivantes.length) {
+                        h += '<div class="alert alert-light border py-2 mb-2">'
+                           +   '<strong>Dossier(s) ouvert(s) à partir de celui-ci :</strong> '
+                           +   suivantes.map(function (s) {
+                                   return '<button type="button" class="btn btn-sm btn-link p-0 mr-2 detail-parent"'
+                                        + ' data-consult="' + esc(s.id) + '">#' + esc(s.id)
+                                        + ' <small class="text-muted">' + esc(s.debut) + '</small></button>';
+                               }).join('')
+                           + '</div>';
+                    }
+                }
+
+                var reouvertures = d.reouvertures || [];
+                if (reouvertures.length) {
+                    h += '<h6 class="mt-3">Réouvertures (' + reouvertures.length + ')</h6>'
+                       + '<table class="table table-sm table-bordered"><thead class="thead-light"><tr>'
+                       + '<th>Rouverte le</th><th>Par</th><th>Motif</th>'
+                       + '<th>Clôture annulée</th></tr></thead><tbody>';
+                    $.each(reouvertures, function (i, r) {
+                        var ancienne = (r.ancien_date_cloture
+                                        ? 'le ' + esc(r.ancien_date_cloture)
+                                          + (r.ancien_cloture_par ? ' par ' + esc(r.ancien_cloture_par) : '')
+                                        : '—')
+                                        + (r.ancien_motif_cloture
+                                           ? '<br><small class="text-muted">motif : ' + esc(r.ancien_motif_cloture) + '</small>'
+                                           : '');
+                        h += '<tr><td>' + (esc(r.le) || '—') + '</td>'
+                           + '<td>' + (esc(r.par) || '—') + '</td>'
+                           + '<td>' + (esc(r.motif) || '—') + '</td>'
+                           + '<td>' + ancienne + '</td></tr>';
+                    });
+                    h += '</tbody></table>';
+                }
+
+                // CHRONOLOGIE DES ÉTAPES : quoi a été fait, quand, par qui, et ce
+                // que chaque étape a produit (décision, prescriptions, examens).
+                // C'est ce qui donne l'évolution du dossier, et non une simple
+                // liste d'étapes.
+                var etapes = d.etapes || [];
+                h += '<h6 class="mt-3">Étapes de la consultation (' + etapes.length + ')</h6>';
+                if (!etapes.length) {
+                    h += '<div class="alert alert-warning">Aucune étape enregistrée pour cette consultation.</div>';
+                } else {
+                    h += '<table class="table table-sm table-bordered"><thead class="thead-light"><tr>'
+                       // VENUE et rang du suivi : une étape récurrente a plusieurs
+                       // enregistrements (« suivi n° 2 ») dans la même consultation.
+                       // Sans ces deux colonnes, deux suivis seraient indiscernables.
+                       + '<th>Étape</th><th>Venue</th><th>Suivi</th><th>Statut</th>'
+                       + '<th>Faite le</th><th>Par</th>'
+                       + '<th>Informations enregistrées</th><th>Actes produits</th>'
+                       + '</tr></thead><tbody>';
+                    $.each(etapes, function (i, e) {
+                        var actes = [];
+                        if (e.decision) { actes.push('<span class="badge badge-primary">Décision : ' + esc(e.decision) + '</span>'); }
+                        $.each(e.prescriptions || [], function (j, p) {
+                            actes.push('<div class="small">💊 ' + esc(p.date) + ' — ' +
+                                       (p.lignes && p.lignes.length ? esc(p.lignes.join(', ')) : 'prescription') + '</div>');
+                        });
+                        $.each(e.examens || [], function (j, x) {
+                            actes.push('<div class="small">🔬 ' + esc(x.examen) +
+                                       ' <span class="text-muted">(' + esc(x.statut) + ')</span></div>');
+                        });
+                        h += '<tr>'
+                           + '<td><strong>' + (esc(e.designation) || '—') + '</strong>'
+                           +   (e.recurrente ? ' <span class="badge badge-light" title="Étape récurrente : un enregistrement par venue">'
+                                               + '<i class="fa fa-redo"></i></span>' : '') + '</td>'
+                           + '<td>' + (e.passage_numero
+                               ? '<span class="badge badge-secondary">Venue ' + e.passage_numero + '</span>'
+                                 + (e.passage_date ? '<br><small class="text-muted">' + esc(e.passage_date) + '</small>' : '')
+                               : '<span class="text-muted">—</span>') + '</td>'
+                           + '<td>' + (e.suivi_numero > 1
+                               ? '<span class="badge badge-info">n° ' + e.suivi_numero + '</span>'
+                               : '<span class="text-muted">1</span>') + '</td>'
+                           + '<td><span class="badge ' + (e.statut_code === 'TERMINEE' ? 'badge-success' : 'badge-info') + '">'
+                           +   esc(e.statut) + '</span></td>'
+                           + '<td>' + (esc(e.date_fin) || '—') + '</td>'
+                           + '<td>' + (esc(e.par) || '—') + '</td>'
+                           + '<td style="white-space:pre-wrap">' + (esc(e.resultat) || '<span class="text-muted">—</span>') + '</td>'
+                           + '<td>' + (actes.length ? actes.join('') : '<span class="text-muted">—</span>') + '</td>'
+                           + '</tr>';
+                    });
+                    h += '</tbody></table>';
+                }
+
+                h += '<h6 class="mt-3">Venues (' + (d.total_passages || 0) + ')</h6>';
+                var passages = d.passages || [];
+                if (!passages.length) {
+                    h += '<div class="alert alert-warning">Aucune venue enregistrée pour cette consultation.</div>';
+                }
+                $.each(passages, function (i, p) {
+                    var v = p.constantes || {};
+                    h += '<div class="card mb-2"><div class="card-header py-1">'
+                       + '<span class="badge badge-primary">Venue ' + p.numero + '</span> '
+                       + '<strong>' + (esc(p.date) || '—') + '</strong>'
+                       + (p.heure ? ' à ' + esc(p.heure) : '')
+                       + ' — <span class="badge badge-secondary">' + (esc(p.motif) || 'sans motif') + '</span>'
+                       + (p.medecin ? ' <small class="text-muted">reçu par Dr. ' + esc(p.medecin) + '</small>' : '')
+                       + (p.infirmiere ? ' <small class="text-muted">/ ' + esc(p.infirmiere) + '</small>' : '')
+                       + '</div><div class="card-body py-2">'
+                       + blocConstantes(v)
+                       + blocPrescriptions(p.prescriptions)
+                       + '</div></div>';
+                });
+
+                var sansVenue = d.prescriptions_sans_venue || [];
+                if (sansVenue.length) {
+                    h += '<h6 class="mt-3">Prescriptions de l\'épisode '
+                       + '<small class="text-muted">(antérieures au suivi par venue)</small></h6>'
+                       + blocPrescriptions(sansVenue);
+                }
+
+                // --- Examens paracliniques de l'épisode -------------------
+                // Rendu au niveau de l'ÉPISODE, avec leur étape d'origine en
+                // colonne : une demande ancienne n'a pas de venue, et l'inventer
+                // serait pire que de l'ignorer. C'est l'étape qui situe la
+                // demande dans le parcours.
+                var examens = d.examens || [];
+                h += '<h6 class="mt-3">Examens paracliniques (' + (d.total_examens || 0) + ')'
+                   + (d.examens_en_attente
+                       ? ' <small class="text-muted">dont ' + d.examens_en_attente + ' en attente de résultat</small>'
+                       : '')
+                   + '</h6>';
+                if (!examens.length) {
+                    h += '<div class="alert alert-light border mb-0">Aucun examen demandé pour cet épisode.</div>';
+                } else {
+                    h += '<table class="table table-sm table-bordered mb-0"><thead class="thead-light"><tr>'
+                       + '<th>Examen</th><th>Type</th><th>Demandé le</th>'
+                       // ORIGINE : l'étape qui a demandé l'examen (tâche 35). Une
+                       // demande antérieure au lien n'affiche rien.
+                       + '<th>Étape</th>'
+                       + '<th>Statut</th>'
+                       + '<th>Résultat</th><th>Interprétation</th><th>Validé par</th>'
+                       + '</tr></thead><tbody>';
+                    $.each(examens, function (i, e) {
+                        var cls = e.statut === 'REALISE' ? 'badge-success'
+                                : e.statut === 'EN_COURS' ? 'badge-warning' : 'badge-secondary';
+                        h += '<tr>'
+                           + '<td>' + (esc(e.examen) || '—')
+                           + (e.comment ? '<br><small class="text-muted">' + esc(e.comment) + '</small>' : '')
+                           + '</td>'
+                           + '<td>' + (esc(e.categorie) || '—')
+                           + (e.famille === 'IMAGERIE' ? ' <span class="badge badge-info">Imagerie</span>' : '')
+                           + '</td>'
+                           + '<td>' + (esc(e.demande_le) || '—') + '</td>'
+                           + '<td>' + (e.etape
+                               ? '<span class="badge badge-light"><i class="fa fa-flag"></i> ' + esc(e.etape) + '</span>'
+                               : '<span class="text-muted">—</span>') + '</td>'
+                           + '<td><span class="badge ' + cls + '">' + esc(e.statut_libelle) + '</span></td>'
+                           // Un examen sans résultat est « en attente », jamais vide :
+                           // c'est le statut du laboratoire qui fait foi.
+                           + '<td>' + (e.resultat ? esc(e.resultat)
+                                       : '<span class="text-muted">En attente</span>')
+                           + (e.resultat_le ? '<br><small class="text-muted">' + esc(e.resultat_le) + '</small>' : '')
+                           + '</td>'
+                           + '<td>' + (esc(e.interpretation) || '—') + '</td>'
+                           + '<td>' + (esc(e.valide_par) || '—')
+                           + (e.valide_le ? '<br><small class="text-muted">' + esc(e.valide_le) + '</small>' : '')
+                           + '</td>'
+                           + '</tr>';
+                    });
+                    h += '</tbody></table>';
+                }
+                $('#detailBody').html(h);
+            }).fail(function () {
+                $('#detailBody').html('<div class="alert alert-danger mb-0">Chargement impossible.</div>');
+            });
+    });
+
+    // --- « Voir plus » sur un texte tronqué -------------------------------
+    $(document).on('click', '.voir-plus', function () {
+        $('#texteTitre').text($(this).data('titre') || 'Détail');
+        $('#texteCorps').text($(this).data('texte') || '');
+        $('#texteModal').modal('show');
+    });
+
+    // ===== TÂCHE 145, ÉTAPE 7 — CONSOMMABLES DE LA PRISE EN CHARGE =====
+    $(document).on('click', '.consommable', function () {
+        var $b = $(this);
+        $('#consoConsultation').val($b.data('consult'));
+        $('#consoPatient').text($b.data('nom') || '—');
+        $('#consoProduit').val('');
+        $('#consoEmballage').val('');
+        $('#consoQuantite').val('');
+        $('#consoMotif').val('');
+        $('#consoMsg').removeClass('text-danger text-success').text('');
+        $('#consommableModal').modal('show');
+    });
+    $(document).on('change', '#consoProduit', function () {
+        var libelle = $(this).find('option:selected').data('emballage') || '—';
+        $('#consoEmballage').val(libelle);
+    });
+    $(document).on('click', '#consoValider', function () {
+        var $btn = $(this);
+        if ($btn.prop('disabled')) { return; }
+        var produit = $('#consoProduit').val();
+        var quantite = $('#consoQuantite').val();
+        if (!produit) {
+            $('#consoMsg').addClass('text-danger').text('Choisissez un produit.');
+            return;
+        }
+        if (!quantite) {
+            $('#consoMsg').addClass('text-danger').text('Saisissez la quantité utilisée.');
+            return;
+        }
+        $btn.prop('disabled', true);
+        $.ajax({
+            url: '{% url "centremedical:consommation_accessoire_enregistrer" %}',
+            type: 'POST',
+            contentType: 'application/json',
+            headers: {'X-CSRFToken': csrf()},
+            data: JSON.stringify({
+                consultation_id: $('#consoConsultation').val(),
+                produit: produit,
+                quantite: quantite,
+                motif: $('#consoMotif').val()
+            })
+        }).done(function (d) {
+            if (d && d.error) {
+                $('#consoMsg').addClass('text-danger').text(d.error);
+                return;
+            }
+            $('#consommableModal').modal('hide');
+            window.location.reload();
+        }).fail(function (xhr) {
+            var m = (xhr.responseJSON && xhr.responseJSON.error)
+                  || "L'enregistrement a échoué.";
+            $('#consoMsg').addClass('text-danger').text(m);
+        }).always(function () {
+            $btn.prop('disabled', false);
+        });
+    });
+
+});
+</script>
+{% endblock %}

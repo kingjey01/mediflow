@@ -1,0 +1,306 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block style %}
+{{ block.super }}
+<style>
+    .trf-quantite { font-weight: 600; }
+    .trf-restant { color: #1f7a3d; font-weight: 700; }
+    /* HISTORIQUES : les libellés longs passent à la ligne dans leur cellule. */
+    #trfTable td, #etatProduitsTable td, #trfPhTable td,
+    #consoPhTable td:not(.trf-actions) {
+        white-space: normal !important;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+        vertical-align: top;
+    }
+    #trfTable th, #etatProduitsTable th, #trfPhTable th,
+    #consoPhTable th { white-space: normal; }
+</style>
+{% endblock %}
+
+{% block title %}
+<h3><i class="fas fa-exchange-alt text-primary"></i> Réquisitions de produits — {{ service|default:"Service" }}</h3>
+<ol class="breadcrumb" style="background: transparent">
+    <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+    <li class="breadcrumb-item active">Réquisitions de produits</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+{% url 'gestionstock:home' as retour_parent %}
+<div class="mb-2">{% include 'includes/bouton_retour.html' with retour_url=retour_parent %}</div>
+
+<div class="col-12">
+    <div class="alert alert-info">
+        <strong>Suivi des produits confiés par la pharmacie à votre service.</strong>
+        La pharmacie valide le transfert sans diminuer son stock. Chaque
+        consommation que vous enregistrez diminue immédiatement le restant du
+        service ; la sortie définitive du stock n'est créée qu'à la validation
+        de la pharmacie.
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">
+            <i class="fas fa-plus-circle"></i> Demander un produit à la pharmacie
+        </h6></div>
+        <div class="card-body">
+            <form id="trfDemande" class="form-row align-items-end">
+                {% csrf_token %}
+                <div class="form-group col-md-4">
+                    <label>Produit</label>
+                    <select class="form-control" name="article_id" required>
+                        <option value="">— Choisir —</option>
+                        {% for p in produits_consommables %}
+                        <option value="{{ p.article }}">{{ p.designation }}</option>
+                        {% endfor %}
+                    </select>
+                    <small id="trfStockDisponible" class="d-block mt-1"></small>
+                </div>
+                <div class="form-group col-md-2">
+                    <label>Quantité</label>
+                    <input type="number" min="0.01" step="any" class="form-control"
+                           name="quantite" required>
+                </div>
+                <div class="form-group col-md-4">
+                    <label>Motif / observation</label>
+                    <input type="text" class="form-control" name="motif" maxlength="250">
+                </div>
+                <div class="form-group col-md-2">
+                    <button type="submit" class="btn btn-primary btn-block">
+                        <i class="fa fa-paper-plane"></i> Demander
+                    </button>
+                </div>
+            </form>
+            <div id="trfMsg" class="small"></div>
+            <div id="trfEtatProduit" class="small text-muted mt-2"></div>
+        </div>
+    </div>
+
+    {% comment %}ÉTAT PAR PRODUIT (demande utilisateur) : pour un produit donné,
+    le service voit d'un coup d'œil ce qu'il a reçu, ce qu'il a déjà consommé et
+    ce qu'il lui reste — toutes ses lignes de transfert confondues.{% endcomment %}
+    <div class="card shadow mb-4">
+        <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">
+            <i class="fas fa-chart-bar"></i> État par produit dans le service
+        </h6></div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered table-sm" id="etatProduitsTable">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Produit</th>
+                            <th class="text-right">En attente</th>
+                            <th class="text-right">Reçu</th>
+                            <th class="text-right">Déjà consommé</th>
+                            <th class="text-right">Restant</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for e in etat_produits %}
+                        <tr>
+                            <td><strong>{{ e.produit }}</strong></td>
+                            <td class="text-right">{{ e.en_attente|floatformat:"-3" }}</td>
+                            <td class="text-right">{{ e.transfere|floatformat:"-3" }}</td>
+                            <td class="text-right">{{ e.consomme|floatformat:"-3" }}</td>
+                            <td class="text-right trf-restant">{{ e.restant|floatformat:"-3" }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="5" class="text-center text-muted">Aucun produit transféré pour le moment.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {{ etat_produits|json_script:"etatProduitsData" }}
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">
+            <i class="fas fa-boxes"></i> Produits reçus et restants
+        </h6></div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered table-sm" id="trfTable">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Produit</th>
+                            <th class="text-right">Demandé</th>
+                            <th class="text-right">Transféré</th>
+                            <th class="text-right">Consommé</th>
+                            <th class="text-right">Restant</th>
+                            <th>Demandé par</th>
+                            <th>Date du transfert</th>
+                            <th>Statut</th>
+                            <th style="width:280px">Consommer</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for t in transferts %}
+                        <tr>
+                            <td><strong>{{ t.article.designation|default:"—" }}</strong></td>
+                            <td class="text-right trf-quantite">{{ t.quantite_demandee|floatformat:"-3" }}</td>
+                            <td class="text-right trf-quantite">{{ t.quantite_transferee|floatformat:"-3" }}</td>
+                            <td class="text-right">
+                                {{ t.quantite_consommee|floatformat:"-3" }}
+                                {% if t.quantite_consommee_en_attente %}
+                                <small class="text-muted d-block">
+                                    {{ t.quantite_consommee_en_attente|floatformat:"-3" }} en attente
+                                </small>
+                                {% endif %}
+                            </td>
+                            <td class="text-right trf-restant">{{ t.quantite_restante|floatformat:"-3" }}</td>
+                            <td>{{ t.demande_par.get_full_name|default:t.demande_par.username|default:"—" }}</td>
+                            <td data-order="{{ t.date_transfert|date:'Y-m-d H:i:s' }}">{{ t.date_transfert|date:"d/m/Y H:i"|default:"—" }}</td>                            <td>
+                                <span class="badge {% if t.statut == 'TRANSFERE' %}badge-success{% elif t.statut == 'DEMANDE' %}badge-warning{% else %}badge-secondary{% endif %}">
+                                    {{ t.get_statut_display }}
+                                </span>
+                                {% if t.motif_refus %}
+                                <small class="text-danger d-block">{{ t.motif_refus }}</small>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if t.statut == 'TRANSFERE' and t.quantite_restante > 0 %}
+                                <form class="form-inline trfConsommer" data-id="{{ t.id }}">
+                                    {% csrf_token %}
+                                    <input type="number" min="0.01" step="any" max="{{ t.quantite_restante }}"
+                                           class="form-control form-control-sm mr-1" name="quantite"
+                                           style="width:90px" required>
+                                    <button type="submit" class="btn btn-success btn-sm">
+                                        <i class="fa fa-minus-circle"></i> Consommer
+                                    </button>
+                                </form>
+                                {% else %}
+                                <span class="text-muted small">—</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="9" class="text-center text-muted">Aucun transfert pour ce service.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+{{ block.super }}
+<script>
+function trfCsrf() {
+    return $('input[name=csrfmiddlewaretoken]').first().val();
+}
+function trfMessage(texte, erreur) {
+    var cls = erreur ? 'text-danger' : 'text-success';
+    $('#trfMsg').removeClass('text-danger text-success').addClass(cls).text(texte);
+}
+$('#trfDemande').on('submit', function (e) {
+    e.preventDefault();
+    var $f = $(this);
+    $.ajax({
+        url: '{% url "centremedical:transfert_service_demander" %}',
+        type: 'POST',
+        headers: {'X-CSRFToken': trfCsrf(), 'X-Requested-With': 'XMLHttpRequest'},
+        contentType: 'application/json',
+        data: JSON.stringify({
+            article_id: $f.find('[name=article_id]').val(),
+            quantite: $f.find('[name=quantite]').val(),
+            motif: $f.find('[name=motif]').val()
+        }),
+        success: function (d) {
+            if (!d || !d.ok) { trfMessage((d && d.error) || 'Échec.', true); return; }
+            window.location.reload();
+        },
+        error: function (xhr) {
+            trfMessage((xhr.responseJSON && xhr.responseJSON.error) || 'Échec.', true);
+        }
+    });
+});
+$(document).on('submit', '.trfConsommer', function (e) {
+    e.preventDefault();
+    var $f = $(this);
+    $.ajax({
+        url: '{% url "centremedical:transfert_service_consommer" %}',
+        type: 'POST',
+        headers: {'X-CSRFToken': trfCsrf(), 'X-Requested-With': 'XMLHttpRequest'},
+        contentType: 'application/json',
+        data: JSON.stringify({
+            transfert_id: $f.data('id'),
+            quantite: $f.find('[name=quantite]').val()
+        }),
+        success: function (d) {
+            if (!d || !d.ok) { trfMessage((d && d.error) || 'Échec.', true); return; }
+            window.location.reload();
+        },
+        error: function (xhr) {
+            trfMessage((xhr.responseJSON && xhr.responseJSON.error) || 'Échec.', true);
+        }
+    });
+});
+
+// ÉTAT PAR PRODUIT dans le sélecteur de demande (demande utilisateur).
+var TRF_ETATS = {};
+try {
+    (JSON.parse(document.getElementById('etatProduitsData').textContent) || [])
+        .forEach(function (e) { TRF_ETATS[String(e.article_id)] = e; });
+} catch (err) { TRF_ETATS = {}; }
+$('#trfDemande [name=article_id]').on('change', function () {
+    var code = $(this).val();
+    var $stock = $('#trfStockDisponible');
+    $stock.removeClass('text-danger text-success text-muted').text('');
+    if (code) {
+        $stock.addClass('text-muted').text('Vérification du stock…');
+        $.getJSON('{% url "centremedical:stock_produit_pharmacie" %}',
+                  {article_id: code}, function (d) {
+            if (d.error) {
+                $stock.addClass('text-danger').text(d.error);
+                return;
+            }
+            $stock.removeClass('text-muted')
+                  .addClass(d.rupture ? 'text-danger' : 'text-success')
+                  .text(d.message);
+        }).fail(function () {
+            $stock.addClass('text-danger').text('Stock momentanément indisponible.');
+        });
+    }
+    var e = TRF_ETATS[String($(this).val())];
+    if (!e) {
+        $('#trfEtatProduit').text(
+            "Aucun transfert de ce produit dans votre service pour le moment.");
+        return;
+    }
+    if (!e.transfere && e.en_attente) {
+        $('#trfEtatProduit').text(
+            'Demande en attente de la pharmacie : ' + e.en_attente
+            + '. Aucun produit encore reçu.');
+        return;
+    }
+    var texte = 'Reçu : ' + e.transfere + ' — Déjà consommé : ' + e.consomme
+              + ' — Restant : ' + e.restant;
+    if (e.en_attente) { texte += ' — En attente : ' + e.en_attente; }
+    $('#trfEtatProduit').text(texte);
+});
+
+// DATATABLES — toutes les lignes sont rendues par le serveur, puis filtrées et
+// paginées côté client : aucun chargement partiel, aucune page incomplète.
+$(function () {
+    var commun = {
+        pageLength: 25,
+        lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'Tous']],
+        language: {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'},
+        autoWidth: false
+    };
+    if ($.fn.DataTable && $('#etatProduitsTable').length) {
+        $('#etatProduitsTable').DataTable(commun);
+    }
+    if ($.fn.DataTable && $('#trfTable').length) {
+        $('#trfTable').DataTable($.extend({}, commun, {
+            order: [[6, 'desc']],
+            columnDefs: [{targets: -1, orderable: false}]
+        }));
+    }
+});
+</script>
+{% endblock %}

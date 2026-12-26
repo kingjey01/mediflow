@@ -1,0 +1,208 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block title %}
+<h3><i class="fas fa-file-medical-alt text-primary"></i> {{ titre }}</h3>
+<ol class="breadcrumb" style="background: transparent">
+    <li class="breadcrumb-item"><a href="{% url 'gestionstock:home' %}"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+    <li class="breadcrumb-item">Rapports</li>
+    <li class="breadcrumb-item active">{{ titre }}</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+{% url 'gestionstock:home' as retour_parent %}
+<div class="mb-2">{% include 'includes/bouton_retour.html' with retour_url=retour_parent %}</div>
+
+<div class="col-12">
+    <div class="card shadow mb-3">
+        <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">
+            <i class="fas fa-filter"></i> Filtres du rapport
+        </h6></div>
+        <div class="card-body">
+            <form method="get" class="row">
+                <div class="form-group col-lg-3 col-md-6">
+                    <label>Date début</label>
+                    <input type="date" class="form-control" name="date_debut"
+                           value="{{ filtres.date_debut|date:'Y-m-d' }}">
+                </div>
+                <div class="form-group col-lg-3 col-md-6">
+                    <label>Date fin</label>
+                    <input type="date" class="form-control" name="date_fin"
+                           value="{{ filtres.date_fin|date:'Y-m-d' }}">
+                </div>
+                <div class="form-group col-lg-3 col-md-6">
+                    <label>Origine</label>
+                    <select name="origine" class="form-control">
+                        <option value="">Toutes</option>
+                        {% for code, libelle in origines %}
+                        <option value="{{ code }}" {% if filtres.origine == code %}selected{% endif %}>{{ libelle }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group col-lg-3 col-md-6">
+                    <label>Catégorie de patient</label>
+                    <select name="categorie" class="form-control">
+                        <option value="">Toutes</option>
+                        <option value="none" {% if filtres.categorie == 'none' %}selected{% endif %}>Non renseignée</option>
+                        {% for c in categories %}
+                        <option value="{{ c.id }}" {% if filtres.categorie == c.id|stringformat:'s' %}selected{% endif %}>{{ c.designation }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-12 d-flex justify-content-end">
+                    <button type="submit" class="btn btn-primary mr-2">
+                        <i class="fa fa-search"></i> Afficher
+                    </button>
+                    <a href="{% url url_pdf %}?{{ request.GET.urlencode }}"
+                       target="_blank" class="btn btn-danger">
+                        <i class="fa fa-print"></i> Imprimer / PDF
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="alert alert-info">
+        <strong>{{ sous_titre }}</strong> — période {{ periode_libelle }}.
+        Les examens demandés, les examens réalisés et les recettes sont trois
+        mesures distinctes : une demande n'est jamais comptée comme un examen fait.
+    </div>
+
+    <div class="row">
+        <div class="col-xl-3 col-md-6 mb-3"><div class="card border-left-primary shadow h-100 py-2"><div class="card-body"><div class="small text-primary font-weight-bold text-uppercase">Examens demandés</div><div class="h4 mb-0 font-weight-bold">{{ demandes }}</div></div></div></div>
+        <div class="col-xl-3 col-md-6 mb-3"><div class="card border-left-success shadow h-100 py-2"><div class="card-body"><div class="small text-success font-weight-bold text-uppercase">Examens réalisés</div><div class="h4 mb-0 font-weight-bold">{{ realises }}</div></div></div></div>
+        <div class="col-xl-3 col-md-6 mb-3"><div class="card border-left-info shadow h-100 py-2"><div class="card-body"><div class="small text-info font-weight-bold text-uppercase">Recettes réalisées</div><div class="h4 mb-0 font-weight-bold">{{ recettes_usd }} USD</div><div class="small text-muted mt-1">{{ recettes_cdf }} CDF</div>{% if cdf_indisponible %}<div class="small text-warning mt-1">{{ cdf_indisponible }} examen(s) sans taux historique : CDF non disponible</div>{% endif %}</div></div></div>
+        <div class="col-xl-3 col-md-6 mb-3"><div class="card border-left-danger shadow h-100 py-2"><div class="card-body"><div class="small text-danger font-weight-bold text-uppercase">Examens annulés</div><div class="h4 mb-0 font-weight-bold">{{ annules }}</div></div></div></div>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-6 mb-4">
+            <div class="card shadow h-100">
+                <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">Par origine</h6></div>
+                <div class="card-body p-0">
+                    <table class="table table-sm table-striped mb-0 service-datatable">
+                        <thead class="thead-light"><tr><th>Origine</th><th class="text-right">Demandés</th><th class="text-right">Montant USD</th></tr></thead>
+                        <tbody>
+                        {% for l in par_origine %}
+                            <tr><td>{{ l.label }}</td><td class="text-right">{{ l.demandes }}</td><td class="text-right">{{ l.montant }}</td></tr>
+                        {% empty %}<tr><td colspan="3" class="text-muted">Aucune donnée.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6 mb-4">
+            <div class="card shadow h-100">
+                <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">Par catégorie de patient</h6></div>
+                <div class="card-body p-0">
+                    <table class="table table-sm table-striped mb-0 service-datatable">
+                        <thead class="thead-light"><tr><th>Catégorie</th><th class="text-right">Demandés</th><th class="text-right">Réalisés</th><th class="text-right">Recette USD</th><th class="text-right">Recette CDF</th></tr></thead>
+                        <tbody>
+                        {% for l in categories_combinees %}
+                            <tr><td>{{ l.label }}</td><td class="text-right">{{ l.demandes }}</td><td class="text-right">{{ l.realises }}</td><td class="text-right">{{ l.montant_realise_usd }}</td><td class="text-right">{{ l.montant_realise_cdf }}{% if l.cdf_indisponible %}<div class="small text-warning">{{ l.cdf_indisponible }} sans taux</div>{% endif %}</td></tr>
+                        {% empty %}<tr><td colspan="5" class="text-muted">Aucune donnée.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        {% if famille == 'LABORATOIRE' %}
+        <div class="col-lg-7 mb-4">
+            <div class="card shadow h-100">
+                <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">Évolution par jour</h6></div>
+                <div class="card-body p-0">
+                    <table class="table table-sm table-striped mb-0 service-datatable">
+                        <thead class="thead-light"><tr><th>Date</th><th class="text-right">Demandés</th><th class="text-right">Réalisés</th></tr></thead>
+                        <tbody>
+                        {% for l in evolution %}
+                            <tr><td>{{ l.date }}</td><td class="text-right">{{ l.demandes }}</td><td class="text-right">{{ l.realises }}</td></tr>
+                        {% empty %}<tr><td colspan="3" class="text-muted">Aucune donnée.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+        <div class="col-lg-5 mb-4">
+            <div class="card shadow h-100">
+                <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">Examens les plus demandés</h6></div>
+                <div class="card-body p-0">
+                    <table class="table table-sm table-striped mb-0 service-datatable">
+                        <thead class="thead-light"><tr><th>Examen</th><th class="text-right">Demandés</th><th class="text-right">Montant USD</th></tr></thead>
+                        <tbody>
+                        {% for l in top_examens %}
+                            <tr><td>{{ l.examen__examen|default:'—' }}</td><td class="text-right">{{ l.n }}</td><td class="text-right">{{ l.montant|default:0 }}</td></tr>
+                        {% empty %}<tr><td colspan="3" class="text-muted">Aucune donnée.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if famille == 'LABORATOIRE' %}
+    <div class="row">
+        <div class="col-lg-7 mb-4">
+            <div class="card shadow h-100">
+                <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">Consommables transférés au service</h6></div>
+                <div class="card-body p-0">
+                    <table class="table table-sm table-striped mb-0 service-datatable">
+                        <thead class="thead-light"><tr><th>Produit</th><th class="text-right">Quantité sortie</th><th class="text-right">Valeur USD</th></tr></thead>
+                        <tbody>
+                        {% for l in consommables %}
+                            <tr><td>{{ l.article }}</td><td class="text-right">{{ l.qte }}</td><td class="text-right">{{ l.valeur }}</td></tr>
+                        {% empty %}<tr><td colspan="3" class="text-muted">Aucune consommation validée sur cette période.</td></tr>{% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-5 mb-4">
+            <div class="card shadow h-100">
+                <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">Achats imputés au service</h6></div>
+                <div class="card-body">
+                    <p class="mb-2"><strong>{{ achats.n }}</strong> mouvement(s) d’achat</p>
+                    <p class="mb-0">Montant : <strong>{{ achats.montant }} USD</strong></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">Produits rattachés au service</h6></div>
+        <div class="card-body p-0">
+            <table class="table table-sm table-striped mb-0 service-datatable">
+                <thead class="thead-light"><tr><th>Code</th><th>Produit</th><th class="text-right">Prix de vente USD</th></tr></thead>
+                <tbody>
+                {% for p in produits %}
+                    <tr><td>{{ p.article }}</td><td>{{ p.designation|default:'—' }}</td><td class="text-right">{{ p.prix_vente|default:0 }}</td></tr>
+                {% empty %}<tr><td colspan="3" class="text-muted">Aucun produit rattaché à ce service.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block script %}
+{{ block.super }}
+<script>
+$(function () {
+    if (!$.fn.DataTable) { return; }
+    $('.service-datatable').DataTable({
+        paging: true,
+        pageLength: 10,
+        lengthMenu: [[10, 25, 50, -1], [10, 25, 50, 'Tous']],
+        searching: true,
+        info: true,
+        language: {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'},
+        autoWidth: false
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,61 @@
+{% comment %}RUBRIQUES DE « SUPERVISION MÉDECIN » — bloc PARTAGÉ (tâche 65, §2).
+
+L'espace de supervision contient QUATRE rubriques — « Prescriptions » (§3),
+« Consultations » (§4), « Examens » et, depuis la tâche 93, « Synthèse ». Elles
+ont chacune leur vue et leur URL : c'est cette barre qui les rend atteignables,
+sans quoi une rubrique peut exister sans qu'aucun écran n'y conduise.
+
+DES LIENS, ET NON DES ONGLETS JAVASCRIPT — et c'est délibéré :
+
+  * chaque rubrique interroge le BACKEND pour son propre jeu de données. Des
+    onglets JS chargeraient les deux listes d'un coup, donc deux fois le coût ;
+  * une table construite dans un panneau caché revient avec des colonnes
+    écrasées : DataTables mesure à l'initialisation, et un panneau masqué n'a
+    pas de largeur. Il faudrait recalculer à chaque bascule ;
+  * une URL par rubrique se met en favori et se partage.
+
+Même choix que « Consultations en cours », dont les onglets `?statut=` sont
+aussi des liens, pour la même raison.
+
+Paramètre attendu :
+  * `actif` : `'prescriptions'`, `'consultations'`, `'examens'` ou
+    `'statistiques'` — la rubrique courante, pour marquer l'onglet actif. La
+    décision vient de la VUE, pas du gabarit.{% endcomment %}
+<ul class="nav nav-tabs mb-3" role="tablist">
+    <li class="nav-item">
+        <a class="nav-link {% if actif == 'prescriptions' %}active{% endif %}"
+           href="{% url 'centremedical:supervision_prescriptions' %}">
+            <i class="fas fa-fw fa-file-medical-alt"></i> Prescriptions
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if actif == 'consultations' %}active{% endif %}"
+           href="{% url 'centremedical:supervision_consultations' %}">
+            <i class="fa fa-folder-open"></i> Consultations
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if actif == 'examens' %}active{% endif %}"
+           href="{% url 'centremedical:supervision_examens' %}">
+            <i class="fa fa-flask"></i> Examens demandés
+        </a>
+    </li>
+    {% comment %}Quatrième rubrique (tâche 93) : la lecture d'ENSEMBLE. Elle est
+    placée en dernier parce qu'elle ne montre aucun dossier — on y arrive après
+    avoir parcouru les listes, pas avant.{% endcomment %}
+    <li class="nav-item">
+        <a class="nav-link {% if actif == 'statistiques' %}active{% endif %}"
+           href="{% url 'centremedical:supervision_statistiques' %}">
+            <i class="fas fa-chart-bar"></i> Synthèse
+        </a>
+    </li>
+    {% comment %}NOUVELLE RUBRIQUE — SUPERVISION DES SPÉCIALISTES IMAGERIE.
+    Placée immédiatement APRÈS « Synthèse », comme demandé. Elle ne remplace
+    rien : la supervision des médecins généralistes reste intacte.{% endcomment %}
+    <li class="nav-item">
+        <a class="nav-link {% if actif == 'specialistes' %}active{% endif %}"
+           href="{% url 'centremedical:supervision_specialistes' %}">
+            <i class="fas fa-x-ray"></i> Specialists
+        </a>
+    </li>
+</ul>

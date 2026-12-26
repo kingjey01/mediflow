@@ -1,0 +1,41 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block title %}
+<h3><i class="fas fa-chart-bar text-primary"></i> Rapports — {{ service_info.titre }}</h3>
+<ol class="breadcrumb" style="background: transparent">
+    <li class="breadcrumb-item"><a href="{% url 'gestionstock:home' %}"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+    <li class="breadcrumb-item">Rapports</li>
+    <li class="breadcrumb-item active">{{ service_info.titre }}</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+<div class="col-12">
+    <div class="mb-2">
+        {% url service_info.fallback as retour_parent %}
+        {% include 'includes/bouton_retour.html' with retour_url=retour_parent %}
+    </div>
+    <div class="alert alert-info">
+        <strong>{{ service_info.titre }}</strong> — choisissez un rapport.
+        Tous les rapports lisent les opérations réellement enregistrées et ne
+        modifient aucune donnée.
+    </div>
+    <div class="row">
+        {% for code, titre, description in rapports %}
+        <div class="col-xl-4 col-md-6 mb-4">
+            <a class="card shadow h-100 text-decoration-none text-reset"
+               href="{% url 'centremedical:rapport_service_detail' service code %}">
+                <div class="card-body">
+                    <h6 class="font-weight-bold text-primary">{{ titre }}</h6>
+                    <p class="small text-muted mb-0">{{ description }}</p>
+                </div>
+                <div class="card-footer bg-white border-0 text-right">
+                    <span class="text-primary small">Ouvrir <i class="fa fa-arrow-right"></i></span>
+                </div>
+            </a>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,166 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% comment %}SUPERVISION MÉDECIN — RUBRIQUE « SYNTHÈSE » (tâche 93).
+
+La QUATRIÈME rubrique, et la seule qui ne liste pas de dossiers : elle compte.
+Les trois autres écrans répondent à « qu'a fait ce médecin ? » une ligne à la
+fois ; celui-ci répond à « qui fait quoi, et combien ? » — c'est la comparaison
+que la tâche demande, et une liste ne la donne pas.
+
+LECTURE SEULE, comme le reste de l'espace : ce tableau n'ouvre aucun acte et
+n'offre aucun bouton d'écriture. Il est gardé par la MÊME règle que les trois
+autres rubriques (`_refus_si_pas_superviseur`), et le backend revalide le droit
+à chaque appel — le menu n'est pas la protection.
+
+LE GABARIT NE CALCULE RIEN. Chaque compteur vient de la vue, déjà agrégé en
+base. Il ne recompte pas `lignes|length` en guise de total : un tableau dont le
+total ne serait pas la somme de ses lignes ne se vérifierait pas, et c'est
+justement ce que le superviseur doit pouvoir faire.
+
+Les colonnes de statut sont construites à partir de `statuts` — la liste réelle
+de `Consultation.statut`. Le jour où un statut s'ajoute au modèle, il apparaît
+ici sans qu'on touche à ce fichier.{% endcomment %}
+
+{% block style %}
+    <link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet">
+    <style>
+        /* Le tableau des compteurs reste lisible quand l'effectif grandit :
+           l'en-tête ne défile pas sous les yeux pendant la lecture des lignes. */
+        #supStatTable thead th { white-space: nowrap; }
+        #supStatTable td.num { text-align: right; font-variant-numeric: tabular-nums; }
+        #supStatTable tfoot td { font-weight: 700; background: #f8f9fc; }
+        .sup-total-acces { font-size: 1.35rem; font-weight: 700; line-height: 1.1; }
+    </style>
+{% endblock %}
+
+{% block title %}
+    <h3><i class="fas fa-user-shield text-primary"></i> Supervision médecin — Synthèse</h3>
+    <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Supervision médecin</li>
+    </ol>
+{% endblock %}
+
+{% block content %}
+<div class="col-12">
+    <div class="alert alert-info d-flex align-items-center" role="alert">
+        <i class="fas fa-user-shield fa-2x mr-3"></i>
+        <div>
+            <strong>Supervision médecin — lecture seule.</strong><br>
+            <small>Activité des médecins de votre succursale : consultations, prescriptions
+            et examens demandés. Aucune modification n'est possible depuis cet écran.</small>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-chart-bar"></i> Activité par médecin
+            </h6>
+        </div>
+        <div class="card-body">
+            {% include 'includes/supervision_onglets.html' with actif='statistiques' %}
+
+            {% include 'includes/supervision_filtres.html' %}
+
+            {% comment %}Ce que le tableau ne peut pas ranger : une donnée sans
+            médecin, ou rattachée à une fiche qui n'est pas un praticien interne.
+            Elle est SIGNALÉE plutôt qu'absorbée — sans quoi le superviseur
+            comparerait un tableau à des listes qui ne comptent pas la même
+            chose, sans savoir pourquoi.{% endcomment %}
+            {% if nb_hors_tableau %}
+            <div class="alert alert-warning py-2 mb-3" role="alert">
+                <i class="fas fa-exclamation-triangle"></i>
+                <small>
+                    {{ nb_hors_tableau }} donnée{{ nb_hors_tableau|pluralize }} de la période
+                    {% if nb_hors_tableau > 1 %}ne sont rattachées{% else %}n'est rattachée{% endif %}
+                    à aucun médecin de ce tableau
+                    ({% for d in hors_tableau_detail %}{% if not forloop.first %}, {% endif %}{{ d.total }} {{ d.libelle }}{{ d.total|pluralize }}{% endfor %}).
+                    Les listes des autres rubriques les affichent : les écarts entre
+                    ce tableau et elles viennent de là.
+                </small>
+            </div>
+            {% endif %}
+
+            <div class="table-responsive">
+                <table class="table table-bordered table-striped" id="supStatTable">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                            <th>Médecin</th>
+                            <th class="num">Consultations</th>
+                            {% for code, libelle in statuts %}
+                            <th class="num">dont {{ libelle }}</th>
+                            {% endfor %}
+                            <th class="num">Prescriptions</th>
+                            <th class="num">Examens demandés</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for l in lignes %}
+                        <tr>
+                            <td><strong>Dr {{ l.medecin.Nom|default:'—' }}</strong>
+                                {% if l.medecin.specialite_affichee %}
+                                <br><small class="text-muted">{{ l.medecin.specialite_affichee }}</small>
+                                {% endif %}
+                            </td>
+                            <td class="num">{{ l.consultations }}</td>
+                            {% for s in l.par_statut %}
+                            <td class="num">{{ s.total }}</td>
+                            {% endfor %}
+                            <td class="num">{{ l.prescriptions }}</td>
+                            <td class="num">{{ l.examens }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td>Total ({{ nb_medecins }} médecin{{ nb_medecins|pluralize }})</td>
+                            <td class="num">{{ totaux.consultations }}</td>
+                            {% for s in totaux.par_statut %}
+                            <td class="num">{{ s.total }}</td>
+                            {% endfor %}
+                            <td class="num">{{ totaux.prescriptions }}</td>
+                            <td class="num">{{ totaux.examens }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+
+            <p class="text-muted mb-0">
+                <small>
+                    Période analysée : <strong>{{ sup_periode_libelle }}</strong>{% if sup_debut or sup_fin %}
+                    ({% if sup_debut %}{{ sup_debut|date:'d/m/Y' }}{% else %}depuis l'origine{% endif %}
+                    &rarr; {% if sup_fin %}{{ sup_fin|date:'d/m/Y' }}{% else %}aujourd'hui{% endif %}){% endif %}.
+                    Médecin : <strong>{% if sup_medecin %}Dr {{ sup_medecin.Nom }}{% else %}tous{% endif %}</strong>.
+                    Les totaux sont la somme des lignes ci-dessus.
+                </small>
+            </p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script src="{% static 'assets/vendor_components/datatable/datatables.min.js' %}"></script>
+<script>
+$(document).ready(function(){
+    if ($.fn.DataTable) {
+        $('#supStatTable').DataTable({
+            // La synthèse se lit par ordre d'activité : le médecin qui a le
+            // plus de consultations en tête. La colonne 1 porte ce total.
+            order: [[1, 'desc']],
+            // `tfoot` n'est PAS une ligne de données : DataTables ne le trie
+            // pas dès lors qu'il porte le même nombre de cellules que l'en-tête,
+            // et la ligne de totaux reste donc en pied de tableau.
+            paging: false,
+            info: false,
+            language: {
+                zeroRecords: "Aucune activité sur la période demandée.",
+                search: "Rechercher:"
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

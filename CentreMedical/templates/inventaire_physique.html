@@ -1,0 +1,109 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block title %}
+<h3><i class="fas fa-clipboard-check text-primary"></i> Inventaire physique</h3>
+<ol class="breadcrumb" style="background: transparent">
+    <li class="breadcrumb-item"><a href="{% url 'gestionstock:home' %}"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+    <li class="breadcrumb-item">Pharmacie</li>
+    <li class="breadcrumb-item active">Inventaire physique</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+<div class="col-12">
+    <div class="alert alert-info">
+        <strong>Comparaison entre le stock théorique et le stock réellement compté.</strong>
+        La validation crée des mouvements de stock <code>INV</code> : aucun stock
+        n'est stocké ailleurs que dans les mouvements existants.
+    </div>
+
+    <div class="card shadow mb-3">
+        <div class="card-header py-2"><h6 class="m-0 font-weight-bold text-primary">
+            <i class="fas fa-plus-circle"></i> Nouvel inventaire
+        </h6></div>
+        <div class="card-body d-flex justify-content-between align-items-center flex-wrap">
+            <div class="small text-muted mb-2">
+                Un inventaire est créé avec le stock théorique actuel de tous les
+                produits de la pharmacie. Vous saisirez ensuite les quantités
+                physiques.
+            </div>
+            <form method="post" action="{% url 'centremedical:inventaire_physique_creer' %}">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-primary mb-2">
+                    <i class="fas fa-play"></i> Démarrer un inventaire
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-2"><h6 class="m-0 font-weight-bold text-primary">
+            <i class="fas fa-history"></i> Inventaires précédents
+            <span class="badge badge-secondary ml-1">{{ nombre_inventaires }}</span>
+        </h6></div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered table-sm table-hover" id="invTable" style="width:100%">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Référence</th>
+                            <th>Date</th>
+                            <th>Statut</th>
+                            <th>Responsable</th>
+                            <th>Validé par</th>
+                            <th>Validation</th>
+                            <th style="width:160px">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for i in inventaires %}
+                        <tr>
+                            <td><strong>{{ i.reference }}</strong></td>
+                            <td data-order="{{ i.date_inventaire|date:'Y-m-d' }}">{{ i.date_inventaire|date:'d/m/Y' }}</td>
+                            <td>
+                                <span class="badge {% if i.statut == 'VALIDE' %}badge-success{% else %}badge-warning{% endif %}">
+                                    {{ i.get_statut_display }}
+                                </span>
+                            </td>
+                            <td>{% if i.responsable %}{{ i.responsable.get_full_name|default:i.responsable.username }}{% else %}—{% endif %}</td>
+                            <td>{% if i.valide_par %}{{ i.valide_par.get_full_name|default:i.valide_par.username }}{% else %}—{% endif %}</td>
+                            <td data-order="{{ i.date_validation|date:'Y-m-d H:i:s'|default:'' }}">{{ i.date_validation|date:'d/m/Y H:i'|default:'—' }}</td>
+                            <td>
+                                <a href="{% url 'centremedical:inventaire_physique_detail' i.pk %}"
+                                   class="btn btn-sm btn-outline-primary">
+                                    <i class="fa fa-eye"></i> Ouvrir
+                                </a>
+                                <a href="{% url 'centremedical:inventaire_physique_pdf' i.pk %}"
+                                   target="_blank" class="btn btn-sm btn-outline-danger">
+                                    <i class="fa fa-print"></i>
+                                </a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="7" class="text-center text-muted">Aucun inventaire.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+{{ block.super }}
+<script>
+$(function () {
+    if ($.fn.DataTable && $('#invTable').length) {
+        $('#invTable').DataTable({
+            pageLength: 25,
+            lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'Tous']],
+            language: {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'},
+            autoWidth: false,
+            order: []
+        });
+    }
+});
+</script>
+{% endblock %}

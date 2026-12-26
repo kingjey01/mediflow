@@ -1,0 +1,51 @@
+{% comment %}Socle commun des pages d'erreur.
+
+Volontairement AUTONOME : aucune dépendance à main.html, aux fichiers statiques,
+au contexte de la requête ni à la base. Une page d'erreur doit pouvoir
+s'afficher même quand c'est justement le reste de l'application qui est en
+panne. C'est aussi pour cela que le lien d'accueil pointe sur un « / » litteral
+plutot que sur une balise url : resoudre une URL exige un jeu d'URL valide, ce
+qui n'est justement pas garanti quand cette page s'affiche.{% endcomment %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block titre %}Erreur{% endblock %} — Zola Médical Centre</title>
+    <style>
+        body {
+            margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+            background: #F4F5FF; color: #1E202C; padding: 20px;
+            font-family: "Plus Jakarta Sans", -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+        }
+        .carte {
+            background: #fff; border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .12);
+            max-width: 560px; width: 100%; padding: 38px 34px; text-align: center;
+        }
+        .marque { margin-bottom: 18px; font-weight: 800; color: #4e73df; letter-spacing: .4px; }
+        .code { font-size: 64px; font-weight: 800; color: #4e73df; line-height: 1; }
+        h1 { font-size: 20px; margin: 14px 0 10px; color: #3a3b45; }
+        p { font-size: 15px; line-height: 1.6; margin: 0 0 24px; }
+        .actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+        a.bouton {
+            display: inline-block; padding: 10px 20px; border-radius: 6px; text-decoration: none;
+            font-weight: 700; font-size: 14px; background: #4e73df; color: #fff;
+        }
+        a.bouton.secondaire { background: #fff; color: #4e73df; border: 1px solid #4e73df; }
+        .aide { margin-top: 22px; font-size: 13px; color: #858796; }
+    </style>
+</head>
+<body>
+    <div class="carte">
+        <div class="marque">Zola Médical Centre</div>
+        <div class="code">{% block code %}500{% endblock %}</div>
+        <h1>{% block entete %}Une erreur est survenue{% endblock %}</h1>
+        <p>{% block explication %}{% endblock %}</p>
+        <div class="actions">
+            <a class="bouton" href="/">Retour à l'accueil</a>
+            {% block action_sup %}{% endblock %}
+        </div>
+        {% block aide %}{% endblock %}
+    </div>
+</body>
+</html>

@@ -1,0 +1,569 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block style %}
+{{ block.super }}
+    <link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet">
+    <style>
+        /* z-index sous la barre superieure (1045) : le menu utilisateur reste
+           cliquable pendant que le masque est affiche. */
+        .pres-mask { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 1040;
+                     display: none; align-items: center; justify-content: center; }
+        .pres-box { background: #fff; color: #212529; border-radius: 8px; width: 94%;
+                    max-width: 700px; max-height: 86vh; display: flex; flex-direction: column;
+                    box-shadow: 0 5px 25px rgba(0,0,0,.35); }
+        .pres-head { display: flex; justify-content: space-between; align-items: center;
+                     padding: 12px 16px; background: #17a2b8; color: #fff; border-radius: 8px 8px 0 0; font-weight: 600; }
+        .pres-x { background: none; border: 0; color: #fff; font-size: 26px; line-height: 1; cursor: pointer; }
+        .pres-body { padding: 16px; overflow: auto; }
+        .pres-foot { padding: 12px 16px; text-align: right; border-top: 1px solid #eee; }
+        .pres-body p { margin: 0; white-space: pre-wrap; word-break: break-word; }
+        .pres-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+                     overflow: hidden; max-width: 320px; word-break: break-word; }
+    </style>
+{% endblock %}
+
+{% block title %}
+    <h3><i class="fas fa-file-medical-alt text-primary"></i> Liste des prescriptions</h3>
+    <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Mes prescriptions</li>
+    </ol>
+{% endblock %}
+
+{% block content %}
+{% url 'gestionstock:home' as retour_parent %}
+<div class="mb-2">{% include 'includes/bouton_retour.html' with retour_url=retour_parent %}</div>
+
+<div class="col-12">
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 d-flex flex-wrap justify-content-between align-items-center">
+            {% comment %}Le compteur de l'en-tête est celui de l'HISTORIQUE : les
+            rubriques se recouvrent (internes + externes = tout, « du jour » en
+            est un sous-ensemble), et les additionner compterait deux fois la
+            même prescription. Chaque onglet porte son propre compte.{% endcomment %}
+            <h6 class="m-0 font-weight-bold text-primary"><i class="fas fa-file-medical-alt"></i> Mes prescriptions ({{ nb_historique }})</h6>
+            <button type="button" class="btn btn-outline-primary btn-sm" onclick="window.location.reload()" title="Actualiser la liste">
+                <i class="fa fa-refresh"></i> Actualiser
+            </button>
+        </div>
+        <div class="card-body">
+            {% comment %}QUATRE RUBRIQUES, QUATRE TABLES (tâche 56, §3).
+
+            Ce n'est PAS un filtre d'affichage : chaque rubrique reçoit son
+            queryset du BACKEND, et l'onglet choisit le jeu de données. Masquer
+            des lignes en JavaScript aurait laissé la recherche et les compteurs
+            parler de prescriptions que la rubrique ne montre pas — même règle
+            que « Consultations en cours », qui filtre par `?statut=`.
+
+            Les tables viennent du MÊME bloc partagé
+            (`includes/prescriptions_table.html`) : mêmes colonnes, mêmes
+            actions, un seul endroit à corriger. Chacune porte son propre
+            identifiant — DataTables n'en accepte qu'un par table.
+
+            DEUX RUBRIQUES POUR LE MÉDECIN, DEUX POUR LA PRISE EN CHARGE
+            (tâche 58, §1). « Mes prescriptions internes » et « Prescriptions
+            externes » sont les SIENNES : côté prise en charge, la première
+            redouble son historique et la seconde ne montrerait que les rares
+            prescriptions externes restées rattachées à une infirmière. La
+            décision vient du BACKEND (`poste_medecin`), elle n'est pas reprise
+            ici — deux conditions écrites à deux endroits finiraient par
+            diverger.
+
+            RIEN N'EST PERDU POUR AUTANT : l'historique de la prise en charge
+            liste TOUT son périmètre, types confondus. Les rubriques retirées ne
+            cachaient aucune prescription — elles en changeaient le classement.{% endcomment %}
+            {% if session_module == "INFIRMIER" %}
+            <div class="card border-left-info shadow-sm mb-3">
+                <div class="card-body py-2">
+                    <div class="d-flex flex-wrap align-items-end" style="gap:.5rem;">
+                        <div>
+                            <label class="small mb-1">Déléguer les prescriptions sélectionnées à</label>
+                            <select id="delegDestinataire" class="form-control form-control-sm select2" style="min-width:240px;">
+                                <option value="">— Choisir une infirmière —</option>
+                                {% for i in infirmieres_delegation %}
+                                <option value="{{ i.id }}">{{ i.get_full_name|default:i.username }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="flex-grow-1">
+                            <label class="small mb-1">Motif (facultatif)</label>
+                            <input type="text" id="delegMotif" class="form-control form-control-sm"
+                                   maxlength="250" placeholder="Relève de garde, absence…">
+                        </div>
+                        <button type="button" id="delegBtn" class="btn btn-primary btn-sm">
+                            <i class="fa fa-share"></i> Déléguer
+                        </button>
+                        <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+                    </div>
+                    <small class="text-muted">Les observations restent visibles par tout le service ; seules les prescriptions changent d’infirmière responsable.</small>
+                </div>
+            </div>
+            {% endif %}
+            <ul class="nav nav-tabs mb-3" role="tablist">
+                <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#rub-jour" role="tab">
+                    <i class="fa fa-calendar-day"></i> Mes prescriptions du jour ({{ du_jour|length }})</a></li>
+                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#rub-historique" role="tab">
+                    <i class="fa fa-history"></i> Historique des prescriptions ({{ nb_historique }})</a></li>
+                {% if poste_medecin %}
+                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#rub-internes" role="tab">
+                    <i class="fas fa-fw fa-hospital"></i> Mes prescriptions internes ({{ internes|length }})</a></li>
+                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#rub-externes" role="tab">
+                    <i class="fas fa-fw fa-file-prescription"></i> Prescriptions externes — Ordonnances ({{ externes|length }})</a></li>
+                {% endif %}
+            </ul>
+            <div class="tab-content">
+                <div class="tab-pane fade show active" id="rub-jour">
+                    {% include 'includes/prescriptions_table.html' with table_id='presTableJour' liste=du_jour %}
+                </div>
+                <div class="tab-pane fade" id="rub-historique">
+                    {% include 'includes/prescriptions_table.html' with table_id='presTableHistorique' liste=liste %}
+                </div>
+                {% comment %}Les deux panneaux suivent leurs onglets : un onglet
+                sans panneau, ou l'inverse, serait pire que pas d'onglet du
+                tout.{% endcomment %}
+                {% if poste_medecin %}
+                <div class="tab-pane fade" id="rub-internes">
+                    {% include 'includes/prescriptions_table.html' with table_id='presTableInternes' liste=internes %}
+                </div>
+                <div class="tab-pane fade" id="rub-externes">
+                    {% include 'includes/prescriptions_table.html' with table_id='presTableExternes' liste=externes %}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Fenêtre : Observation / Surveillance (DAR) -->
+<div id="obsForm" class="pres-mask" style="display:none;" onclick="if(event.target===this){obsClose();}">
+    <div class="pres-box" style="max-width:760px;">
+        <div class="pres-head" style="background:#4A6FA5;">
+            <span><i class="fa fa-stethoscope"></i> Observation / Surveillance — Rapport infirmier</span>
+            <button type="button" class="pres-x" onclick="obsClose()" aria-label="Fermer">&times;</button>
+        </div>
+        <div class="pres-body">
+            <div id="obsMsg" class="d-none"></div>
+            <input type="hidden" id="obsPrescriptionId">
+            <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+            <div class="form-group">
+                <label>Patient (auto)</label>
+                <input type="text" id="obsPatient" class="form-control" readonly placeholder="Chargement…">
+            </div>
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="form-group">
+                        <label>Date / Heure (auto)</label>
+                        <input type="text" id="obsDate" class="form-control" readonly>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="form-group">
+                        <label>Nom + Signature (infirmière)</label>
+                        <input type="text" id="obsInfirmiere" class="form-control" readonly value="{{ request.user.get_full_name|default:request.user.username }}">
+                    </div>
+                </div>
+            </div>
+            <div class="row">
+                <div class="col-md-6">
+                    <div class="form-group">
+                        <label>Moment concerné</label>
+                        <select id="obsMoment" class="form-control">
+                            <option value="">— Fiche DAR classique (sans moment) —</option>
+                            <option value="MATIN">Matin</option>
+                            <option value="MIDI">Midi</option>
+                            <option value="SOIR">Soir</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <div class="form-group">
+                        <label>Date de l'observation</label>
+                        <input type="date" id="obsDateJour" class="form-control">
+                    </div>
+                </div>
+            </div>
+            <div id="obsLignesWrap" class="d-none mb-2">
+                <div class="alert alert-info py-1 px-2 small">Statuts des traitements attendus pour ce moment (tous obligatoires) :</div>
+                <div id="obsLignes"></div>
+            </div>
+            <div class="form-group">
+                <label>D / Données, informations, risque</label>
+                <textarea id="obsDonnees" class="form-control" rows="4" placeholder="Données, informations, risque"></textarea>
+            </div>
+            <div class="form-group">
+                <label>A / Actions</label>
+                <textarea id="obsActions" class="form-control" rows="4" placeholder="Actions"></textarea>
+            </div>
+            <div class="form-group">
+                <label>R / Résultats</label>
+                <textarea id="obsResultats" class="form-control" rows="4" placeholder="Résultats"></textarea>
+            </div>
+        </div>
+        <div class="pres-foot">
+            <button type="button" class="btn btn-secondary" onclick="obsClose()">Annuler</button>
+            <button type="button" class="btn btn-primary" id="obsSave"><i class="fa fa-check"></i> Enregistrer</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script src="{% static 'assets/vendor_components/datatable/datatables.min.js' %}"></script>
+
+{% comment %}TÂCHE 65 — LA FENÊTRE « DÉTAIL DE LA PRESCRIPTION » EST
+DÉSORMAIS UN BLOC PARTAGÉ (`includes/prescriptions_detail.html`), réutilisé
+par l'espace « Supervision médecin ». Elle était définie ici, seule : deux
+écrans qui montrent la même fenêtre doivent la lire au même endroit.
+
+Le bloc apporte le balisage, `presClose`, `presEsc`, `presOpenDetail` et les
+trois aides de libellé de durée qu'il appelle. La fenêtre d'OBSERVATION,
+elle, ne bouge pas : c'est un acte de l'infirmière.{% endcomment %}
+{% include 'includes/prescriptions_detail.html' %}
+<script>
+function obsClose(){ var el = document.getElementById('obsForm'); if(el) el.style.display = 'none'; }
+function obsToken(){ var t = document.querySelector('input[name="csrfmiddlewaretoken"]'); return t ? t.value : ''; }
+
+function obsMsgErr(txt){
+    var msg = document.getElementById('obsMsg');
+    msg.className = 'alert alert-danger';
+    msg.textContent = txt;
+}
+function obsOpen(id){
+    // Réinitialiser le bouton Enregistrer (après une impression/une annulation, il
+    // restait désactivé « Enregistrement… » et empêchait une nouvelle observation).
+    var _sv = document.getElementById('obsSave');
+    if(_sv){ _sv.disabled = false; _sv.innerHTML = '<i class="fa fa-check"></i> Enregistrer'; }
+    document.getElementById('obsPrescriptionId').value = id;
+    document.getElementById('obsMsg').className = 'd-none';
+    document.getElementById('obsPatient').value = 'Chargement…';
+    document.getElementById('obsDate').value = new Date().toLocaleString();
+    document.getElementById('obsDonnees').value = '';
+    document.getElementById('obsActions').value = '';
+    document.getElementById('obsResultats').value = '';
+    var ms = document.getElementById('obsMoment'); if (ms) ms.value = '';
+    var d = new Date();
+    var dd = String(d.getDate()).padStart(2, '0');
+    var mm = String(d.getMonth() + 1).padStart(2, '0');
+    document.getElementById('obsDateJour').value = d.getFullYear() + '-' + mm + '-' + dd;
+    document.getElementById('obsLignesWrap').classList.add('d-none');
+    document.getElementById('obsLignes').innerHTML = '';
+    document.getElementById('obsForm').style.display = 'flex';
+    $.getJSON('{% url "centremedical:prescription_detail" %}', {id: id}, function(dd2){
+        if(dd2.error){ return; }
+        // Âge plutôt que la date de naissance, comme dans la fenêtre « Voir » ;
+        // la date reste consultable au survol. Âge calculé par le backend.
+        var champ = document.getElementById('obsPatient');
+        champ.value = dd2.patient + (dd2.age ? ' (' + dd2.age + ')' : '');
+        champ.title = (dd2.date_nais && dd2.date_nais !== '-') ? 'Né(e) le ' + dd2.date_nais : '';
+    });
+}
+
+function obsCharge(){
+    var pid = document.getElementById('obsPrescriptionId').value;
+    var moment = document.getElementById('obsMoment').value;
+    var date = document.getElementById('obsDateJour').value;
+    var wrap = document.getElementById('obsLignesWrap');
+    var box = document.getElementById('obsLignes');
+    if(!moment){
+        // Retour à une fiche DAR « classique » : le verrou d'un moment
+        // précédemment choisi ne doit pas rester actif.
+        var _b = document.getElementById('obsSave');
+        if(_b){ _b.disabled = false; }
+        wrap.classList.add('d-none'); box.innerHTML = ''; return;
+    }
+    wrap.classList.remove('d-none');
+    box.innerHTML = '<div class="small text-muted"><i class="fa fa-spinner fa-spin"></i> Chargement…</div>';
+    $.getJSON('{% url "centremedical:obs_lignes_moment" %}', {prescription_id: pid, moment: moment, date: date}, function(resp){
+        if(resp.error){ box.innerHTML = '<div class="alert alert-danger small py-1 mb-0">' + resp.error + '</div>'; return; }
+        // Jours restants : affichage du calcul fourni par le backend, aucune
+        // logique de calcul ici. Calculé AVANT le retour anticipé ci-dessous :
+        // déclaré plus bas, `var` le hissait à `undefined` et l'alerte « aucun
+        // traitement prévu » s'affichait préfixée de « undefined ».
+        var resume = resp.jours_resume
+            ? '<div class="alert alert-secondary py-1 px-2 small mb-2">' + obsJoursBadge(resp.jours_resume) +
+              ' ' + obsJoursTexte(resp.jours_resume) + '</div>'
+            : '';
+        if(!resp.lignes || !resp.lignes.length){
+            // Distinguer les deux causes possibles d'une liste vide : le moment
+            // choisi n'est pas prévu, ou la prescription ne détaille aucun
+            // traitement (prescription antérieure à la structure multi-lignes).
+            var msg;
+            if(resp.a_des_lignes === false){
+                msg = "Cette prescription ne détaille aucun traitement, le statut des traitements ne s'applique donc pas. " +
+                      "Vous pouvez enregistrer l'observation (données / actions / résultats) normalement.";
+            } else if(resp.moments_prevus_libelles && resp.moments_prevus_libelles.length){
+                msg = "Aucun traitement prévu pour ce moment. Moments prévus sur cette prescription : " +
+                      resp.moments_prevus_libelles.join(', ') + ". Choisissez l'un de ces moments pour saisir leur statut.";
+            } else {
+                msg = "Cette prescription comporte des traitements, mais aucun moment d'administration " +
+                      "n'y est renseigné : leur statut ne peut donc pas être saisi ici. Signalez-le au médecin prescripteur.";
+            }
+            box.innerHTML = resume + '<div class="alert alert-warning small py-1 mb-0">' + msg + '</div>';
+            return;
+        }
+        // Moment déjà administré ou déjà documenté : on verrouille AVANT toute
+        // saisie et on explique pourquoi. Le backend applique la même règle et
+        // refuserait de toute façon.
+        var verrou = obsVerrou(resp);
+        var h = '';
+        resp.lignes.forEach(function(l){
+            var statut = l.statut || '';
+            h += '<div class="border rounded p-2 mb-1 obs-ligne" data-id="' + l.id + '">' +
+                 '<div class="d-flex flex-wrap justify-content-between align-items-center">' +
+                   '<span><strong>' + (l.medicament || '—') + '</strong> <small class="text-muted">' + (l.posologie || '') + (l.quantite ? ' · ' + l.quantite : '') + '</small>' +
+                     (l.jours ? '<br><small class="text-muted">' + obsJoursTexte(l.jours) + '</small> ' + obsJoursBadge(l.jours) : '') +
+                   '</span>' +
+                   '<span>' +
+                     '<label class="mr-2 mb-0"><input type="radio" name="ol_' + l.id + '" class="obs-radio" value="EFFECTUE"' + (statut === 'EFFECTUE' ? ' checked' : '') + '> Effectué</label>' +
+                     '<label class="mr-2 mb-0"><input type="radio" name="ol_' + l.id + '" class="obs-radio" value="NON_EFFECTUE"' + (statut === 'NON_EFFECTUE' ? ' checked' : '') + '> Non effectué</label>' +
+                     '<input type="text" class="form-control form-control-sm obs-motif mt-1" placeholder="Motif obligatoire si non effectué" style="width:220px; display:' + (statut === 'NON_EFFECTUE' ? 'inline-block' : 'none') + ';">' +
+                   '</span>' +
+                 '</div></div>';
+        });
+        box.innerHTML = resume + verrou + h;
+    });
+}
+
+// Verrouille le formulaire quand le moment est déjà fait, en expliquant l'état
+// plutôt qu'en le masquant : l'infirmière doit comprendre pourquoi l'action est
+// impossible. Renvoie le bandeau à afficher (chaîne vide si le moment est libre).
+function obsVerrou(resp){
+    var btn = document.getElementById('obsSave');
+    // CE QUI BLOQUE, C'EST « RIEN DE NEUF À ENREGISTRER » — et non « une fiche
+    // existe » (tâche 51).
+    //
+    // Une fiche déjà enregistrée empêchait tout : quand le médecin AJOUTAIT une
+    // ligne à la prescription, le moment entier devenait inutilisable, alors que
+    // la nouvelle ligne n'avait jamais reçu la moindre administration. Le
+    // serveur accepte désormais dans ce cas — l'écran doit donc le permettre
+    // aussi, sinon il refuserait ce que le backend autorise.
+    if(resp.fiche_existe && !resp.reste_a_administrer){
+        if(btn){ btn.disabled = true; }
+        var f = resp.fiche || {};
+        var h = '<div class="alert alert-warning py-2 px-2 small mb-2">' +
+                '<i class="fa fa-lock"></i> <strong>Tout est déjà enregistré pour ce moment</strong>';
+        if(f.infirmiere){ h += ' — observation saisie par ' + f.infirmiere; }
+        if(f.date_heure){ h += ' le ' + f.date_heure; }
+        h += '.<br>Pour reprendre un soin déjà déclaré, passez par ' +
+             '« Suivi des traitements ». Choisissez un autre moment pour une ' +
+             'nouvelle observation.</div>';
+        return h;
+    }
+    if(btn){ btn.disabled = false; }
+    // Une fiche existe, MAIS des lignes restent à servir : c'est le cas d'une
+    // ligne ajoutée après coup. On le dit — l'enregistrement reste possible.
+    if(resp.fiche_existe && resp.reste_a_administrer){
+        return '<div class="alert alert-info py-2 px-2 small mb-2">' +
+               '<i class="fa fa-plus-circle"></i> <strong>' + (resp.nb_a_administrer || 0) +
+               ' traitement(s) de ce moment restent à servir.</strong>' +
+               '<br>Une observation a déjà été saisie pour ce moment : elle est ' +
+               'CONSERVÉE telle quelle. Seules les nouvelles lignes seront ' +
+               'enregistrées.</div>';
+    }
+    // MOMENT DÉJÀ ADMINISTRÉ : ce n'est plus un verrou. L'observation est
+    // INDÉPENDANTE de l'administration — l'infirmière doit pouvoir consigner ce
+    // qu'elle observe pendant l'évolution du traitement. On l'informe simplement
+    // que les données du moment ne seront pas réappliquées, sinon elle croirait
+    // avoir modifié une administration qui, elle, ne bouge pas.
+    if(resp.deja_effectue){
+        return '<div class="alert alert-info py-2 px-2 small mb-2">' +
+               '<i class="fa fa-info-circle"></i> <strong>Ce moment a déjà été administré.</strong>' +
+               '<br>Vous pouvez enregistrer une observation : elle sera conservée, mais les ' +
+               'données de ce moment ne seront <strong>pas</strong> réappliquées aux traitements — ' +
+               'l\'administration déjà saisie reste inchangée. Pour la reprendre, passez par ' +
+               '« Suivi des traitements ».</div>';
+    }
+    return '';
+}
+$(document).on('change', '#obsMoment', obsCharge);
+$(document).on('change', '#obsDateJour', obsCharge);
+$(document).on('change', '.obs-radio', function(){
+    var inp = $(this).closest('.obs-ligne').find('.obs-motif');
+    if($(this).val() === 'NON_EFFECTUE'){ inp.show(); } else { inp.hide().val(''); }
+});
+
+function obsSave(){
+    var btn = document.getElementById('obsSave');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Enregistrement...';
+    var msg = document.getElementById('obsMsg');
+    function resetBtn(){ btn.disabled = false; btn.innerHTML = '<i class="fa fa-check"></i> Enregistrer'; }
+    var moment = document.getElementById('obsMoment').value;
+    var date = document.getElementById('obsDateJour').value;
+    // Règles : moment, D/Données et A/Actions obligatoires avant toute soumission.
+    var donnees = (document.getElementById('obsDonnees').value || '').trim();
+    var actions = (document.getElementById('obsActions').value || '').trim();
+    if(!moment){ obsMsgErr('Le moment concerné est obligatoire.'); resetBtn(); return; }
+    if(!donnees){ obsMsgErr('Le champ « D / Données, informations, risque » est obligatoire.'); resetBtn(); return; }
+    if(!actions){ obsMsgErr('Le champ « A / Actions » est obligatoire.'); resetBtn(); return; }
+    // PLUS D'EXIGENCE « UN STATUT PAR LIGNE » : elle empêchait d'enregistrer une
+    // observation tant que toutes les cases n'étaient pas cochées, c'est-à-dire
+    // pendant toute l'évolution normale du traitement. Une ligne laissée sans
+    // statut n'est simplement PAS administrée par cette fiche — l'observation,
+    // elle, reste valable.
+    //
+    // Le MOTIF reste obligatoire dès qu'on déclare un « non effectué » : là, on
+    // ÉCRIT une administration, et un refus sans raison est une donnée
+    // inexploitable. Le serveur applique la même règle.
+    var traitements = [];
+    if (moment){
+        var problems = [];
+        $('#obsLignes .obs-ligne').each(function(){
+            var id = $(this).data('id');
+            var st = $(this).find('.obs-radio:checked').val();
+            var motif = $.trim($(this).find('.obs-motif').val());
+            var nom = $(this).find('strong').text() || id;
+            if(!st){ return; }               // non administrée : elle est ignorée
+            if(st === 'NON_EFFECTUE' && !motif){ problems.push(nom); return; }
+            traitements.push({ ligne_id: id, statut: st, motif: st === 'NON_EFFECTUE' ? motif : '' });
+        });
+        if(problems.length){
+            obsMsgErr('Précisez le motif des traitements déclarés non effectués : '
+                      + problems.join(', '));
+            btn.disabled = false; btn.innerHTML = '<i class="fa fa-check"></i> Enregistrer';
+            return;
+        }
+    }
+    $.post('{% url "centremedical:rapport_infirmier_enregistrer" %}', {
+        prescription_id: document.getElementById('obsPrescriptionId').value,
+        moment: moment,
+        date_observation: date,
+        traitements: JSON.stringify(traitements),
+        donnees: donnees,
+        actions: actions,
+        resultats: (document.getElementById('obsResultats').value || '').trim(),
+        csrfmiddlewaretoken: obsToken()
+    }, function(d){
+        if(d.error){
+            msg.className = 'alert alert-danger';
+            msg.textContent = d.error;
+            btn.disabled = false; btn.innerHTML = '<i class="fa fa-check"></i> Enregistrer';
+            return;
+        }
+        obsClose();
+        var rid = d.id;
+        // AVERTISSEMENTS du serveur : l'observation est enregistrée, mais elle
+        // n'a pas pu porter sur certains traitements (déjà administrés, hors
+        // durée). Le taire ferait croire à une administration qui n'a pas eu
+        // lieu — c'est exactement ce que le spec demande d'éviter.
+        var avert = (d.avertissements || []).join('\n');
+        swal({
+            title: 'Enregistré',
+            text: 'Rapport infirmier enregistré avec succès.'
+                  + (avert ? '\n\n' + avert : '')
+                  + '\nVoulez-vous imprimer le rapport infirmier ?',
+            type: 'success',
+            showCancelButton: true,
+            confirmButtonText: 'Imprimer',
+            cancelButtonText: 'Non'
+        }, function(isConfirm){
+            if(isConfirm && rid){
+                var url = '{% url "centremedical:imprimer_rapport_infirmier" 0 %}'.replace('/0/', '/' + rid + '/');
+                window.open(url, '_blank');
+            }
+            // Après impression OU annulation : rafraîchir la page pour permettre
+            // immédiatement d'enregistrer une nouvelle observation.
+            setTimeout(function(){ window.location.reload(); }, 1200);
+        });
+    }).fail(function(){
+        msg.className = 'alert alert-danger';
+        msg.textContent = 'Erreur lors de l\'enregistrement du rapport.';
+        btn.disabled = false; btn.innerHTML = '<i class="fa fa-check"></i> Enregistrer';
+    });
+}
+
+$(document).on('click', '#obsSave', obsSave);
+
+// UN SEUL RÉGLAGE POUR TOUTES LES TABLES (tâche 56, §3).
+//
+// Les options sont écrites UNE fois et appliquées à chaque rubrique — elles
+// doivent se comporter pareil, sinon « rechercher » ne voudrait pas dire la même
+// chose d'un onglet à l'autre. Chaque table garde son propre paginateur et sa
+// propre recherche : deux listes, deux lectures.
+var PRES_DT_OPTIONS = {
+    order: [[0, 'desc']],
+    pageLength: 10,
+    lengthMenu: [10, 25, 50, 100],
+    language: {
+        zeroRecords: "Aucune prescription pour le moment.",
+        search: "Rechercher:",
+        lengthMenu: "Afficher _MENU_ lignes",
+        info: "Affichage _START_ à _END_ sur _TOTAL_",
+        paginate: { first: "Premier", previous: "Précédent", next: "Suivant", last: "Dernier" }
+    }
+};
+
+$(document).ready(function(){
+    // Initialisation explicite : le champ de délégation est rendu avec la page
+    // mais doit rester un Select2 avec recherche, même si l'initialiseur global
+    // a déjà parcouru le document avant l'affichage de ce bloc.
+    if ($.fn.select2 && $('#delegDestinataire').length
+            && !$('#delegDestinataire').data('select2')) {
+        $('#delegDestinataire').select2({
+            minimumResultsForSearch: 0,
+            width: '100%',
+            placeholder: '— Choisir une infirmière —'
+        });
+    }
+    if ($.fn.DataTable) {
+        // LES TABLES RÉELLEMENT PRÉSENTES, et non une liste recopiée : le gabarit
+        // sait quelles rubriques existent — le médecin en a quatre, la prise en
+        // charge deux (tâche 58, §1). Une liste figée ici aurait continué de
+        // nommer des tables absentes, et aurait fini par diverger du gabarit.
+        $('.tab-content table').each(function(){
+            $(this).DataTable($.extend({}, PRES_DT_OPTIONS));
+        });
+    }
+    // UN ONGLET MASQUÉ N'A PAS DE LARGEUR : DataTables mesure les colonnes à
+    // l'initialisation, et une table construite dans un panneau caché revient
+    // avec des colonnes écrasées quand on l'affiche. On recalcule donc à
+    // l'ouverture de chaque onglet — une seule fois par affichage, sans rien
+    // recharger.
+    $('a[data-bs-toggle="tab"]').on('shown.bs.tab', function(){
+        if (!$.fn.DataTable) { return; }
+        var cible = $(this).attr('href');
+        if (!cible) { return; }
+        $(cible).find('table').each(function(){
+            if ($.fn.DataTable.isDataTable(this)) { $(this).DataTable().columns.adjust(); }
+        });
+    });
+
+    $(document).on('change', '.pres-deleg-select-all', function(){
+        var table = $(this).closest('table');
+        table.find('.pres-deleg-check').prop('checked', $(this).is(':checked'));
+    });
+    $(document).on('click', '#delegBtn', function(){
+        var ids = $('.pres-deleg-check:checked').map(function(){ return $(this).val(); }).get();
+        var destinataire = $('#delegDestinataire').val();
+        if (!ids.length) { swal('Information', 'Sélectionnez au moins une prescription.', 'info'); return; }
+        if (!destinataire) { swal('Information', 'Choisissez l’infirmière destinataire.', 'info'); return; }
+        swal({
+            title: 'Confirmer la délégation ?',
+            text: ids.length + ' prescription(s) seront transférées à l’infirmière choisie.',
+            type: 'warning', showCancelButton: true,
+            confirmButtonText: 'Déléguer', cancelButtonText: 'Annuler'
+        }, function(ok){
+            if (!ok) { return; }
+            $.ajax({
+                url: '{% url "centremedical:deleguer_prescriptions" %}',
+                type: 'POST',
+                headers: {'X-CSRFToken': $('input[name=csrfmiddlewaretoken]').first().val(),
+                          'X-Requested-With': 'XMLHttpRequest'},
+                contentType: 'application/json',
+                data: JSON.stringify({ids: ids, destinataire_id: destinataire,
+                                      motif: $('#delegMotif').val() || ''}),
+                success: function(d){
+                    if (!d || !d.ok) { swal('Erreur', (d && d.error) || 'Échec.', 'error'); return; }
+                    swal('Délégation effectuée', d.message || 'Prescriptions transférées.', 'success');
+                    setTimeout(function(){ location.reload(); }, 800);
+                },
+                error: function(xhr){
+                    swal('Erreur', (xhr.responseJSON && xhr.responseJSON.error) || 'Échec.', 'error');
+                }
+            });
+        });
+    });
+});
+</script>
+{% endblock %}

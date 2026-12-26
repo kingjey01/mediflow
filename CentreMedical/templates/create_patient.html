@@ -1,0 +1,2098 @@
+{% extends 'main.html' %}
+{% load static %}
+
+
+{% block style %}
+<link href="{% static 'assets/vendor_components/select2/dist/css/select2.min.css' %}" rel="stylesheet">
+
+           {% comment %}  <link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet">
+ {% endcomment %}
+        <style>
+            /* Force l'affichage en MAJUSCULES sur les champs texte du formulaire malade */
+            #formPage input.uppercase,
+            #formPage textarea.uppercase {
+                text-transform: uppercase;
+            }
+            /* Titres de rubriques */
+            .section-title {
+                color: #ffffff;
+                font-weight: 700;
+                text-transform: uppercase;
+                letter-spacing: .4px;
+                background-color: #0d6efd;
+                padding: .55rem .9rem;
+                border-radius: .25rem;
+                margin-bottom: 1rem;
+            }
+            .section-title i { margin-right: .5rem; }
+            .section-subtitle {
+                color: #ffffff;
+                font-weight: 600;
+                background-color: #6c757d;
+                padding: .35rem .9rem;
+                border-radius: .25rem;
+                margin: .4rem 0 .9rem;
+            }
+            .section-subtitle i { margin-right: .45rem; }
+            /* Responsive : évite tout débordement des champs */
+            .form-section { width: 100%; }
+            #formPage .form-group { min-width: 0; }
+            #formPage select.form-control.select2,
+            #formPage .select2-container { width: 100% !important; max-width: 100%; }
+            #formPage textarea { resize: vertical; }
+        </style>
+        {% endblock %}
+ {% block title %}
+
+
+         
+        {% comment %} <h3>
+        Mise à Jour Patient
+        </h3>
+        <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item" aria-current="page">Produit</li>
+       
+        </ol>
+        {% if error %}
+        <div class="alert alert-danger">{{error}}</div>
+      {% endif %}
+        {% if message %}
+          <input type="text" id="msg" value="{{message}}">
+        {% endif %} {% endcomment %}
+          {% endblock %}
+
+{% block content %}
+{% if onglet_patients %}
+<style>.reception-form-block{display:none !important;} #formPage{display:none !important;}</style>
+{% endif %}
+{% url 'gestionstock:home' as retour_parent %}
+<div class="mb-2">{% include 'includes/bouton_retour.html' with retour_url=retour_parent %}</div>
+
+
+{% comment %}ONGLETS DE LA RÉCEPTION (tâche rendez-vous, étape 3). L'onglet
+« Rendez-vous » ouvre la page centralisée : mêmes rendez-vous, mêmes quotas et
+mêmes affectations que le triage. Aucun second jeu de données.{% endcomment %}
+{% if not onglet_patients %}
+<div class="col-12 px-0">
+    <ul class="nav nav-tabs mb-2" role="tablist">
+        <li class="nav-item" role="presentation">
+            <a class="nav-link active" href="{% url 'centremedical:createpatient' %}" role="tab">
+                Enregistrement Malade
+            </a>
+        </li>
+    </ul>
+</div>
+{% endif %}
+<div class="clearfix"></div>
+
+<div class="col-4" style="float: right">
+
+			 {% comment %}  <div class="box" style="background-color: white;color:black;font-weight: bold"> {% endcomment %}
+
+    <div class="box-body">
+        <div class="row">
+            {% comment %} <div class="col-sm-4">
+                <label>Catégorie<span id="stn1"></span></label>
+                <select name="categorie" required id="categorie" class="form-control select2" >
+                        <option value="0" >Local</option>
+                        <option value="1" >Externe</option>
+                    
+                </select>
+            </div> {% endcomment %}
+            {% comment %} <div class="col-sm-4">
+                <label>Stock <span id="stn2"></span></label>
+                <input type="text" id="st2" readonly class="form-control" >
+            </div>
+            <div class="col-sm-4">
+                <label>Stock <span id="stn3"></span></label>
+                <input type="text" id="st3" readonly class="form-control" >
+            </div> {% endcomment %}
+        </div>
+    </div>
+    </div>
+    </div>
+<div class="container-fluid">
+   
+    {% comment %} {% if error %}
+        <div class="alert alert-danger">{{error}}</div>
+      {% endif %}
+        {% if message %}
+          <input type="hidden" id="msg" value="{{message}}">
+        {% endif %} {% endcomment %}
+       
+    <div class="">
+	<div class="col-12">
+        {% if not onglet_patients %}
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <h3 class="mb-0">
+                Enregistrement Malade <span class="badge badge-success ml-1" style="font-size:18px">Numéro d'identification patient : {{nbm}}</span>
+            </h3>
+            <button type="button" class="btn btn-info btn-lg" data-toggle="modal" data-target="#reservationsModal">
+                <i class="fa fa-calendar-check-o"></i> Réservations en ligne
+                <span class="badge badge-danger" id="reservationCount">0</span>
+            </button>
+        </div>
+        {% endif %}
+      		
+			  <div class="box shadow p-2 bg-primary text-white rounded" style="background-color: white;color:black;font-weight: bold">
+				 
+				<div class="box-body">
+                {% if not onglet_patients %}
+<form  id="formPage" method="post" >
+                                {% csrf_token %}
+                                <input type="hidden" name="numMalade" value="{{nbm}}">
+<input type="hidden" name="patient_id" id="patient_id" value="">
+
+<!-- ===== Rubrique 1 : Identification du patient ===== -->
+<div class="form-section mb-3">
+    <h5 class="section-title"><i class="fa fa-id-card-o"></i> Identification du patient</h5>
+    <div class="row">
+        <div class="col-12 col-md-6 col-lg-4 form-group">
+            <label>Date du jour</label>
+            <input type="date" id="DateJ" required name=" dateJ" value="{% now 'Y-m-d' %}" class="form-control">
+        </div>
+        <div class="col-12 col-md-6 col-lg-4 form-group">
+            <label>Heure d'arrivée</label>
+            <input type="time" id="heure_arrivee" name="heure_arrivee" class="form-control"
+                   title="Heure d'arrivée du patient — pré-remplie avec l'heure actuelle, modifiable">
+            <script>
+                /* Pré-remplissage avec l'heure du poste. C'est une heure murale
+                   (celle que lit la réception), pas un instant UTC : elle est
+                   enregistrée telle quelle et reste modifiable. */
+                (function () {
+                    var e = document.getElementById('heure_arrivee');
+                    if (e && !e.value) {
+                        var d = new Date();
+                        e.value = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+                    }
+                })();
+            </script>
+        </div>
+        <div class="col-12 col-md-6 col-lg-4 form-group">
+            <label>Nom</label>
+            <input type="text" id="designation" required name="nom" class="form-control uppercase">
+        </div>
+        <div class="col-12 col-md-6 col-lg-4 form-group">
+            <label>Sexe</label>
+            <select name="sexe" required id="sexe" class="form-control select2">
+                <option value="M">Masculin</option>
+                <option value="F">Féminin</option>
+            </select>
+        </div>
+        <div class="col-12 col-md-6 col-lg-4 form-group">
+            <label>État civil</label>
+            <select name="etat" required id="etat" class="form-control select2">
+                <option value="C">Célibataire</option>
+                <option value="M">Marié(e)</option>
+            </select>
+        </div>
+        {% comment %}STATUT RETIRÉ DU FORMULAIRE (demande utilisateur).
+        La classification Agent / Privé ne correspond pas à tous les patients
+        (famille d'agent, enfants…). Le champ reste dans le modèle et en base :
+        un nouvel enregistrement part avec `statut = NULL`, et les fiches
+        historiques conservent leur valeur. Le backend ne l'efface jamais lors
+        d'une modification.{% endcomment %}
+        <div class="col-12 col-md-6 col-lg-4 form-group">
+            <label>Date de naissance</label>
+            <input type="date" id="Date" required name="date" class="form-control">
+        </div>
+        <div class="col-12 col-md-6 col-lg-4 form-group">
+            <label>Âge</label>
+            <input type="text" id="age" readonly class="form-control" placeholder="—" title="Âge calculé automatiquement à partir de la date de naissance">
+        </div>
+        <div class="col-12 col-md-6 col-lg-4 form-group">
+            <label>Nationalité</label>
+            <input type="text" id="nationalite" name="nationalite" class="form-control uppercase">
+        </div>
+        <div class="col-12 col-md-6 col-lg-4 form-group">
+            <label>Catégorie de patient</label>
+            <select id="categorie_malade" name="categorie_malade" class="form-control select2">
+                <option value="">-- Sélectionner --</option>
+                {% for c in categories %}<option value="{{ c.id }}">{{ c.designation }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-12 col-md-6 col-lg-4 form-group">
+            <label>Service de soins</label>
+            <select id="service_soin" name="service_soin" class="form-control select2">
+                <option value="">-- Sélectionner --</option>
+                {% for s in service_soins %}<option value="{{ s.id }}">{{ s.designation }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-12 col-md-6 col-lg-4 form-group">
+            <label>Téléphone</label>
+            <input type="text" id="telephone" name="telephone" class="form-control">
+        </div>
+        <div class="col-12 col-md-6 col-lg-4 form-group">
+            <label>Profession</label>
+            <input type="text" id="profession" name="profession" class="form-control uppercase">
+        </div>
+        {% comment %}GROUPE SANGUIN : liste figée (le référentiel n'existe pas
+        dans le système, et n'a pas à être créé pour huit valeurs immuables). Le
+        champ n'est jamais obligatoire — un groupe inconnu au moment de
+        l'accueil ne doit pas empêcher d'enregistrer le patient.{% endcomment %}
+        <div class="col-12 col-md-6 col-lg-4 form-group">
+            <label>Groupe sanguin</label>
+            <select id="groupe_sanguin" name="groupe_sanguin" class="form-control">
+                <option value="">— Non renseigné —</option>
+                {% for code, libelle in groupes_sanguins %}
+                <option value="{{ code }}">{{ libelle }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-12 col-md-6 col-lg-4 form-group  d-none">
+            <label>E-mail</label>
+            <input type="email" id="email" name="email" class="form-control">
+        </div>
+    </div>
+    <h6 class="section-subtitle"><i class="fa fa-map-marker"></i> Adresse</h6>
+    <div class="row">
+        <div class="col-12 col-md-6 col-lg-4 form-group">
+            <label>Avenue</label>
+            <input type="text" id="avenue" name="avenue" class="form-control uppercase">
+        </div>
+        <div class="col-12 col-md-6 col-lg-4 form-group">
+            <label>Quartier</label>
+            <input type="text" id="quartier" name="quartier" class="form-control uppercase">
+        </div>
+        <div class="col-12 col-md-6 col-lg-4 form-group">
+            <label>Commune</label>
+            <input type="text" id="commune" name="commune" class="form-control uppercase">
+        </div>
+        <div class="col-12 col-md-6 col-lg-4 form-group">
+            <label>District</label>
+            <input type="text" id="district" name="district" class="form-control uppercase">
+        </div>
+        <div class="col-12 col-md-6 col-lg-4 form-group">
+            <label>Ville</label>
+            <input type="text" id="ville" name="ville" class="form-control uppercase">
+        </div>
+    </div>
+</div>
+
+<!-- ===== Rubrique 2 : Plainte à l'admission ===== -->
+<div class="form-section mb-3">
+    <h5 class="section-title"><i class="fa fa-commenting-o"></i> Plainte à l'admission</h5>
+    <div class="row">
+        <div class="col-12 form-group">
+            <label>Première plainte / motif de venue</label>
+            <textarea id="plainte" name="plainte" rows="3" class="form-control uppercase" placeholder="Décrivez ici la plainte / le motif de venue du patient"></textarea>
+        </div>
+    </div>
+</div>
+
+<div class="text-right">
+    <button id="addpt" type="submit" class="btn btn-success px-5">Valider</button>
+</div>
+</form>
+{% endif %}
+                 <!-- Bouton pour ouvrir le modal -->
+    
+
+    <!-- Modal -->
+    <div class="modal fade" id="myModal" tabindex="-1" aria-labelledby="myModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="myModalLabel">Enregistrement Signes Vitaux</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                        <span>&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <form method="post" id="consult fprm2">
+                        {% csrf_token %}
+                        <div id="insert">
+                        <input type="hidden" class="form-control" id="id_val"  >
+                        <div class="form-group">
+                            <label for="id_patient">Information Patient</label>
+                            <input type="text" class="form-control" id="numero"  readonly >
+                            {% comment %}Numéro de fiche BRUT : le champ #numero ci-dessus
+                            n'est qu'un affichage (numéro + nom du patient) et ne doit jamais
+                            être envoyé au serveur — il dépasse la taille de la colonne.{% endcomment %}
+                            <input type="hidden" id="num_fiche">
+                        </div>
+                        <div class="form-group d-none">
+                            <label for="id_patient"> Patient</label>
+                            <input type="text" class="form-control" id="id_patient"  readonly >
+                        </div>
+
+                        <div class="form-group">
+                            <label for="date"> Date</label>
+                            <input type="text" class="form-control" id="date" value="{% now 'Y-m-d' %}"  readonly >
+                        </div>
+                        <!-- Identification du patient (Signes vitaux) : N° fiche déjà affiché plus haut (#numero), on ne le répète pas -->
+                        <div class="alert alert-light border">
+                            <div class="row">
+                                <div class="col-12 mb-1"><strong>Patient :</strong> <span id="pt_nom">—</span></div>
+                                <div class="col-md-4"><strong>Date de naissance :</strong> <span id="pt_nais">—</span></div>
+                                <div class="col-md-4"><strong>Âge :</strong> <span id="pt_age">—</span></div>
+                                <div class="col-md-4"><strong>Heure d'arrivée :</strong> <span id="pt_heure">—</span></div>
+                                <div class="col-md-4"><strong>Service de soins :</strong> <span id="pt_service">—</span></div>
+                            </div>
+                        </div>
+                       {% comment %}Tâche 31 / lot 4 — cette venue est un PASSAGE.
+                       Placé APRÈS l'identification du patient : le formulaire dit
+                       d'abord DE QUI il s'agit, puis pourquoi le patient vient, puis
+                       sur quel épisode la venue se rattache, et seulement ensuite les
+                       constantes et l'affectation.
+
+                       Motif obligatoire, et pas de nouvelle consultation quand le
+                       patient a déjà un épisode ouvert.{% endcomment %}
+                        <div class="form-group">
+                            <label for="motif_passage">Motif du passage *</label>
+                            <select class="form-control" id="motif_passage" required></select>
+                        </div>
+                        {% comment %}PLAINTE PRINCIPALE DE CETTE VENUE (tâche 116, §1).
+
+                        Elle est DISTINCTE du motif : le motif est un choix du
+                        référentiel, la plainte est ce que le patient dit. Elle
+                        appartient à CE passage — la venue suivante aura la
+                        sienne.
+
+                        FACULTATIVE : l'accueil doit pouvoir enregistrer une
+                        venue sans texte, et un passage sans plainte reste
+                        valide (comme tous les passages antérieurs à la tâche).{% endcomment %}
+                        <div class="form-group">
+                            <label for="plainte_passage">Plainte principale</label>
+                            <textarea class="form-control" id="plainte_passage" rows="2"
+                                      maxlength="2000"
+                                      placeholder="Ce que le patient rapporte (facultatif)"></textarea>
+                        </div>
+                        {% comment %}TÂCHE 143 — LES CONSULTATIONS OUVERTES SONT
+                        PROPOSÉES, PLUS IMPOSÉES. Sélectionner l'une d'elles y
+                        ajoute le passage. Choisir un AUTRE service (ou l'autre
+                        type de consultation) crée une consultation indépendante :
+                        les consultations déjà ouvertes ne sont ni clôturées ni
+                        modifiées.{% endcomment %}
+                        <div class="form-group d-none" id="blocConsultationsOuvertes">
+                            <label>Consultation ouverte à compléter (facultatif)</label>
+                            <div id="listeConsultationsOuvertes" class="border rounded p-2"></div>
+                            <small class="text-muted d-block mt-1">
+                                Sélectionnez une consultation pour y ajouter ce passage.
+                                Si le service choisi est différent, une nouvelle consultation
+                                indépendante sera créée — les autres restent ouvertes et intactes.
+                            </small>
+                        </div>
+                        <input type="hidden" id="consultation_id" value="">
+
+                       {% comment %}  <div class="form-group">
+                            <label for="id_article">ID Article</label>
+                            <input type="text" class="form-control" id="id_article"   placeholder="Entrez l'ID de l'article" >
+                        </div> {% endcomment %}
+                        
+                        <div class="row">
+                            <div class="col-md-6 form-group">
+                                <label for="temperature">Température (°C)</label>
+                                <input type="text" inputmode="decimal" class="form-control" id="temperature">
+                            </div>
+                            <div class="col-md-6 form-group">
+                                <label for="tension">Tension artérielle (mmHg)</label>
+                                <input type="text" class="form-control" id="tension">
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6 form-group">
+                                <label for="pouls">Pouls (bpm)</label>
+                                <input type="text" inputmode="decimal" class="form-control" id="pouls">
+                            </div>
+                            <div class="col-md-6 form-group">
+                                <label for="saturation">Saturation en oxygène (SpO₂ %)</label>
+                                <input type="text" inputmode="decimal" class="form-control" id="saturation">
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6 form-group">
+                                <label for="frequence_respiratoire">Fréquence respiratoire (FR/min)</label>
+                                <input type="text" inputmode="decimal" class="form-control" id="frequence_respiratoire">
+                            </div>
+                            <div class="col-md-6 form-group">
+                                <label for="poids">Poids (kg)</label>
+                                <input type="text" inputmode="decimal" class="form-control" id="poids">
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6 form-group">
+                                <label for="taille">Taille (cm)</label>
+                                <input type="text" inputmode="decimal" class="form-control" id="taille">
+                            </div>
+                            <div class="col-md-6 form-group">
+                                <label for="niveau_urgence">Niveau d'urgence</label>
+                                <select id="niveau_urgence" class="form-control select2">
+                                    <option value="FAIBLE" selected>Faible</option>
+                                    <option value="MOYEN">Moyen</option>
+                                    <option value="ELEVE">Élevé</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-12 form-group">
+                                <label for="etat_general">État général</label>
+                                <textarea class="form-control" id="etat_general" rows="2"></textarea>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6 form-group">
+                                <label for="niveau_douleur">Niveau de douleur (0-10)</label>
+                                <select id="niveau_douleur" class="form-control">
+                                    <option value="" selected>— Sélectionner —</option>
+                                    <option value="0">0 - Aucune douleur</option>
+                                    <option value="1">1</option>
+                                    <option value="2">2</option>
+                                    <option value="3">3</option>
+                                    <option value="4">4</option>
+                                    <option value="5">5</option>
+                                    <option value="6">6</option>
+                                    <option value="7">7</option>
+                                    <option value="8">8</option>
+                                    <option value="9">9</option>
+                                    <option value="10">10 - Douleur maximale</option>
+                                </select>
+                            </div>
+                        </div>
+                          </div >
+                        <div class="row">
+                            <div class="col-md-6 form-group">
+                                <label for="medecin">Médecin (affectation)</label>
+                                <select name="medecin" id="medecin" class="form-control select2">
+                                    <option value="" selected>— Sélectionner un médecin —</option>
+                                    {% for x in medecin  %}
+                                    <option value="{{x.id}}" data-quota="{{x.daily_quota}}" data-specialty="{{x.Specialite}}">{{x.Nom}}--[{{x.Specialite}}]</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            {% comment %}SERVICE DE SOINS (tâche 66, §1) : liste fermée,
+                            alimentée par le référentiel `ServiceSoin` de la société
+                            connectée. Le service est écrit sur le PATIENT, où il suit
+                            le dossier d'un passage à l'autre.{% endcomment %}
+                            <div class="col-md-6 form-group">
+                                <label for="service_soin">Service de soins</label>
+                                <select name="service_soin" id="service_soin" class="form-control select2">
+                                    <option value="" selected>— Sélectionner un service —</option>
+                                    {% for s in service_soins %}
+                                    <option value="{{ s.id }}">{{ s.designation }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            {% comment %}LE CHAMP « INFIRMIÈRE » EST RETIRÉ DE CE FORMULAIRE.
+
+                            Cette modale enregistre les SIGNES VITAUX et affecte le
+                            patient à un MÉDECIN. L'affectation à une infirmière ne
+                            se décide pas ici — ni à l'affectation/triage, ni à la
+                            prise en charge : elle relève de la PRESCRIPTION, qui
+                            désigne l'infirmière d'un traitement donné.
+
+                            Conservé commenté, comme demandé, pour retrouver la
+                            version précédente si le besoin revient :
+
+                            <div class="col-md-6 form-group">
+                                <label for="infirmiere">Infirmière (affectation)</label>
+                                <select name="infirmiere" id="infirmiere" class="form-control select2">
+                                    <option value="" selected>— Sélectionner une infirmière —</option>
+                                    {% for inf in infirmieres %}
+                                    <option value="{{ inf.id }}">{{ inf.get_full_name|default:inf.username }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            {% endcomment %}
+                        </div>
+                        {% comment %}Motif de la RÉORIENTATION — distinct du motif de
+                        passage : il explique le déplacement vers un autre médecin et
+                        part dans l'historique du dossier patient. Obligatoire.{% endcomment %}
+                        <div class="form-group d-none" id="blocMotifReorientation">
+                            <label for="motif_reorientation">Motif de la réorientation *</label>
+                            <input type="text" class="form-control" id="motif_reorientation"
+                                   maxlength="250" placeholder="Ex. : le médecin est indisponible">
+                        </div>
+                        <div id="doctorAvailabilityStatus" class="mt-2"></div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-dismiss="modal">Fermer</button>
+                            <button type="button" class="btn btn-outline-warning btn-reinitialiser-vitaux">
+                                <i class="fa fa-undo"></i> Réinitialiser
+                            </button>
+                            <button type="submit" class="btn btn-primary">Enregistrer</button>
+                        </div>
+                    </form>
+                </div>
+                
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<div class="modal fade bd-example-modal-lg" tabindex="-1" role="dialog" aria-labelledby="myLargeModalLabel" aria-hidden="true" id="myModal">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+<h4 class="titre text-center"></h4>
+      <div class="table-responsive p-2" role="">
+                      <table  class="table table-bordered table-striped results_table"  width="100%" cellspacing="0">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                    <th>Date</th>
+                     <th>Patient</th>
+                    <th>Température</th>
+                    <th>Tention</th>
+                    <th>Poids</th>
+                           <th>Medecin/Hopital</th>
+                        </tr>
+                    </thead>
+                    <tbody class="prelevement">
+                       
+                    </tbody>
+                </table>
+
+                    </div>
+    </div>
+  </div>
+</div>
+
+<!-- Small modal -->
+
+
+<div class="modal fade bd-example-modal-sm" tabindex="-1" role="dialog" aria-labelledby="mySmallModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-sm">
+    <div class="modal-content">
+      ...
+    </div>
+  </div>
+</div>
+
+<!-- Modal Réservations en ligne -->
+<div class="modal fade" id="reservationsModal" tabindex="-1" role="dialog" aria-labelledby="reservationsModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-xl" role="document">
+    <div class="modal-content">
+      <div class="modal-header bg-info text-white">
+        <h5 class="modal-title" id="reservationsModalLabel">
+          <i class="fa fa-calendar-check-o"></i> Réservations en ligne
+        </h5>
+        <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+          <span aria-hidden="true">&times;</span>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div id="reservationsLoading" class="text-center py-5">
+          <i class="fa fa-spinner fa-spin fa-3x text-info"></i>
+          <p class="mt-3">Chargement des réservations...</p>
+        </div>
+        
+        <div id="reservationsContent" style="display: none;">
+          <div class="alert alert-info">
+            <i class="fa fa-info-circle"></i> 
+            Cliquez sur <strong>"Confirmer"</strong> pour transformer une réservation en patient et consultation.
+          </div>
+          
+          <div class="table-responsive">
+            <table class="table table-bordered table-hover" id="reservationsTable">
+              <thead class="bg-primary text-white">
+                <tr>
+                  <th>Date réservation</th>
+                  <th>Nom</th>
+                  <th>Téléphone</th>
+                  <th>Email</th>
+                  <th>Motif</th>
+                  <th>Spécialité</th>
+                  <th>Médecin souhaité</th>
+                  <th>Date souhaitée</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="reservationsTableBody">
+              </tbody>
+            </table>
+          </div>
+          
+          <div id="noReservations" class="alert alert-warning text-center" style="display: none;">
+            <i class="fa fa-inbox fa-3x mb-3"></i>
+            <p class="mb-0">Aucune réservation en attente pour le moment.</p>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-dismiss="modal">Fermer</button>
+        <button type="button" class="btn btn-info" onclick="loadPendingReservations()">
+          <i class="fa fa-refresh"></i> Actualiser
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal de confirmation -->
+<div class="modal fade" id="confirmReservationModal" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <div class="modal-header bg-success text-white">
+        <h5 class="modal-title">Confirmer la réservation</h5>
+        <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+          <span aria-hidden="true">&times;</span>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p>Êtes-vous sûr de vouloir confirmer cette réservation ?</p>
+        <div id="confirmReservationDetails"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
+        <button type="button" class="btn btn-success" id="btnConfirmReservation">
+          <i class="fa fa-check"></i> Confirmer
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal d'annulation -->
+<div class="modal fade" id="cancelReservationModal" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <div class="modal-header bg-danger text-white">
+        <h5 class="modal-title">Annuler la réservation</h5>
+        <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+          <span aria-hidden="true">&times;</span>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p>Pourquoi annulez-vous cette réservation ?</p>
+        <textarea class="form-control" id="cancelNotes" rows="3" placeholder="Raison de l'annulation (optionnel)"></textarea>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-dismiss="modal">Fermer</button>
+        <button type="button" class="btn btn-danger" id="btnCancelReservation">
+          <i class="fa fa-times"></i> Annuler la réservation
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+        		  <!-- /.form group -->
+    <div class="card shadow mb-4 mt-4">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-primary">{% if onglet_patients %}Patients enregistrés{% else %}Liste des patients <small class="text-muted">(tous les enregistrements)</small>{% endif %}</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+                                <thead>
+                                    <tr>
+                                        <th>N° Dossier</th>
+                                        <th>Nom</th>
+                                        <th>Sexe</th>
+                                        <th>Catégorie du patient</th>
+                                        <th>Téléphone</th>
+                                        <th>Adresse</th>
+                                        <th>Date</th>
+                                        <th>Action</th>
+                                       
+                                        
+                                    </tr>
+                                </thead>
+                                <tfoot>
+                                    <tr>
+                                        <th>N° Dossier</th>
+                                        <th>Nom</th>
+                                        <th>Sexe</th>
+                                        <th>Catégorie du patient</th>
+                                        <th>Téléphone</th>
+                                        <th>Adresse</th>
+                                        <th>Date</th>
+                                        <th>Action</th>
+                                        
+    
+                                        
+                                    </tr>
+                                </tfoot>
+                                                                <tbody>
+{% for i in liste  %}
+                                    
+                                    <tr class="patient-row" style="cursor:pointer"
+                                        data-id="{{ i.id }}"
+                                        data-nom="{{ i.nom|escape }}"
+                                        data-sexe="{{ i.sexe }}"
+                                        data-etat="{{ i.etat_civil_code }}"
+                                        data-date="{{ i.date_nais }}"
+                                        data-nationalite="{{ i.nationalite|default:'' }}"
+                                        {% comment %}Profession et groupe sanguin :
+                                        portés par la ligne, comme les autres
+                                        champs d'identité, pour que « Modifier »
+                                        recharge la fiche sans requête.{% endcomment %}
+                                        data-profession="{{ i.profession|default:'' }}"
+                                        data-groupe-sanguin="{{ i.groupe_sanguin|default:'' }}"
+                                        data-categorie="{{ i.categorie_malade_id|default:'' }}"
+                                        data-service-soin="{{ i.service_soin_id|default:'' }}"
+                                        data-avenue="{{ i.avenue|default:'' }}"
+                                        data-quartier="{{ i.quartier|default:'' }}"
+                                        data-commune="{{ i.commune|default:'' }}"
+                                        data-district="{{ i.district|default:'' }}"
+                                        data-ville="{{ i.ville|default:'' }}"
+                                        data-plainte="{{ i.plainte|default:''|escape }}"
+                                        data-telephone="{{ i.telephone|escape }}">
+                                    <td><strong>{{ i.email|default:'—' }}</strong></td>
+                                     <td>{{ i.nom }}</td>
+                                     <td>{{ i.sexe_libelle|default:"—" }}</td>
+                                     <td>{% if i.categorie_malade %}{{ i.categorie_malade.designation }}{% else %}—{% endif %}</td>
+                                     <td>{{ i.telephone|default:'—' }}</td>
+                                     <td>{{ i.adresse_complete|default:'—' }}</td>
+                                     <td>{{ i.created_at|date:'d/m/Y' }}</td>
+                                     <td class="text-nowrap">
+                                        <button type="button" class="btn btn-info btn-sm btn-view-patient" title="Voir (lecture seule)">
+                                            <i class="fa fa-search"></i> Voir
+                                        </button>
+                                        {% if not onglet_patients %}
+                                        <button type="button" class="btn btn-warning btn-sm btn-edit-patient" title="Modifier le patient">
+                                            <i class="fa fa-pencil"></i> Modifier
+                                        </button>
+                                        {% endif %}
+                                        <button type="button" class="btn btn-success btn-sm btn-venue-reception"
+                                                data-patient-id="{{ i.id }}"
+                                                data-patient-nom="{{ i.nom }}"
+                                                data-patient-date="{{ i.date_nais|default:'' }}"
+                                                title="Créer une nouvelle venue pour ce patient">
+                                            <i class="fa fa-sign-in"></i> Nouvelle venue
+                                        </button>
+                                        {% comment %} Action Signes vitaux mise en pause : ne garder que Voir / Modifier.
+                                        <button type="button" class="btn btn-success btn-sm sng" id="{{i.id}}" data-value="3" data-toggle="modal" data-target="#myModal" title="Enregistrer les signes vitaux">
+                                            <i class="fa fa-heartbeat"></i> Signes vitaux
+                                        </button>
+                                        <button type="button" class="d-none btn btn-dark sng" id="{{i.id}}" data-value="1" data-toggle="modal" data-target="#myModal">Réorientation</button>
+                                        {% endcomment %}
+                                   </td>
+                                  </tr>
+                                    
+                                 {% endfor %}
+                                 </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+				  <!-- time Picker -->
+				  
+<div class="form-group row">
+ <div class="col-sm-12">
+
+<div class="box" style="background-color: #4b4b62;color:#ffca2c;font-weight: bold">
+					 
+					<!-- /.box-header -->
+                <div class="box-body">
+                                    <div class="table-responsive">
+                                   <!---
+                                    <table id="example1" class="table table-bordered table-striped">
+                                        <thead style="background:#9f6c44;font-weight: bold">
+                                            <tr>
+                                                <th>Nom</th>
+                                                <th>Sexe</th>
+                                                <th>Catégorie du patient</th>
+                                                <th>Téléphone</th>
+                                                <th>Adresse</th>
+                                                <th>consultation</th>
+                                                {% comment %} <th>Pcs</th> {% endcomment %}
+                                                
+            {#									<th>PV</th>#}
+
+                                                {% comment %} <th>Emb.2</th> {% endcomment %}
+            {#									<th>Pcs(Emb3)</th>#}
+            {#									<th>PA</th>#}
+            {#									<th>PV</th>#}
+            {##}
+            {#                                    <th>Emb.3</th>#}
+            {#									<th>Pcs</th>#}
+            {#									<th>PA</th>#}
+            {#									<th>PV</th>#}
+
+                                                
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                        {% for i in liste  %}
+                                        <tr>
+                                            <td>{{ i.nom }}</td>
+                                            <td>{{ i.sexe_libelle|default:"—" }}</td>
+                                            <td>{% if i.categorie_malade %}{{ i.categorie_malade.designation }}{% else %}—{% endif %}</td>
+                                            <td>{{ i.telephone}}</td>
+                                            <td>{{ i.adresse_complete|default:'—' }}</td>
+                                            <td>
+                                                <button type="button" class="btn btn-primary sng" id="{{i.id}}" data-toggle="modal" data-target="#myModal">
+                                                Signe Viteaux
+                                            </button></td>
+                                        </tr>
+                                        {% endfor %}
+                                        </tbody>
+                                        <tfoot style="background:gray">
+                                            <tr>
+                                                <th>Nom</th>
+                                                <th>Sexe</th>
+                                                <th>Catégorie du patient</th>
+                                                <th>Téléphone</th>
+                                                <th>Adresse</th>
+                                                <th>consultation</th>
+            {#									<th>PV</th>#}
+
+                                            {% comment %}  <th>Emb.2</th> {% endcomment %}
+            {#									<th>Pcs(Emb3)</th>#}
+            {#									<th>PA</th>#}
+            {#									<th>PV</th>#}
+
+            {#                                    <th>Emb.3</th>#}
+            {#									<th>Pcs</th>#}
+            {#									<th>PA</th>#}
+            {#									<th>PV</th>#}
+
+                                                {% comment %} <th>Seuil</th> {% endcomment %}
+                                            </tr>
+                                        </tfoot>
+                                    </table>
+                                   
+                                   
+                                   -->
+                                    </div>
+                                </div>
+                                <!-- /.box-body -->
+                            </div>
+                                </div>
+                                <!-- /.form group -->
+                        
+                            </div>
+				<!-- /.box-body -->
+			  </div>
+			  </div>
+
+			</div>
+
+
+        </div>
+    </div>
+ {% endblock %}
+
+ {% block script %}
+
+     <script>
+            // Constante numérique d'un champ de signes vitaux : la VIRGULE saisie
+            // au clavier devient un POINT, forme canonique lue par les écrans, les
+            // rapports et les exports (tâche 36, étape 3). Seule une virgule
+            // UNIQUE entourée de chiffres est un décimal : « 12/8 » (tension) et
+            // le texte libre sont renvoyés tels quels.
+            function vitaleNombre(selecteur){
+                var texte = $.trim($(selecteur).val() || '');
+                if(!texte){ return ''; }
+                if(texte.split(',').length === 2 && /^-?\d+$/.test(texte.replace(',', ''))){
+                    return texte.replace(',', '.');
+                }
+                return texte;
+            }
+            $(document).ready(function() {
+                // viewMode : false = création/édition, true = consultation (Voir)
+                var viewMode = false;
+
+                $('#formPage').submit(function(e){
+                    // Mode "Voir" : on ne soumet pas, on referme le formulaire.
+                    if (viewMode) {
+                        e.preventDefault();
+                        resetPatientForm();
+                        return false;
+                    }
+                    // Soumission normale : le serveur crée (patient_id vide) ou
+                    // modifie (patient_id renseigné) puis redirige vers cette page.
+                    $.toast({
+                        heading: 'Centre Medical',
+                        text:"Opération Effectuée",
+                        position: 'top-right',
+                        loaderBg: '#ff6849',
+                        icon: 'success',
+                        hideAfter: 3500,
+                        stack: 6
+                    });
+                })
+
+                // ============ Âge calculé automatiquement ============
+                // Âge exact : tient compte du mois et du jour de naissance.
+                function calculerAge(dateStr){
+                    if(!dateStr){ return ''; }
+                    var parts = String(dateStr).split('-');
+                    if(parts.length !== 3){ return ''; }
+                    var naissance = new Date(+parts[0], +parts[1] - 1, +parts[2]);
+                    if(isNaN(naissance.getTime())){ return ''; }
+                    var aujourd = new Date();
+                    var age = aujourd.getFullYear() - naissance.getFullYear();
+                    var m = aujourd.getMonth() - naissance.getMonth();
+                    if (m < 0 || (m === 0 && aujourd.getDate() < naissance.getDate())) { age--; }
+                    return (age >= 0) ? age : '';
+                }
+                function majAge(){
+                    var a = calculerAge($('#Date').val());
+                    $('#age').val(a === '' ? '' : a + ' ans');
+                }
+                // Recalcul immédiat dès que la date de naissance change
+                $('#Date').on('change input', majAge);
+                majAge();
+
+                // ============ Saisie forcée en MAJUSCULES (données propres) ============
+                function forcerMajuscules(){
+                    $('#formPage .uppercase').each(function(){
+                        if (this.value) { this.value = this.value.toUpperCase(); }
+                    });
+                }
+                // En direct (affichage déjà en majuscules via CSS) + à la perte de
+                // focus et à la soumission pour garantir des données stockées en MAJUSCULES.
+                $('#formPage .uppercase').on('change blur', forcerMajuscules);
+                $('#formPage').on('submit', forcerMajuscules);
+
+                // ============ Voir / Modifier / Valider intelligent ============
+                function setPatientSelects(){
+                    $('#sexe, #etat').trigger('change');
+                }
+                function fillPatientForm($tr){
+                    $('#patient_id').val($tr.attr('data-id') || '');
+                    $('#designation').val($tr.attr('data-nom') || '');
+                    $('#sexe').val($tr.attr('data-sexe') || '');
+                    $('#etat').val($tr.attr('data-etat') || '');
+                    $('#Date').val($tr.attr('data-date') || '');
+                    majAge();
+                    $('#nationalite').val($tr.attr('data-nationalite') || '');
+                    $('#profession').val($tr.attr('data-profession') || '');
+                    $('#groupe_sanguin').val($tr.attr('data-groupe-sanguin') || '');
+                    $('#categorie_malade').val($tr.attr('data-categorie') || '').trigger('change');
+                    $('#service_soin').val($tr.attr('data-service-soin') || '').trigger('change');
+                    $('#avenue').val($tr.attr('data-avenue') || '');
+                    $('#quartier').val($tr.attr('data-quartier') || '');
+                    $('#commune').val($tr.attr('data-commune') || '');
+                    $('#district').val($tr.attr('data-district') || '');
+                    $('#ville').val($tr.attr('data-ville') || '');
+                    $('#plainte').val($tr.attr('data-plainte') || '');
+                    $('#telephone').val($tr.attr('data-telephone') || '');
+                    $('#email').val(''); // champ non utilisé par le serveur
+                    forcerMajuscules();  // données affichées en majuscules
+                    setPatientSelects();
+                }
+                function setFormLocked(locked){
+                    // Verrouille tous les champs du formulaire (lecture seule),
+                    // en laissant le bouton principal cliquable.
+                    $('#formPage input, #formPage select, #formPage textarea')
+                        .not('[type=hidden]')
+                        .prop('disabled', locked);
+                    setPatientSelects();
+                }
+                // Alerte d'état du formulaire (jolie notification auto-fermante)
+                function notifyMode(title, text){
+                    if (typeof swal === 'function') {
+                        swal({ title: title, text: text, type: 'info', timer: 2500, showConfirmButton: false });
+                    }
+                }
+                function setFormMode(mode){
+                    // mode : 'create' | 'edit' | 'view'
+                    $('#addpt').removeClass('btn-success btn-primary btn-warning btn-secondary');
+                    if (mode === 'view') {
+                        $('#addpt').addClass('btn-secondary').text('Fermer');
+                        setFormLocked(true);
+                    } else if (mode === 'edit') {
+                        $('#addpt').addClass('btn-warning').text('Modifier');
+                        setFormLocked(false);
+                        notifyMode('Modification en cours', 'Patient chargé. Cliquez sur « Modifier » pour enregistrer les changements.');
+                    } else {
+                        $('#addpt').addClass('btn-success').text('Valider');
+                        setFormLocked(false);
+                    }
+                }
+                function loadPatientFromRow($tr, asView){
+                    if (!$tr || !$tr.length) { return; }
+                    fillPatientForm($tr);
+                    viewMode = !!asView;
+                    setFormMode(asView ? 'view' : 'edit');
+                    // Amener le formulaire en haut de page
+                    $('#formPage')[0].scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+                function resetPatientForm(){
+                    $('#formPage')[0].reset();
+                    $('#patient_id').val('');
+                    $('#age').val('');
+                    viewMode = false;
+                    setFormMode('create');
+                }
+
+                // Bouton Voir => lecture seule. Dans l'onglet « Patients
+                // enregistrés », ouvre le modal sans toucher au formulaire
+                // d'enregistrement ; dans l'onglet d'origine, conserve le
+                // comportement existant.
+                function ouvrirVoirPatient($tr) {
+                    function cell(i) { return $tr.find('td').eq(i).text().trim() || '—'; }
+                    function d(n) { var v = $tr.attr('data-' + n); return (v === undefined || v === null || v === '') ? '—' : String(v); }
+                    var dateNaiss = d('date');
+                    var age = '—';
+                    if (dateNaiss !== '—') {
+                        var dt = new Date(dateNaiss);
+                        if (!isNaN(dt.getTime())) {
+                            var now = new Date(), a = now.getFullYear() - dt.getFullYear();
+                            var m = now.getMonth() - dt.getMonth();
+                            if (m < 0 || (m === 0 && now.getDate() < dt.getDate())) { a--; }
+                            age = a + ' ans';
+                        }
+                    }
+                    $('#vpNumero').text(cell(0));
+                    $('#vpNom').text(cell(1));
+                    $('#vpSexe').text(cell(2));
+                    $('#vpCategorie').text(cell(3));
+                    $('#vpTel').text(cell(4));
+                    $('#vpAdresse').text(cell(5));
+                    $('#vpDateEnreg').text(cell(6));
+                    $('#vpDateNaiss').text(dateNaiss);
+                    $('#vpAge').text(age);
+                    $('#vpEtatCivil').text(d('etat'));
+                    $('#vpNationalite').text(d('nationalite'));
+                    $('#vpProfession').text(d('profession'));
+                    $('#vpGroupe').text(d('groupe-sanguin'));
+                    $('#vpService').text(d('service-soin'));
+                    $('#vpPlainte').text(d('plainte'));
+                    $('#modalVoirPatient').modal('show');
+                }
+                $(document).on('click', '.btn-view-patient', function(e){
+                    e.stopPropagation();
+                    var $tr = $(this).closest('tr');
+                    if (new URLSearchParams(location.search).get('onglet') === 'patients') {
+                        ouvrirVoirPatient($tr);
+                    } else {
+                        loadPatientFromRow($tr, true);
+                    }
+                });
+                // Bouton Modifier => formulaire rempli, bouton "Modifier"
+                $(document).on('click', '.btn-edit-patient', function(e){
+                    e.stopPropagation();
+                    loadPatientFromRow($(this).closest('tr'), false);
+                });
+                // Clic sur une ligne du tableau => chargement en modification
+                $(document).on('click', '#dataTable tbody tr.patient-row', function(e){
+                    if (new URLSearchParams(location.search).get('onglet') === 'patients') { return; }
+                    if ($(e.target).closest('button, a, input, select, label').length) { return; }
+                    loadPatientFromRow($(this), false);
+                });
+$('#myModal').on('show', function (e) {
+ console.log('localiser')
+})
+            /*
+        var myModalEl = document.getElementById('myModal')
+        console.log(myModalEl)
+        myModalEl.addEventListener('hidden.bs.modal', function (event) {
+          console.log('jjjjjjjjj')
+        })*/
+            
+                 initSelect2();
+                $('#example1').DataTable();
+                // Registre complet des patients : pagination + recherche (ordre serveur conservé)
+                if ($('#dataTable').length && !$.fn.DataTable.isDataTable('#dataTable')) {
+                    $('#dataTable').DataTable({ order: [], pageLength: 10 });
+                }
+                function AfficherMessageSuccess(message){
+                    if (message){
+                        $.toast({
+                            heading: 'Centre Medical',
+                            text:message,
+                            position: 'top-right',
+                            loaderBg: '#1cc88a',
+                            icon: 'success',
+                            hideAfter: 3500,
+                            stack: 6
+                        });
+                    }
+                }
+                AfficherMessageSuccess($('#msg').val())
+               $(document).on('click','.sng', function() {
+                    // Récupérer l'id du bouton cliqué
+                    var buttonId = $(this).attr('id');
+                    var data_value = $(this).attr('data-value')
+                    //$('#id_patient').val(butt)onId
+                    $.ajax({
+                        url: '{% url "centremedical:getPatient" %}',  // Remplacez par le nom de votre URL
+                        type: 'GET',
+                        data: {'id' : buttonId},
+                        success: function(data) {
+                            $('#numero').val("Numéro d'identification patient : " + data.num + '     Nom:' + data.name)
+                            $('#num_fiche').val(data.num)   // valeur BRUTE, seule envoyée au serveur
+                            // Un patient peut être reçu plusieurs fois dans la même
+                            // journée : plus d'avertissement « déjà consulté ».
+                            $('#id_val').val(buttonId)
+                           // $('#id_patient').val(data.name);
+                            
+                           
+                            //$('#id_patient').val(data.numero + ' ' + data.nom)
+                            if(data_value == "1"){
+
+                            $('#insert').addClass('d-none')
+                            $('.modal-title').html('<span>Réorientation Medical</span>')
+                            // La réorientation est un DÉPLACEMENT : motif obligatoire,
+                            // enregistré dans l'historique du dossier patient.
+                            $('#motif_reorientation').val('');
+                            $('#blocMotifReorientation').removeClass('d-none')
+                            // État de référence pour le bouton « Réinitialiser ».
+                            capturerEtatInitialVitaux();
+                            $('.modal-body > form').off('submit').submit(function(event){
+                               event.preventDefault()
+                               if (!$('#motif_reorientation').val().trim()) {
+                                   swal("Motif requis",
+                                        "Indiquez pourquoi ce patient change de médecin.",
+                                        "warning");
+                                   return;
+                               }
+                               if (!$('#medecin').val()) {
+                                   swal("Médecin requis",
+                                        "Choisissez le médecin vers qui réorienter le patient.",
+                                        "warning");
+                                   return;
+                               }
+                               $.ajax({
+                                url:"{% url 'centremedical:updateOrientation' %}",
+                                data: {
+                                     'id_consult': buttonId,
+                                     'csrfmiddlewaretoken': '{{ csrf_token }}',
+                                     "update_": "1",
+                                     "medecin": $('#medecin').val(),
+                                     "motif": $('#motif_reorientation').val()
+                                 },
+                                 type: 'POST',
+                                 success: function(resp){
+                                     swal("Valider !", resp.msg, "success");
+                            
+                              
+                              setTimeout(function() {
+                                 location.reload();
+                            }, 1000); 
+                              
+                              $('input').each(function() {
+                                $(this).val('');
+                            });
+                            $(this).data('submitted', false); //  // Réinitialise le formulaire
+                                 }
+                               })
+                            })
+                            // $('.modal-body > form').on('submit', function(e){
+                            //     e.preventDefault()
+                            //     $.ajax({
+                            //     url:  "{% url 'centremedical:updateOrientation' %}",
+                            //     data: {
+                            //         'id_consult': buttonId,
+                            //         'csrfmiddlewaretoken': '{{ csrf_token }}',
+                            //         "update_": "1",
+                            //         "medecin": $('#medecin').val()
+                            //     },
+                            //     type: 'POST',
+                            //     success: function(){
+
+                            //     },
+                            //     error: function(){
+
+                            //     }
+
+                            //     })
+                            // }
+                            } else if(data_value == "2") {
+                              
+                                console.log(data)
+                                
+                                
+                                 
+                                 if(data.tp || data.dt){
+                             //AfficherMessageSuccess(`Nouveau prélèvement du patient ${data.name}`)
+     
+                                  //$('#temperature').val(data.tp)
+                                  //$('#tension').val(data.tt)
+                                 //$('#poids').val(data.pd)
+                                    
+                                 //$('#date').val(data.dt)
+                                 } //Afficher les données retournées
+                                 nom_pat = ""
+                                 tableBody = $('.prelevement')
+                                 tableBody.empty();  
+                                 liste = data.liste_prelevement
+                                 if(liste){
+                                     console.log($(this).attr('data-target'))
+                                    
+                                
+                                     
+                                     $.each(liste,function(index,item){
+     
+                                         nom_pat = `Les signes vitaux prélèvé du ${item.patient}`
+                                         let row = `
+                                             <tr class="">
+                                             <td>${item.date}</td>
+                                             <td>${item.patient}</td>
+                                             <td>${item.temperature}</td>
+                                             <td>${item.tention}</td>
+                                             <td>${item.poids}</td>
+                                             <td>${item.medecin}</td>
+                                              </tr>
+                                         `;
+                                         tableBody.append(row);
+                                     }) 
+                            }
+                            
+                            } 
+
+                            else if(data_value == "3"){
+                             $('.modal-title').html('<span>Enregistrement signes vitaux</span>')
+                            $('#insert').removeClass('d-none')
+                            remplirInfosPatient(data);
+                            $('#niveau_douleur').val(data.douleur || '');
+                            // LE MÉDECIN RESTE TOUJOURS PROPOSÉ : le champ infirmière
+                            // ayant été retiré, désactiver le médecin pour un service
+                            // orienté « infirmière seule » laisserait le formulaire
+                            // sans aucun choix.
+                            $('#medecin').prop('disabled', false);
+
+                            // --- Motif obligatoire et épisode déjà ouvert -------
+                            chargerMotifs();
+                            // Le motif de la modale précédente ne doit pas
+                            // survivre à l'ouverture de ce dossier.
+                            $('#motif_passage').val('');
+                            $('#consultation_id').val('');
+                            $('#blocConsultationsOuvertes').addClass('d-none');
+                            $('#listeConsultationsOuvertes').empty();
+                            $('input[name=consult_ouverte]').prop('checked', false);
+
+                            $.getJSON('{% url "centremedical:consultations_ouvertes" %}',
+                                      {patient_id: buttonId}, function (d) {
+                                var liste = d.consultations || [];
+                                if (!liste.length) { return; }
+                                var h = '';
+                                $.each(liste, function (i, c) {
+                                    h += '<div class="form-check mb-2">'
+                                      + '<input class="form-check-input" type="radio" name="consult_ouverte"'
+                                      + ' id="consult_' + c.id + '" value="' + c.id + '">'
+                                      + '<label class="form-check-label" for="consult_' + c.id + '">'
+                                      + '<strong>#' + c.id + '</strong> — ' + c.debut
+                                      + (c.service_soin ? ' — ' + c.service_soin : '')
+                                      + (c.est_aptitude ? ' <span class="badge badge-info">Médecine du travail — '
+                                                          + (c.parcours === 'TRAVAIL' ? 'consultation' : 'aptitude physique')
+                                                          + '</span>'
+                                                        : ' <span class="badge badge-light border">Classique</span>')
+                                      + (c.motif_initial ? ' — ' + c.motif_initial : '')
+                                      + (c.dernier_passage
+                                          ? '<br><small class="text-muted">Dernier passage : '
+                                            + c.dernier_passage + ' (' + (c.dernier_motif || 'sans motif') + ')'
+                                            + ' · ' + c.nb_passages + ' passage(s)</small>'
+                                          : '')
+                                      + '</label></div>';
+                                });
+                                $('#listeConsultationsOuvertes').html(h);
+                                $('#blocConsultationsOuvertes').removeClass('d-none');
+                                // La liste est chargée : l'état initial doit la
+                                // conserver visible.
+                                if (etatInitialVitaux) {
+                                    etatInitialVitaux.bloc_ouvert_visible = true;
+                                }
+                            });
+
+                             PostForm()
+                             // Toutes les valeurs préremplies sont posées : on
+                             // fige l'état de référence du formulaire.
+                             capturerEtatInitialVitaux();
+
+                            }
+                            else {
+                                // Ouverture générique : formulaire vierge, mais
+                                // Réinitialiser doit rester opérant.
+                                capturerEtatInitialVitaux();
+                            }
+
+                        },
+                       error: function(xhr, status, error) {
+                            console.error(error);
+                        }
+                      });
+                    // Afficher l'id dans la console ou utiliser comme bon vous semble
+                    console.log('ID du bouton : ' + buttonId);
+                    
+                    // Vous pouvez également utiliser buttonId pour remplir un champ de votre modal, par exemple
+                    //$('#someInputField').val(buttonId); // Exemple d'utilisation
+                    
+                  
+                });
+              
+             $('.ti-align-left,.mixitup-control-active').click();
+           
+
+            })
+            $("#designation").on('change', function () {
+                search_ajax($("#designation").val())
+        })
+            function search_ajax(id) {
+                $.ajax({
+                               url: '{% url 'gestionstock:produit' %}',
+                               type: 'get',
+                                data: {
+                                   'q':id
+                                },
+                               async: true,
+                               success: function (data) {
+                                   if(data.resp=='1'){
+                                        $('#designation').val('');
+                                        $('#designation').select();
+                                         $.toast({
+                                           heading: 'Gestion de stock',
+                                           text: 'Ce patient existe déjà.',
+                                           position: 'top-right',
+                                           loaderBg: '#ff6849',
+                                           icon: 'error',
+                                           hideAfter: 3500
+       
+                                       });
+                                   }
+                                   {#$('#replaceable-content').html(data.html_from_view)#}
+                               },error:function (data) {
+       
+                                   }
+                               });
+           }
+       
+
+// Remplit le bandeau d'identification du patient dans la modale
+function remplirInfosPatient(data){
+    $('#pt_nom').text(data.name || '—');
+    $('#pt_nais').text(data.date_nais || '—');
+    $('#pt_age').text(data.age || '—');
+    $('#pt_heure').text(data.heure_arrivee || '—');
+    // Ne jamais afficher un ID brut comme libellé de service
+    var _svc = data.service_soin || '';
+    $('#pt_service').text(/^\d+$/.test(_svc) ? '—' : (_svc || '—'));
+}
+
+// La règle « un médecin OU une infirmière, jamais les deux » n'a plus d'objet :
+// le formulaire ne propose QUE le médecin depuis que le champ infirmière a été
+// retiré. `synchroniserAffectation` et ses deux écouteurs sont donc supprimés.
+
+// Motifs de passage : chargés une fois depuis le référentiel (même source que
+// l'écran de la liste des patients). Rien n'est codé en dur.
+var motifsPassageCharges = null;   // dernier service chargé ('tous' = aucun)
+function chargerMotifs(cb){
+    // TÂCHE 117 — le service choisi filtre les motifs côté serveur.
+    var serviceId = $('#service_soin').val() || '';
+    var cle = serviceId || 'tous';
+    if(motifsPassageCharges === cle){ if(cb){ cb(); } return; }
+    $.getJSON('{% url "centremedical:motifs_passage" %}',
+              serviceId ? {service_id: serviceId} : {},
+              function(d){
+        var h = '<option value="">— Choisir un motif —</option>';
+        $.each(d.motifs || [], function(i, m){
+            h += '<option value="' + m.id + '">' + m.designation + '</option>';
+        });
+        $('#motif_passage').html(h);
+        motifsPassageCharges = cle;
+        if(cb){ cb(); }
+    });
+}
+$(document).on('change', '#service_soin', function(){ chargerMotifs(); });
+
+function PostForm(){
+       // .off() : éviter que le gestionnaire de "Réorientation" (déjà lié sur ce
+       // formulaire) interfère avec la soumission des signes vitaux.
+       $('.modal-body > form').off('submit').on('submit', function(event) {
+                    // Vérification avant soumission
+                    event.preventDefault();
+
+                    // Plus de garde « une consultation par jour » : un patient peut
+                    // être reçu plusieurs fois dans la même journée.
+                    const selectedDoctorId = $('#medecin').val();
+                    // L'AFFECTATION À UN MÉDECIN est désormais la SEULE possible
+                    // ici : le champ infirmière a été retiré du formulaire, donc
+                    // le cas « les deux à la fois » ne peut plus se produire.
+                    if (!selectedDoctorId) {
+                        swal("Affectation requise", "Affectez le patient à un médecin.", "warning");
+                        return false;
+                    }
+                    // Le motif du passage est obligatoire : il dit pourquoi le
+                    // patient est là aujourd'hui, et il n'écrase jamais la plainte
+                    // initiale du patient.
+                    if (!$('#motif_passage').val()) {
+                        swal("Motif requis", "Choisissez le motif de ce passage.", "warning");
+                        return false;
+                    }
+                    // TÂCHE 143 — AUCUN BLOCAGE ICI. Un patient peut avoir
+                    // plusieurs consultations ouvertes. Si l'utilisateur en
+                    // sélectionne une, le passage y est ajouté ; sinon le
+                    // serveur crée une consultation indépendante quand le
+                    // service diffère, et ne refuse qu'un vrai doublon
+                    // (même service, même type). La règle vit au backend.
+                    var consultChoisie = $('input[name=consult_ouverte]:checked').val() || '';
+
+                    if (!selectedDoctorId) {
+                        // Prise en charge infirmière : pas de contrôle de quota médecin
+                        submitConsultationForm();
+                        return;
+                    }
+
+                    // Vérifier la disponibilité du médecin
+                    checkDoctorAvailability(selectedDoctorId, function(isAvailable) {
+                        if (!isAvailable) {
+                            if (!confirm('Ce médecin a atteint son quota quotidien. Voulez-vous continuer ?')) {
+                                return false;
+                            }
+                        }
+                        
+                        // Continuer avec la soumission normale
+                        submitConsultationForm();
+                    });
+                });
+    
+}
+
+// Fonction pour vérifier la disponibilité du médecin
+function checkDoctorAvailability(doctorId, callback) {
+    $.ajax({
+        url: '{% url "centremedical:check_doctor_availability" %}',
+        type: 'GET',
+        data: {
+            'doctor_id': doctorId,
+            'date': new Date().toISOString().split('T')[0]  // Date du jour
+        },
+        success: function(response) {
+            const isAvailable = response.available;
+            
+            // Afficher le statut de disponibilité
+            displayDoctorAvailability(response);
+            
+            if (callback) {
+                callback(isAvailable);
+            }
+        },
+        error: function(xhr, status, error) {
+            console.error('Erreur lors de la vérification de disponibilité:', error);
+            alert('Erreur lors de la vérification de disponibilité du médecin.');
+            if (callback) {
+                callback(true); // Permettre la soumission en cas d'erreur
+            }
+        }
+    });
+}
+
+// Fonction pour afficher le statut de disponibilité du médecin
+function displayDoctorAvailability(availability) {
+    const statusDiv = $('#doctorAvailabilityStatus');
+    
+    if (availability.available) {
+        statusDiv.html(`
+            <div class="alert alert-success">
+                <i class="fa fa-check-circle"></i>
+                <strong>Disponible</strong> - ${availability.slots_remaining} créneau(s) restant(s) aujourd'hui
+                <br><small>Horaire: ${availability.work_hours.start} - ${availability.work_hours.end}</small>
+            </div>
+        `);
+    } else {
+        statusDiv.html(`
+            <div class="alert alert-warning">
+                <i class="fa fa-exclamation-triangle"></i>
+                <strong>Attention:</strong> ${availability.reason}
+                <br><small>Consultations aujourd'hui: ${availability.current_consultations}/${availability.daily_quota}</small>
+            </div>
+        `);
+    }
+    
+    statusDiv.show();
+}
+
+// Fonction pour soumettre le formulaire de consultation
+function submitConsultationForm() {
+    var formData = {
+        'id_patient':  $('#id_val').val(),
+        // Constantes numériques : virgule -> point avant l'envoi (tâche 36,
+        // étape 3). La tension (« 12/8 ») n'est pas un décimal : telle quelle.
+        'temperature': vitaleNombre('#temperature'),
+        'tension': $('#tension').val(),
+        'poids': vitaleNombre('#poids'),
+        'taille': vitaleNombre('#taille'),
+        'pouls': vitaleNombre('#pouls'),
+        'saturation': vitaleNombre('#saturation'),
+        'frequence_respiratoire': vitaleNombre('#frequence_respiratoire'),
+        'etat_general': $('#etat_general').val(),
+        'niveau_urgence': $('#niveau_urgence').val(),
+        'num': $('#num_fiche').val(),
+        'medecin':$('#medecin').val(),
+        // Service de soins (tâche 66, §1) : contrôlé côté backend, qui refuse
+        // toute valeur hors du périmètre de la société connectée.
+        'service_soin': $('#service_soin').val(),
+        'niveau_douleur': $('#niveau_douleur').val(),
+        // `infirmiere` n'est PLUS envoyée : le champ a été retiré du formulaire.
+        // L'affectation à une infirmière relève de la prescription, pas de
+        // l'accueil/triage.
+        'date': $('#date').val(),
+        // Tâche 31 / lot 4 : motif obligatoire. `consultation_id` est
+        // FACULTATIF depuis la tâche 143 : s'il est fourni, le passage rejoint
+        // cette consultation ; sinon le serveur en crée une si le service diffère.
+        'motif_id': $('#motif_passage').val(),
+        // PLAINTE PRINCIPALE DU PASSAGE (tâche 116, §1) : elle part avec la
+        // venue, et le serveur l'enregistre sur CE passage.
+        'plainte': $('#plainte_passage').val() || '',
+        'consultation_id': $('input[name=consult_ouverte]:checked').val() || ''
+    };
+    console.log(formData)
+   
+    $.ajax({
+        type: 'POST',
+        url: '{% url "centremedical:insertdata" %}',
+        data: JSON.stringify(formData),
+        contentType: 'application/json',
+        headers: {
+            'X-CSRFToken': $('.modal-body input[name="csrfmiddlewaretoken"]').val()
+        },
+        success: function(response) {
+            console.log('------affiche message')
+           console.log(response.message)
+           if(response.message){
+           swal("Valider !", response.message, "success");
+            
+              
+              setTimeout(function() {
+                 location.reload();
+            }, 1000); 
+              
+              $('input').each(function() {
+                $(this).val('');
+            });
+            $(this).data('submitted', false); //  // Réinitialise le formulaire
+           }else{
+              // Titre neutre : ce bloc reçoit TOUTES les erreurs du serveur,
+              // pas seulement un doublon de consultation.
+              swal("Enregistrement refusé", response.error, "warning");
+           }
+           
+           
+        },
+        error: function(xhr, status, error) {
+            $(this).data('submitted', false);
+            //alert('Une erreur est survenue : ' + xhr.responseJSON.error);
+        }
+    });
+}
+
+// ========== GESTION DES RÉSERVATIONS EN LIGNE ==========
+
+let currentReservationId = null;
+
+// Écouter les changements de sélection du médecin
+$('#medecin').on('change', function() {
+    const selectedDoctorId = $(this).val();
+    if (selectedDoctorId) {
+        checkDoctorAvailability(selectedDoctorId);
+    } else {
+        $('#doctorAvailabilityStatus').hide();
+    }
+});
+
+// Charger les réservations en attente au chargement de la page
+$(document).ready(function() {
+    updateReservationCount();
+});
+
+// Charger les réservations quand la modale s'ouvre
+$('#reservationsModal').on('show.bs.modal', function (e) {
+    loadPendingReservations();
+});
+
+// Fonction pour mettre à jour le compteur de réservations
+function updateReservationCount() {
+    $.ajax({
+        url: '{% url "centremedical:get_pending_reservations" %}',
+        type: 'GET',
+        success: function(response) {
+            console.log('Réponse compteur réservations:', response);
+            if (response.success) {
+                $('#reservationCount').text(response.count);
+                if (response.count > 0) {
+                    $('#reservationCount').show();
+                } else {
+                    $('#reservationCount').hide();
+                }
+                if (response.message) {
+                    console.log('Message:', response.message);
+                }
+            } else {
+                console.error('Erreur dans la réponse:', response.error);
+            }
+        },
+        error: function(xhr, status, error) {
+            console.error('Erreur AJAX lors de la récupération du compteur:', error);
+            console.error('Status:', status);
+            console.error('Response:', xhr.responseText);
+            $('#reservationCount').text('!');
+            $('#reservationCount').show();
+        }
+    });
+}
+
+// Fonction pour charger les réservations en attente
+function loadPendingReservations() {
+    $('#reservationsLoading').show();
+    $('#reservationsContent').hide();
+    
+    $.ajax({
+        url: '{% url "centremedical:get_pending_reservations" %}',
+        type: 'GET',
+        success: function(response) {
+            $('#reservationsLoading').hide();
+            $('#reservationsContent').show();
+            
+            if (response.success) {
+                const tbody = $('#reservationsTableBody');
+                tbody.empty();
+                
+                if (response.reservations.length === 0) {
+                    $('#reservationsTable').hide();
+                    $('#noReservations').show();
+                } else {
+                    $('#reservationsTable').show();
+                    $('#noReservations').hide();
+                    
+                    response.reservations.forEach(function(reservation) {
+                        const row = `
+                            <tr>
+                                <td>${reservation.created_at}</td>
+                                <td><strong>${reservation.nom}</strong></td>
+                                <td>${reservation.telephone}</td>
+                                <td>${reservation.email || '-'}</td>
+                                <td><small>${reservation.motif.substring(0, 50)}${reservation.motif.length > 50 ? '...' : ''}</small></td>
+                                <td>${reservation.specialite || '-'}</td>
+                                <td>${reservation.medecin || '-'}</td>
+                                <td>${reservation.date_souhaitee}</td>
+                                <td>
+                                    <button class="btn btn-sm btn-success" onclick="showConfirmModal(${reservation.id}, '${reservation.nom}', '${reservation.telephone}')">
+                                        <i class="fa fa-check"></i> Confirmer
+                                    </button>
+                                    <button class="btn btn-sm btn-danger" onclick="showCancelModal(${reservation.id})">
+                                        <i class="fa fa-times"></i> Annuler
+                                    </button>
+                                </td>
+                            </tr>
+                        `;
+                        tbody.append(row);
+                    });
+                }
+                
+                // Mettre à jour le compteur
+                $('#reservationCount').text(response.count);
+            }
+        },
+        error: function(xhr, status, error) {
+            $('#reservationsLoading').hide();
+            $('#reservationsContent').show();
+            $.toast({
+                heading: 'Erreur',
+                text: 'Impossible de charger les réservations',
+                position: 'top-right',
+                loaderBg: '#ff6849',
+                icon: 'error',
+                hideAfter: 3500
+            });
+        }
+    });
+}
+
+// Afficher la modale de confirmation
+function showConfirmModal(reservationId, nom, telephone) {
+    currentReservationId = reservationId;
+    $('#confirmReservationDetails').html(`
+        <p><strong>Nom:</strong> ${nom}</p>
+        <p><strong>Téléphone:</strong> ${telephone}</p>
+        <p class="text-muted">Cette action va créer un patient et une consultation.</p>
+    `);
+    $('#confirmReservationModal').modal('show');
+}
+
+// Afficher la modale d'annulation
+function showCancelModal(reservationId) {
+    currentReservationId = reservationId;
+    $('#cancelNotes').val('');
+    $('#cancelReservationModal').modal('show');
+}
+
+// Confirmer une réservation
+$('#btnConfirmReservation').click(function() {
+    console.log('Bouton Confirmer cliqué, ID réservation:', currentReservationId);
+    if (!currentReservationId) {
+        console.error('Aucun ID de réservation défini');
+        return;
+    }
+    
+    const btn = $(this);
+    btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Confirmation...');
+    
+    $.ajax({
+        url: '{% url "centremedical:confirm_reservation" %}',
+        type: 'POST',
+        data: {
+            'reservation_id': currentReservationId,
+            'csrfmiddlewaretoken': '{{ csrf_token }}'
+        },
+        success: function(response) {
+            if (response.success) {
+                $('#confirmReservationModal').modal('hide');
+                
+                $.toast({
+                    heading: 'Succès',
+                    text: response.message + '<br>Patient: ' + response.patient_nom + '<br>Fiche: ' + response.numfiche,
+                    position: 'top-right',
+                    loaderBg: '#1cc88a',
+                    icon: 'success',
+                    hideAfter: 5000
+                });
+                
+                // Recharger les réservations et la page
+                loadPendingReservations();
+                setTimeout(function() {
+                    location.reload();
+                }, 2000);
+            } else {
+                $.toast({
+                    heading: 'Erreur',
+                    text: response.error,
+                    position: 'top-right',
+                    loaderBg: '#ff6849',
+                    icon: 'error',
+                    hideAfter: 3500
+                });
+            }
+        },
+        error: function(xhr, status, error) {
+            $.toast({
+                heading: 'Erreur',
+                text: 'Une erreur est survenue lors de la confirmation',
+                position: 'top-right',
+                loaderBg: '#ff6849',
+                icon: 'error',
+                hideAfter: 3500
+            });
+        },
+        complete: function() {
+            btn.prop('disabled', false).html('<i class="fa fa-check"></i> Confirmer');
+        }
+    });
+});
+
+// Annuler une réservation
+$('#btnCancelReservation').click(function() {
+    if (!currentReservationId) return;
+    
+    const btn = $(this);
+    const notes = $('#cancelNotes').val();
+    
+    btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Annulation...');
+    
+    $.ajax({
+        url: '{% url "centremedical:cancel_reservation" %}',
+        type: 'POST',
+        data: {
+            'reservation_id': currentReservationId,
+            'notes': notes,
+            'csrfmiddlewaretoken': '{{ csrf_token }}'
+        },
+        success: function(response) {
+            if (response.success) {
+                $('#cancelReservationModal').modal('hide');
+                
+                $.toast({
+                    heading: 'Succès',
+                    text: response.message,
+                    position: 'top-right',
+                    loaderBg: '#1cc88a',
+                    icon: 'success',
+                    hideAfter: 3500
+                });
+                
+                loadPendingReservations();
+            } else {
+                $.toast({
+                    heading: 'Erreur',
+                    text: response.error,
+                    position: 'top-right',
+                    loaderBg: '#ff6849',
+                    icon: 'error',
+                    hideAfter: 3500
+                });
+            }
+        },
+        error: function(xhr, status, error) {
+            $.toast({
+                heading: 'Erreur',
+                text: 'Une erreur est survenue lors de l\'annulation',
+                position: 'top-right',
+                loaderBg: '#ff6849',
+                icon: 'error',
+                hideAfter: 3500
+            });
+        },
+        complete: function() {
+            btn.prop('disabled', false).html('<i class="fa fa-times"></i> Annuler la réservation');
+        }
+    });
+});
+
+// ===== RÉINITIALISATION DU FORMULAIRE SIGNES VITAUX / AFFECTATION =========
+//
+// LE BOUTON ANNULE LA SAISIE, il ne vide pas le dossier. On restaure l'état
+// EXACT du formulaire au moment où la modale a été préparée pour ce patient :
+// constantes préremplies, médecin, service, motif, consultations ouvertes déjà
+// chargées. Seules les informations saisies, sélectionnées ou cochées DEPUIS
+// l'ouverture sont annulées.
+var etatInitialVitaux = null;
+
+function capturerEtatInitialVitaux() {
+    var $m = $('#myModal');
+    etatInitialVitaux = {
+        temperature: $m.find('#temperature').val() || '',
+        tension: $m.find('#tension').val() || '',
+        pouls: $m.find('#pouls').val() || '',
+        saturation: $m.find('#saturation').val() || '',
+        frequence_respiratoire: $m.find('#frequence_respiratoire').val() || '',
+        poids: $m.find('#poids').val() || '',
+        taille: $m.find('#taille').val() || '',
+        etat_general: $m.find('#etat_general').val() || '',
+        plainte_passage: $m.find('#plainte_passage').val() || '',
+        motif_reorientation: $m.find('#motif_reorientation').val() || '',
+        niveau_douleur: $m.find('#niveau_douleur').val() || '',
+        niveau_urgence: $m.find('#niveau_urgence').val() || 'FAIBLE',
+        service_soin: $m.find('#service_soin').val() || '',
+        medecin: $m.find('#medecin').val() || '',
+        motif_passage: $m.find('#motif_passage').val() || '',
+        consultation_id: $m.find('#consultation_id').val() || '',
+        consult_ouverte: $m.find('input[name=consult_ouverte]:checked').val() || '',
+        bloc_ouvert_visible: !$m.find('#blocConsultationsOuvertes').hasClass('d-none')
+    };
+}
+
+$(document).on('click', '.btn-reinitialiser-vitaux', function () {
+    if (!etatInitialVitaux) { return; }
+    var $m = $('#myModal');
+    var etat = etatInitialVitaux;
+
+    $m.find('#temperature').val(etat.temperature);
+    $m.find('#tension').val(etat.tension);
+    $m.find('#pouls').val(etat.pouls);
+    $m.find('#saturation').val(etat.saturation);
+    $m.find('#frequence_respiratoire').val(etat.frequence_respiratoire);
+    $m.find('#poids').val(etat.poids);
+    $m.find('#taille').val(etat.taille);
+    $m.find('#etat_general').val(etat.etat_general);
+    $m.find('#plainte_passage').val(etat.plainte_passage);
+    $m.find('#motif_reorientation').val(etat.motif_reorientation);
+    $m.find('#niveau_douleur').val(etat.niveau_douleur);
+    $m.find('#niveau_urgence').val(etat.niveau_urgence);
+    $m.find('#service_soin').val(etat.service_soin);
+    $m.find('#medecin').val(etat.medecin);
+    $m.find('#consultation_id').val(etat.consultation_id);
+
+    // Consultation de référence : on RESTAURE la sélection initiale ; la liste
+    // chargée reste intacte et visible.
+    $m.find('input[name=consult_ouverte]').prop('checked', false);
+    if (etat.consult_ouverte) {
+        $m.find('input[name=consult_ouverte][value="' + etat.consult_ouverte + '"]').prop('checked', true);
+    }
+    $m.find('#blocConsultationsOuvertes').toggleClass('d-none', !etat.bloc_ouvert_visible);
+
+    $m.find('#niveau_urgence, #niveau_douleur, #service_soin, #medecin').trigger('change');
+
+    // Motifs : rechargés pour le service RESTAURÉ, puis choix initial remis.
+    var serviceId = etat.service_soin;
+    $.getJSON('{% url "centremedical:motifs_passage" %}',
+              serviceId ? {service_id: serviceId} : {}, function (d) {
+        var h = '<option value="">— Choisir un motif —</option>';
+        $.each(d.motifs || [], function (i, m) {
+            h += '<option value="' + m.id + '">' + m.designation + '</option>';
+        });
+        $m.find('#motif_passage').html(h).val(etat.motif_passage).trigger('change');
+    });
+    $m.find('#temperature').focus();
+});
+
+ </script>
+
+ 
+
+<div class="modal fade" id="modalVoirPatient" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="fa fa-search"></i> Informations du patient (lecture seule)</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Fermer"><span>&times;</span></button>
+      </div>
+      <div class="modal-body">
+        <div class="row small">
+          <div class="col-md-4 mb-2"><strong>N° dossier :</strong> <span id="vpNumero">—</span></div>
+          <div class="col-md-4 mb-2"><strong>Nom :</strong> <span id="vpNom">—</span></div>
+          <div class="col-md-4 mb-2"><strong>Sexe :</strong> <span id="vpSexe">—</span></div>
+          <div class="col-md-4 mb-2"><strong>Date de naissance :</strong> <span id="vpDateNaiss">—</span></div>
+          <div class="col-md-4 mb-2"><strong>Âge :</strong> <span id="vpAge">—</span></div>
+          <div class="col-md-4 mb-2"><strong>État civil :</strong> <span id="vpEtatCivil">—</span></div>
+          <div class="col-md-4 mb-2"><strong>Nationalité :</strong> <span id="vpNationalite">—</span></div>
+          <div class="col-md-4 mb-2"><strong>Profession :</strong> <span id="vpProfession">—</span></div>
+          <div class="col-md-4 mb-2"><strong>Groupe sanguin :</strong> <span id="vpGroupe">—</span></div>
+          <div class="col-md-4 mb-2"><strong>Catégorie :</strong> <span id="vpCategorie">—</span></div>
+          <div class="col-md-4 mb-2"><strong>Service de soins :</strong> <span id="vpService">—</span></div>
+          <div class="col-md-4 mb-2"><strong>Téléphone :</strong> <span id="vpTel">—</span></div>
+          <div class="col-md-8 mb-2"><strong>Adresse :</strong> <span id="vpAdresse">—</span></div>
+          <div class="col-md-4 mb-2"><strong>Date d'enregistrement :</strong> <span id="vpDateEnreg">—</span></div>
+          <div class="col-12 mb-2"><strong>Plainte principale :</strong> <span id="vpPlainte">—</span></div>
+        </div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">Fermer</button></div>
+    </div>
+  </div>
+</div>
+<div class="modal fade" id="modalVenueReception" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="fa fa-sign-in"></i> Nouvelle venue — Réception</h5>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Fermer"><span>&times;</span></button>
+      </div>
+      <div class="modal-body">
+        <div id="vrMsg" class="alert alert-danger d-none"></div>
+        <div class="border rounded bg-light p-3 mb-3">
+          <div class="row small">
+            <div class="col-md-3"><strong>Patient :</strong> <span id="vrPatientNom">—</span></div>
+            <div class="col-md-3"><strong>N° dossier :</strong> <span id="vrPatientId">—</span></div>
+            <div class="col-md-3"><strong>Date de naissance :</strong> <span id="vrPatientDate">—</span></div>
+            <div class="col-md-3"><strong>Âge :</strong> <span id="vrPatientAge">—</span></div>
+          </div>
+          <div class="small mt-2"><strong>Date et heure d'arrivée :</strong> <span id="vrDateHeure">—</span></div>
+          <input type="hidden" id="vrPatientIdInput">
+        </div>
+        <div class="form-row">
+          <div class="form-group col-md-6">
+            <label for="vrService">Service de soins demandé *</label>
+            <select id="vrService" class="form-control">
+              <option value="">— Sélectionner —</option>
+              {% for s in service_soins %}<option value="{{ s.id }}">{{ s.designation }}</option>{% endfor %}
+            </select>
+          </div>
+          <div class="form-group col-md-6">
+            <label for="vrMotif">Motif de la venue *</label>
+            <select id="vrMotif" class="form-control"><option value="">— Sélectionner le service d'abord —</option></select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group col-md-6">
+            <label>Rattacher à une consultation existante (facultatif)</label>
+            <input type="hidden" id="vrConsultation" value="">
+            <input type="text" id="vrConsultationSearch" class="form-control form-control-sm mb-1" placeholder="Rechercher une consultation (service, date, motif)…">
+            <div id="vrConsultationsList" class="list-group small" style="max-height:170px;overflow:auto;"><div class="text-muted">Aucune consultation ouverte.</div></div>
+          </div>
+          <div class="form-group col-md-6">
+            <label for="vrPlainte">Plainte principale</label>
+            <textarea id="vrPlainte" class="form-control" rows="2" maxlength="2000"></textarea>
+          </div>
+        </div>
+        <div class="small text-muted">Les signes vitaux et l'affectation au médecin ou à l'infirmier sont réservés au triage.</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
+        <button type="button" class="btn btn-primary" id="btnEnregistrerVenueReception"><i class="fa fa-save"></i> Enregistrer la venue</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  window.choisirConsultationReception = function (input) {
+    var jq = window.jQuery;
+    if (!jq) { return; }
+    jq('.vr-consult-card').removeClass('active');
+    jq('.vr-consult-card input[type="checkbox"]').not(input).prop('checked', false);
+    if (input.checked) {
+      jq(input).closest('.vr-consult-card').addClass('active');
+      jq('#vrConsultation').val(input.value);
+    } else {
+      jq('#vrConsultation').val('');
+    }
+  };
+  function init() {
+    if (!window.jQuery) { return; }
+    var $ = jQuery;
+    function ageDepuisDate(txt) {
+      if (!txt) { return '—'; }
+      var d = new Date(txt);
+      if (isNaN(d.getTime())) { return '—'; }
+      var now = new Date();
+      var a = now.getFullYear() - d.getFullYear();
+      var m = now.getMonth() - d.getMonth();
+      if (m < 0 || (m === 0 && now.getDate() < d.getDate())) { a--; }
+      return a >= 0 ? (a + ' ans') : '—';
+    }
+    function nowStr() {
+      var d = new Date();
+      function p(n) { return n < 10 ? '0' + n : '' + n; }
+      return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    }
+    $(document).on('click', '.btn-venue-reception', function () {
+      var b = this;
+      $('#vrMsg').addClass('d-none').text('');
+      $('#vrPatientIdInput').val(b.dataset.patientId);
+      $('#vrPatientNom').text(b.dataset.patientNom || '—');
+      $('#vrPatientId').text('#' + (b.dataset.patientId || '—'));
+      $('#vrPatientDate').text(b.dataset.patientDate || '—');
+      $('#vrPatientAge').text(ageDepuisDate(b.dataset.patientDate));
+      $('#vrDateHeure').text(nowStr());
+      $('#vrService').val(''); $('#vrMotif').html('<option value="">— Sélectionner le service d\'abord —</option>');
+      $('#vrPlainte').val('');
+      $('#vrConsultation').val('');
+      $('#vrConsultationSearch').val('');
+      var $c = $('#vrConsultationsList'); $c.html('<div class="text-muted">Chargement…</div>');
+      $.getJSON('{% url "centremedical:consultations_ouvertes" %}', {patient_id: b.dataset.patientId}, function (d) {
+        var liste = d.consultations || [];
+        if (!liste.length) { $c.html('<div class="text-muted">Aucune consultation ouverte.</div>'); return; }
+        var h = '';
+        $.each(liste, function (i, c) {
+          var texte = (c.numero || ('#' + c.id)) + ' — ' + (c.debut || '') + ' — ' + (c.service_soin || '—') + ' — ' + (c.passage_motif || c.motif_initial || '');
+          h += '<label class="list-group-item list-group-item-action vr-consult-card" data-search="' + $('<div>').text(texte).html().toLowerCase() + '" style="cursor:pointer;">';
+          h += '<input type="checkbox" value="' + c.id + '" onchange="choisirConsultationReception(this);" style="margin-right:6px;"> ';
+          h += '<strong>' + (c.numero || ('#' + c.id)) + '</strong> — ' + (c.debut || '') + ' — ' + (c.service_soin || '—');
+          h += '<div class="small text-muted">' + (c.type_consultation || '') + ' · Motif : ' + (c.passage_motif || c.motif_initial || '—') + '</div></label>';
+        });
+        $c.html(h);
+      });
+      $('#vrConsultationSearch').off('input').on('input', function () {
+        var q = $(this).val().toLowerCase().trim();
+        $('.vr-consult-card').each(function () {
+          var ok = !q || $(this).attr('data-search').indexOf(q) !== -1;
+          $(this).toggleClass('d-none', !ok);
+        });
+      });
+      $('#modalVenueReception').modal('show');
+    });
+    $(document).on('change', '#vrService', function () {
+      var sid = $(this).val();
+      var $m = $('#vrMotif'); $m.html('<option value="">— Chargement… —</option>');
+      $.getJSON('{% url "centremedical:motifs_passage" %}', sid ? {service_id: sid} : {}, function (d) {
+        var h = '<option value="">— Choisir un motif —</option>';
+        $.each(d.motifs || [], function (i, m) { h += '<option value="' + m.id + '">' + m.designation + '</option>'; });
+        $m.html(h);
+      });
+    });
+    $(document).on('click', '#btnEnregistrerVenueReception', function () {
+      var $btn = $(this), $msg = $('#vrMsg');
+      var payload = {
+        patient_id: $('#vrPatientIdInput').val(),
+        service_soin: $('#vrService').val(),
+        motif_id: $('#vrMotif').val(),
+        plainte: $('#vrPlainte').val(),
+        consultation_id: $('#vrConsultation').val() || null
+      };
+      if (!payload.service_soin || !payload.motif_id) {
+        $msg.removeClass('d-none').text('Choisissez le service et le motif de la venue.'); return;
+      }
+      $btn.prop('disabled', true);
+      $.ajax({
+        url: '{% url "centremedical:passage_reception_creer" %}',
+        type: 'POST', contentType: 'application/json',
+        headers: {'X-CSRFToken': $('input[name="csrfmiddlewaretoken"]').first().val()},
+        data: JSON.stringify(payload)
+      }).done(function (d) {
+        if (!d.ok) { $msg.removeClass('d-none').text(d.error || 'Enregistrement impossible.'); return; }
+        $('#modalVenueReception').modal('hide');
+        alert(d.message || 'Venue enregistrée.');
+        window.location.reload();
+      }).fail(function (xhr) {
+        var e = xhr.responseJSON && xhr.responseJSON.error;
+        $msg.removeClass('d-none').text(e || 'Erreur lors de l\'enregistrement.');
+      }).always(function () { $btn.prop('disabled', false); });
+    });
+  }
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); }
+  else { setTimeout(init, 50); }
+})();
+</script>
+
+{% endblock %}

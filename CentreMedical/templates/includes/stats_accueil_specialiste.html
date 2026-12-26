@@ -1,0 +1,139 @@
+{% comment %}Cartes de l'accueil pour un MÉDECIN SPÉCIALISTE (tâche 99, §2).
+
+Elles portent sur les EXAMENS confiés au praticien connecté, jamais sur les
+décisions d'hospitalisation ou de sortie : un spécialiste d'imagerie saisit des
+résultats, il ne déclare pas l'état d'un patient.
+
+Le serveur filtre sur `ExamEffectuez.specialiste` — le prescripteur
+(`ExamEffectuez.user`) peut être un autre utilisateur, et n'est jamais confondu
+avec le responsable. Le gabarit ne filtre rien lui-même.
+
+« Patients à examiner » ouvre au clic la liste des examens encore demandés de
+chaque patient (data-stat-type="patients_a_examiner", main.html).{% endcomment %}
+                  <div class="row">
+
+                      <!-- Examens du jour -->
+                      <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-primary shadow h-100 py-2 stats-card"
+                               data-stat-type="examens_du_jour"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">Examens du jour
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{examens_du_jour|default:0}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-primary" role="progressbar"
+                                                          style="width: {{ examens_du_jour|default:0 }}%" aria-valuenow="{{ examens_du_jour|default:0 }}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-calendar-day fa-2x text-primary"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Total patients à examiner -->
+                      <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-warning shadow h-100 py-2 stats-card"
+                               data-stat-type="patients_a_examiner"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">Patients à examiner
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{patients_a_examiner|default:0}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-warning" role="progressbar"
+                                                          style="width: {{ patients_a_examiner|default:0 }}%" aria-valuenow="{{ patients_a_examiner|default:0 }}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-users fa-2x text-warning"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Examens demandés -->
+                      <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-info shadow h-100 py-2 stats-card"
+                               data-stat-type="examens_demandes"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Examens demandés
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{examens_demandes|default:0}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-info" role="progressbar"
+                                                          style="width: {{ examens_demandes|default:0 }}%" aria-valuenow="{{ examens_demandes|default:0 }}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-file-medical fa-2x text-info"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Examens réalisés -->
+                      <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-success shadow h-100 py-2 stats-card"
+                               data-stat-type="examens_realises"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Examens réalisés
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{examens_realises|default:0}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-success" role="progressbar"
+                                                          style="width: {{ examens_realises|default:0 }}%" aria-valuenow="{{ examens_realises|default:0 }}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-check-circle fa-2x text-success"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                  </div>

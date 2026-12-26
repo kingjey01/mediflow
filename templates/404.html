@@ -1,0 +1,15 @@
+{% extends 'erreurs/base_erreur.html' %}
+
+{% block titre %}Page introuvable{% endblock %}
+{% block code %}404{% endblock %}
+{% block entete %}Page introuvable{% endblock %}
+{% block explication %}
+    L'adresse demandée ne correspond à aucune page de l'application. Elle a pu être
+    modifiée, ou le lien que vous avez suivi n'est plus valide.
+{% endblock %}
+{% block action_sup %}
+    <a class="bouton secondaire" href="javascript:history.back()">Revenir en arrière</a>
+{% endblock %}
+{% block aide %}
+    <div class="aide">Si vous êtes arrivé ici depuis un bouton de l'application, signalez-le : c'est un lien à corriger.</div>
+{% endblock %}

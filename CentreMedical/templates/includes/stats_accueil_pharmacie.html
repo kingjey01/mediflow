@@ -1,0 +1,499 @@
+{% comment %}ACCUEIL PHARMACIE — TÂCHE 131.
+
+MÊME PAGE D'ACCUEIL QUE TOUS LES PROFILS : `accueil_stats.contexte_accueil`
+choisit ce bloc lorsque le poste ACTIF est PHARMACIE, exactement comme il
+choisit celui du médecin ou du spécialiste. Les indicateurs viennent de
+`CentreMedical/pharmacie_stats.py` — les mêmes fonctions que les listes
+détaillées : le chiffre et le détail ne peuvent pas diverger.
+
+Chaque carte porte `data-stat-type="pharm_<clé>"` : le clic est traité par le
+mécanisme COMMUN de `main.html` (`#statDataModal` + `get_stat_data`), sans
+fenêtre ni page supplémentaires.
+{% endcomment %}
+<div class="pharm-accueil">
+
+    <div class="mb-3">
+        <h6 class="font-weight-bold text-primary text-uppercase mb-2">
+            <i class="fas fa-boxes"></i> État du stock
+        </h6>
+        <div class="row">
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-primary shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_stock_total"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">Total produits</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.stock_total }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-success shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_stock_disponibles"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Disponibles</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.stock_disponibles }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-warning shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_stock_alerte"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">En alerte</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.stock_alerte }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-danger shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_stock_rupture"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-danger text-uppercase mb-1">En rupture</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.stock_rupture }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-info shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_stock_valeur"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Valeur du stock</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.stock_valeur }} USD</div>
+                        <div class="small text-muted mt-1">
+                            {{ indicateurs.stock_valeur_cdf }} CDF
+                        </div>
+                        <div class="small text-muted">
+                            Taux appliqué : 1 USD = {{ indicateurs.taux_change }} CDF
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-success shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_stock_vente"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Valeur de vente du stock</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">
+                            {{ indicateurs.stock_valeur_vente_usd }} USD
+                        </div>
+                        <div class="small text-muted mt-1">
+                            {{ indicateurs.stock_valeur_vente_cdf }} CDF
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="mb-3">
+        <h6 class="font-weight-bold text-primary text-uppercase mb-2">
+            <i class="fas fa-cash-register"></i> Ventes
+        </h6>
+        <div class="row">
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-success shadow h-100 py-2 stats-card" data-stat-type="pharm_ventes_internes_jour"
+                     style="cursor:pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Ventes internes — jour</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.ventes_internes_jour_usd }} USD</div>
+                        <div class="small text-muted mt-1">{{ indicateurs.ventes_internes_jour_cdf }} CDF</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-info shadow h-100 py-2 stats-card" data-stat-type="pharm_ventes_externes_jour"
+                     style="cursor:pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Ventes externes — jour</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.ventes_externes_jour_usd }} USD</div>
+                        <div class="small text-muted mt-1">{{ indicateurs.ventes_externes_jour_cdf }} CDF</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-success shadow h-100 py-2 stats-card" data-stat-type="pharm_ventes_internes_mois"
+                     style="cursor:pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Ventes internes — mois</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.ventes_internes_mois_usd }} USD</div>
+                        <div class="small text-muted mt-1">{{ indicateurs.ventes_internes_mois_cdf }} CDF</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-info shadow h-100 py-2 stats-card" data-stat-type="pharm_ventes_externes_mois"
+                     style="cursor:pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Ventes externes — mois</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.ventes_externes_mois_usd }} USD</div>
+                        <div class="small text-muted mt-1">{{ indicateurs.ventes_externes_mois_cdf }} CDF</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="mb-3">
+        <h6 class="font-weight-bold text-primary text-uppercase mb-2">
+            <i class="fas fa-exchange-alt"></i> Mouvements
+        </h6>
+        <div class="row">
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-success shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_mvt_entrees_jour"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Entrées du jour</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.mvt_entrees_jour }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-danger shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_mvt_sorties_jour"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-danger text-uppercase mb-1">Sorties du jour</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.mvt_sorties_jour }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-success shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_mvt_entrees_mois"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Entrées du mois</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.mvt_entrees_mois }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-danger shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_mvt_sorties_mois"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-danger text-uppercase mb-1">Sorties du mois</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.mvt_sorties_mois }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-primary shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_mvt_entrees_commande"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">Par commande</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.mvt_entrees_commande }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-secondary shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_mvt_entrees_directes"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-secondary text-uppercase mb-1">Directes</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.mvt_entrees_directes }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="mb-3">
+        <h6 class="font-weight-bold text-primary text-uppercase mb-2">
+            <i class="fas fa-hourglass-half"></i> Péremptions et prescriptions
+        </h6>
+        <div class="row">
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-warning shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_exp_30"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">Expirent sous 30 j</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.exp_30 }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-warning shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_exp_60"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">Expirent sous 60 j</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.exp_60 }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-danger shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_exp_perimes"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-danger text-uppercase mb-1">Lots périmés</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.exp_perimes }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-secondary shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_ord_attente"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-secondary text-uppercase mb-1">Ordonnances en attente</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.ord_attente }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-warning shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_ord_partielle"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">Partiellement délivrées</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.ord_partielle }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-success shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_ord_entiere"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Entièrement délivrées</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.ord_entiere }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="mb-3">
+        <h6 class="font-weight-bold text-primary text-uppercase mb-2">
+            <i class="fas fa-truck"></i> Approvisionnements
+        </h6>
+        <div class="row">
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-secondary shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_cmd_attente"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-secondary text-uppercase mb-1">En attente</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.cmd_attente }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-warning shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_cmd_partielle"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">Partiellement reçues</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.cmd_partielle }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-success shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_cmd_entiere"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Entièrement reçues</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.cmd_entiere }}</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-info shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_cmd_montant_mois"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Montant du mois</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.cmd_montant_mois }} USD</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-info shadow h-100 py-2 stats-card"
+                     data-stat-type="pharm_ord_restant"
+                     style="cursor: pointer; transition: transform 0.2s ease;">
+                    <div class="card-body">
+                        <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Restant à délivrer</div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">{{ indicateurs.ord_restant }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col-xl-8 mb-4">
+            <div class="card shadow h-100">
+                <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                    <h6 class="m-0 font-weight-bold text-primary">Évolution des entrées et sorties</h6>
+                    <select id="pharmPeriode" class="form-control form-control-sm" style="width:auto;">
+                        <option value="7">7 derniers jours</option>
+                        <option value="30" selected>30 derniers jours</option>
+                    </select>
+                </div>
+                <div class="card-body">
+                    <canvas id="chartMouvements" height="110"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-xl-4 mb-4">
+            <div class="card shadow h-100">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Répartition des produits</h6>
+                </div>
+                <div class="card-body">
+                    <canvas id="chartRepartition" height="180"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{ serie_7|json_script:"pharmSerie7" }}
+{{ serie_30|json_script:"pharmSerie30" }}
+{{ repartition|json_script:"pharmRepartition" }}
+<script>
+// TÂCHE 131 — les graphiques sont initialisés au CHARGEMENT de la fenêtre :
+// ils s'exécutent donc après Chart.js, chargé plus bas par `main.html`.
+// Aucun framework supplémentaire, aucune page dédiée.
+window.addEventListener('load', function () {
+    var SERIES = {
+        7: JSON.parse(document.getElementById('pharmSerie7').textContent),
+        30: JSON.parse(document.getElementById('pharmSerie30').textContent)
+    };
+    var REPARTITION = JSON.parse(
+        document.getElementById('pharmRepartition').textContent);
+    if (typeof Chart === 'undefined') { return; }
+
+    var chartMvt = null;
+    function dessinerMouvements(jours) {
+        var serie = SERIES[jours] || SERIES[30];
+        var contexte = document.getElementById('chartMouvements');
+        if (!contexte) { return; }
+        if (chartMvt) { chartMvt.destroy(); }
+        chartMvt = new Chart(contexte, {
+            type: 'line',
+            data: {
+                labels: serie.labels,
+                datasets: [
+                    {label: 'Entrées', data: serie.entrees,
+                     borderColor: '#1cc88a', backgroundColor: 'rgba(28,200,138,.15)',
+                     fill: true, borderWidth: 2, pointRadius: 0},
+                    {label: 'Sorties', data: serie.sorties,
+                     borderColor: '#e74a3b', backgroundColor: 'rgba(231,74,59,.12)',
+                     fill: true, borderWidth: 2, pointRadius: 0}
+                ]
+            },
+            options: {responsive: true, maintainAspectRatio: false,
+                      scales: {yAxes: [{ticks: {beginAtZero: true}}]}}
+        });
+    }
+    dessinerMouvements(30);
+    var selecteur = document.getElementById('pharmPeriode');
+    if (selecteur) {
+        selecteur.addEventListener('change', function () {
+            dessinerMouvements(parseInt(this.value, 10));
+        });
+    }
+
+    var contexteRep = document.getElementById('chartRepartition');
+    if (contexteRep) {
+        new Chart(contexteRep, {
+            type: 'doughnut',
+            data: {
+                labels: ['Disponibles', 'En alerte', 'En rupture'],
+                datasets: [{
+                    data: [REPARTITION.disponibles, REPARTITION.alerte,
+                           REPARTITION.rupture],
+                    backgroundColor: ['#1cc88a', '#f6c23e', '#e74a3b']
+                }]
+            },
+            options: {responsive: true, maintainAspectRatio: false,
+                      legend: {position: 'bottom'}}
+        });
+    }
+});
+</script>
+
+{% comment %}TÂCHE 147 — ALERTES DE PÉREMPTION PAR LOT.
+Chaque ligne est un LOT : produit, numéro, date réelle, quantité restante et
+agence. Un lot épuisé n'apparaît pas ; un lot périmé n'est jamais proposé aux
+sorties FEFO.{% endcomment %}
+<div class="row mt-3">
+    <div class="col-lg-6">
+        <div class="card border-left-warning shadow mb-4">
+            <div class="card-header py-2">
+                <h6 class="m-0 font-weight-bold text-warning">
+                    <i class="fas fa-clock"></i> Alertes de péremption (5 jours)
+                </h6>
+            </div>
+            <div class="card-body p-2">
+                {% if alertes_peremption %}
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered mb-0">
+                        <thead class="thead-light"><tr>
+                            <th>Produit</th><th>Lot</th><th>Péremption</th>
+                            <th class="text-right">Disponible</th><th>Agence</th>
+                        </tr></thead>
+                        <tbody>
+                        {% for lot in alertes_peremption %}
+                        <tr>
+                            <td>{{ lot.article.designation|default:'—' }}</td>
+                            <td>{{ lot.numero_lot|default:'—' }}</td>
+                            <td>{{ lot.date_expiration|date:'d/m/Y' }}</td>
+                            <td class="text-right">{{ lot.quantite_disponible }}</td>
+                            <td>{{ lot.sirccussal.designation|default:'—' }}</td>
+                        </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}<p class="text-muted mb-0">Aucun lot n'arrive à expiration dans les cinq jours.</p>{% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card border-left-danger shadow mb-4">
+            <div class="card-header py-2">
+                <h6 class="m-0 font-weight-bold text-danger">
+                    <i class="fas fa-exclamation-triangle"></i> Produits périmés
+                </h6>
+            </div>
+            <div class="card-body p-2">
+                {% if produits_perimes %}
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered mb-0">
+                        <thead class="thead-light"><tr>
+                            <th>Produit</th><th>Lot</th><th>Péremption</th>
+                            <th class="text-right">Restant</th><th>Agence</th>
+                        </tr></thead>
+                        <tbody>
+                        {% for lot in produits_perimes %}
+                        <tr class="table-danger">
+                            <td>{{ lot.article.designation|default:'—' }}</td>
+                            <td>{{ lot.numero_lot|default:'—' }}</td>
+                            <td>{{ lot.date_expiration|date:'d/m/Y' }}</td>
+                            <td class="text-right">{{ lot.quantite_disponible }}</td>
+                            <td>{{ lot.sirccussal.designation|default:'—' }}</td>
+                        </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}<p class="text-muted mb-0">Aucun lot périmé avec une quantité restante.</p>{% endif %}
+            </div>
+        </div>
+    </div>
+</div>

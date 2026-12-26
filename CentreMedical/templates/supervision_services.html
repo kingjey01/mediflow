@@ -1,0 +1,101 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block title %}
+<h3><i class="fas fa-chart-pie text-primary"></i> Supervision des services</h3>
+<ol class="breadcrumb" style="background: transparent">
+    <li class="breadcrumb-item"><a href="{% url 'gestionstock:home' %}"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+    <li class="breadcrumb-item">Contrôle</li>
+    <li class="breadcrumb-item active">Supervision des services</li>
+</ol>
+{% endblock %}
+
+{% block style %}
+{{ block.super }}
+{% include 'includes/labo_stats_style.html' %}
+<style>
+    .supervision-onglets { flex-wrap: wrap; }
+    @media print {
+        .supervision-no-print, .main-sidebar, .main-header, .main-footer,
+        .topbar, .supervision-onglets { display: none !important; }
+        #content-wrapper { margin-left: 0 !important; }
+        .tab-pane { display: block !important; opacity: 1 !important; }
+        .tab-pane:not(.active) { display: none !important; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<script>window.__supervisionServices = true;</script>
+<div class="col-12">
+    <div class="d-flex justify-content-between align-items-center mb-2 supervision-no-print">
+        <div class="small text-muted">
+            Lecture seule — tableaux de bord des services, sans accès aux
+            interfaces opérationnelles.
+        </div>
+        <button type="button" class="btn btn-outline-danger btn-sm" onclick="window.print()">
+            <i class="fa fa-print"></i> Imprimer
+        </button>
+    </div>
+
+    <ul class="nav nav-tabs supervision-onglets mb-3" role="tablist">
+        <li class="nav-item"><a class="nav-link {% if not onglet_laboratoire and onglet_courant == 'pharmacie' %}active{% endif %}" data-toggle="tab" href="#sup-pharmacie" role="tab">Pharmacie</a></li>
+        <li class="nav-item"><a class="nav-link {% if onglet_laboratoire %}active{% endif %}" data-toggle="tab" href="#sup-laboratoire" role="tab">Laboratoire</a></li>
+        <li class="nav-item"><a class="nav-link {% if onglet_courant == 'imagerie' %}active{% endif %}" data-toggle="tab" href="#sup-imagerie" role="tab">Imagerie</a></li>
+        <li class="nav-item"><a class="nav-link {% if onglet_courant == 'reception' %}active{% endif %}" data-toggle="tab" href="#sup-reception" role="tab">Réception</a></li>
+        <li class="nav-item"><a class="nav-link {% if onglet_courant == 'triage' %}active{% endif %}" data-toggle="tab" href="#sup-triage" role="tab">Triage</a></li>
+        <li class="nav-item"><a class="nav-link {% if onglet_courant == 'pec' %}active{% endif %}" data-toggle="tab" href="#sup-pec" role="tab">Prise en charge</a></li>
+    </ul>
+
+    <div class="tab-content">
+        <div class="tab-pane fade {% if not onglet_laboratoire and onglet_courant == 'pharmacie' %}show active{% endif %}" id="sup-pharmacie" role="tabpanel">
+            {{ pharmacie_html|safe }}
+        </div>
+        <div class="tab-pane fade {% if onglet_laboratoire %}show active{% endif %}" id="sup-laboratoire" role="tabpanel">
+            {% comment %}TABLEAU DE BORD RÉEL DU LABORATOIRE — le MÊME gabarit
+            que `labo_stats.html`, avec ses filtres, cartes, graphiques,
+            DataTables, listes de détail et impression. Aucune reproduction.{% endcomment %}
+            {% include 'includes/labo_stats_contenu.html' %}
+        </div>
+        <div class="tab-pane fade {% if onglet_courant == 'imagerie' %}show active{% endif %}" id="sup-imagerie" role="tabpanel">
+            {{ imagerie_html|safe }}
+        </div>
+        <div class="tab-pane fade {% if onglet_courant == 'reception' %}show active{% endif %}" id="sup-reception" role="tabpanel">
+            {{ reception_html|safe }}
+        </div>
+        <div class="tab-pane fade {% if onglet_courant == 'triage' %}show active{% endif %}" id="sup-triage" role="tabpanel">
+            {{ triage_html|safe }}
+        </div>
+        <div class="tab-pane fade {% if onglet_courant == 'pec' %}show active{% endif %}" id="sup-pec" role="tabpanel">
+            {{ pec_html|safe }}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+{{ block.super }}
+{% include 'includes/labo_stats_scripts.html' %}
+<script>
+$(function () {
+    // Le tableau de bord laboratoire est le MÊME composant que dans l'espace
+    // Laboratoire : ses scripts (DataTables et graphiques) sont inclus avec
+    // lui. Ici, on ne fait que replacer l'utilisateur sur le bon onglet après
+    // un rechargement dû à un clic de carte ou à un filtre.
+    var params = new URLSearchParams(window.location.search);
+    var onglet = params.get('onglet');
+    if (params.get('detail') || onglet === 'laboratoire') {
+        $('.supervision-onglets a[href="#sup-laboratoire"]').tab('show');
+    } else if (onglet && $('#sup-' + onglet).length) {
+        $('.supervision-onglets a[href="#sup-' + onglet + '"]').tab('show');
+    }
+    // Chart.js dimensionne le canvas à l'affichage : un onglet masqué au
+    // chargement donnerait une largeur nulle. On redemande un redimensionnement
+    // dès que l'onglet devient visible.
+    $('.supervision-onglets a[data-toggle="tab"][href="#sup-laboratoire"]')
+        .on('shown.bs.tab', function () {
+            window.dispatchEvent(new Event('resize'));
+        });
+});
+</script>
+{% endblock %}

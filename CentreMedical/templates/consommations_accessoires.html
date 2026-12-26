@@ -1,0 +1,449 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block style %}
+{{ block.super }}
+<style>
+    /* Actions sur UNE ligne, sans empilement ni largeur excessive. */
+    #consoTable td:last-child, #consoTable th:last-child {
+        white-space: nowrap;
+    }
+    #consoTable .conso-actions {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: .25rem;
+    }
+</style>
+{% endblock %}
+
+{% block title %}
+<h3>Consommations de la Prise en charge</h3>
+<ol class="breadcrumb" style="background: transparent">
+    <li class="breadcrumb-item"><a href="{% url 'gestionstock:home' %}"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+    <li class="breadcrumb-item"><a href="{% url 'centremedical:pharmatie' %}">Pharmacie</a></li>
+    <li class="breadcrumb-item active">Consommations Prise en charge</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+{% comment %}TÂCHE 145, ÉTAPE 7 — INTERFACE AUTONOME DE SUIVI.
+Les utilisations sont enregistrées depuis la Prise en charge ; cette page les
+CONSULTE. Aucune quantité n'est modifiée et aucune sortie de stock n'est faite
+ici : le mouvement `CONS` a déjà été écrit à l'enregistrement.{% endcomment %}
+<div class="container-fluid">
+    <input type="hidden" id="consoCsrf" value="{{ csrf_token }}">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+        <h4 class="mb-2"><i class="fas fa-medkit text-primary"></i> Consommations de la Prise en charge</h4>
+        <div class="mb-2">
+            <a href="{% url 'centremedical:pharmatie' %}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left"></i> Retour Pharmacie
+            </a>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-body">
+            <div class="form-row align-items-end mb-3">
+                <div class="col-12 col-md-3">
+                    <label class="small mb-1" for="consoJour">Bilan journalier</label>
+                    <input type="date" id="consoJour" class="form-control">
+                </div>
+                <div class="col-12 col-md-3">
+                    <label class="small mb-1" for="consoMois">Bilan mensuel</label>
+                    <input type="month" id="consoMois" class="form-control"
+                           value="{% now 'Y-m' %}">
+                </div>
+                <div class="col-12 col-md-3">
+                    <button type="button" id="consoStatsRafraichir" class="btn btn-primary">
+                        <i class="fas fa-sync"></i> Actualiser
+                    </button>
+                </div>
+            </div>
+            <div class="row text-center mb-3" id="consoResume"></div>
+            <div class="mb-2 d-flex justify-content-end">
+                <button type="button" id="consoValiderSelection"
+                        class="btn btn-success btn-sm d-none">
+                    <i class="fas fa-check-double"></i> Valider les consommations sélectionnées
+                </button>
+            </div>
+            <div class="table-responsive">
+                <table id="consoTable" class="table table-bordered table-striped"
+                       style="width:100%">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                            <th style="width:34px"><input type="checkbox" id="consoSelectAll" title="Tout sélectionner"></th>
+                            <th>Date</th>
+                            <th>Référence</th>
+                            <th>Produit</th>
+                            <th>Conditionnement</th>
+                            <th class="text-right">Déclarée</th>
+                            <th class="text-right">Sortie</th>
+                            <th>Patient / Consultation-Local</th>
+                            <th>Catégorie du patient</th>
+                            <th>Médecin prescripteur</th>
+                            <th>Déclaré par</th>
+                            <th>Statut</th>
+                            <th style="width:150px">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+            <div class="table-responsive mt-3">
+                <table class="table table-sm table-bordered conso-stat-table" style="width:100%">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Produit (période)</th>
+                            <th class="text-right">Quantité déclarée</th>
+                            <th class="text-right">Quantité sortie</th>
+                            <th class="text-right">Utilisations</th>
+                        </tr>
+                    </thead>
+                    <tbody id="consoProduitsTable"></tbody>
+                </table>
+            </div>
+            <div class="row mt-3">
+                <div class="col-md-6">
+                    <h6 class="font-weight-bold">Par agent</h6>
+                    <table class="table table-sm table-bordered conso-stat-table">
+                        <thead class="thead-light"><tr>
+                            <th>Agent</th>
+                            <th class="text-right">Déclarée</th>
+                            <th class="text-right">Sortie</th>
+                            <th class="text-right">Utilisations</th>
+                        </tr></thead>
+                        <tbody id="consoAgentsTable"></tbody>
+                    </table>
+                </div>
+                <div class="col-md-6">
+                    <h6 class="font-weight-bold">Par agence</h6>
+                    <table class="table table-sm table-bordered conso-stat-table">
+                        <thead class="thead-light"><tr>
+                            <th>Agence</th>
+                            <th class="text-right">Déclarée</th>
+                            <th class="text-right">Sortie</th>
+                            <th class="text-right">Utilisations</th>
+                        </tr></thead>
+                        <tbody id="consoAgencesTable"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="row mt-3">
+                <div class="col-md-6">
+                    <h6 class="font-weight-bold">Par patient</h6>
+                    <table class="table table-sm table-bordered conso-stat-table">
+                        <thead class="thead-light"><tr>
+                            <th>Patient</th>
+                            <th class="text-right">Déclarée</th>
+                            <th class="text-right">Sortie</th>
+                            <th class="text-right">Utilisations</th>
+                        </tr></thead>
+                        <tbody id="consoPatientsTable"></tbody>
+                    </table>
+                </div>
+                <div class="col-md-6">
+                    <h6 class="font-weight-bold">Par jour</h6>
+                    <table class="table table-sm table-bordered conso-stat-table">
+                        <thead class="thead-light"><tr>
+                            <th>Jour</th>
+                            <th class="text-right">Déclarée</th>
+                            <th class="text-right">Sortie</th>
+                            <th class="text-right">Utilisations</th>
+                        </tr></thead>
+                        <tbody id="consoJoursTable"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="refusConsoModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-times-circle"></i> Refuser la sortie</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="refusConsoId">
+                <p class="mb-2" id="refusConsoInfo"></p>
+                <div class="form-group">
+                    <label for="refusConsoMotif">Motif du refus *</label>
+                    <textarea id="refusConsoMotif" class="form-control" rows="2" maxlength="250"></textarea>
+                </div>
+                <div id="refusConsoMsg" class="small text-danger"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-danger" id="refusConsoValider">Refuser</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+window.__consoPeutValider = {{ peut_valider|yesno:"true,false" }};
+if (window.__consoPeutValider) {
+    $('#consoValiderSelection').removeClass('d-none');
+}
+function consoEsc(t){ return $('<div>').text(t == null ? '' : t).html(); }
+function consoStatutBadge(code, libelle){
+    var classe = code === 'VALIDEE' ? 'badge-success'
+               : code === 'REFUSEE' ? 'badge-danger'
+               : 'badge-warning';
+    return '<span class="badge ' + classe + '">' + consoEsc(libelle) + '</span>';
+}
+var consoTable = null;
+$(function () {
+    function rechargerConso() {
+        if (consoTable) { consoTable.ajax.reload(null, false); }
+        chargerConsoStats();
+    }
+    function csrf(){ return $('#consoCsrf').val(); }
+
+    if ($.fn.DataTable && $('#consoTable').length) {
+        consoTable = $('#consoTable').DataTable({
+            ajax: {url: '{% url "centremedical:consommations_accessoires" %}',
+                   dataSrc: 'data'},
+            columns: [
+                {data: null, orderable: false, render: function (d, t, r) {
+                    if (!window.__consoPeutValider || r.statut !== 'EN_ATTENTE') {
+                        return '';
+                    }
+                    return '<input type="checkbox" class="conso-check" value="' + r.id + '">';
+                }},
+                {data: 'date'},
+                {data: 'reference'},
+                {data: 'produit'},
+                {data: 'emballage'},
+                {data: 'quantite', className: 'text-right'},
+                {data: 'quantite_sortie', className: 'text-right',
+                 render: function (d) { return d == null ? '—' : d; }},
+                {data: 'patient_ou_consultation_local'},
+                {data: 'patient_categorie'},
+                {data: 'medecin_prescripteur'},
+                {data: 'agent'},
+                {data: 'statut', render: function (d, t, r) {
+                    return consoStatutBadge(d, r.statut_libelle);
+                }},
+                {data: null, orderable: false, render: function (d, t, r) {
+                    if (!window.__consoPeutValider) { return ''; }
+                    if (r.statut === 'EN_ATTENTE') {
+                        return '<div class="conso-actions">'
+                             + '<button type="button" class="btn btn-sm btn-primary btn-valider-conso mr-1"'
+                             + ' data-id="' + r.id + '"'
+                             + ' data-produit="' + consoEsc(r.produit) + '"'
+                             + ' data-quantite="' + r.quantite + '">'
+                             + '<i class="fas fa-check"></i> Valider</button>'
+                             + '<button type="button" class="btn btn-sm btn-outline-danger btn-refuser-conso"'
+                             + ' data-id="' + r.id + '"'
+                             + ' data-produit="' + consoEsc(r.produit) + '"'
+                             + ' data-quantite="' + r.quantite + '">'
+                             + '<i class="fas fa-times"></i></button>'
+                             + '</div>';
+                    }
+                    if (r.statut === 'VALIDEE') {
+                        return '<small class="text-muted">' + consoEsc(r.validee_par)
+                             + ' — ' + consoEsc(r.date_validation) + '</small>';
+                    }
+                    return '<small class="text-danger">' + consoEsc(r.motif_refus) + '</small>';
+                }}
+            ],
+            order: [[1, 'desc']],
+            pageLength: 25,
+            language: {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'}
+        });
+    }
+
+    function chargerConsoStats() {
+        $.getJSON('{% url "centremedical:consommations_accessoires_stats" %}',
+                  {jour: $('#consoJour').val(), mois: $('#consoMois').val()},
+                  function (d) {
+            if (d.error) {
+                $('#consoResume').html('<div class="col-12 text-danger">'
+                    + consoEsc(d.error) + '</div>');
+                return;
+            }
+            var total = d.total || {};
+            var produits = d.par_produit || [];
+            $('#consoResume').html(
+                '<div class="col-2"><div class="border rounded p-2"><div class="h5 mb-0">'
+                + (total.utilisations || 0) + '</div><small>Utilisations</small></div></div>'
+                + '<div class="col-2"><div class="border rounded p-2"><div class="h5 mb-0">'
+                + (total.quantite_declaree || 0) + '</div><small>Qté déclarée</small></div></div>'
+                + '<div class="col-2"><div class="border rounded p-2"><div class="h5 mb-0">'
+                + (total.quantite_sortie || 0) + '</div><small>Qté sortie</small></div></div>'
+                + '<div class="col-2"><div class="border rounded p-2"><div class="h5 mb-0">'
+                + (total.en_attente || 0) + '</div><small>En attente</small></div></div>'
+                + '<div class="col-2"><div class="border rounded p-2"><div class="h5 mb-0">'
+                + (total.validees || 0) + '</div><small>Validées</small></div></div>'
+                + '<div class="col-2"><div class="border rounded p-2"><div class="h5 mb-0">'
+                + (total.refusees || 0) + '</div><small>Refusées</small></div></div>'
+            );
+            var h = '';
+            $.each(produits, function (_, p) {
+                h += '<tr><td>' + consoEsc(p.produit) + '</td>'
+                   + '<td class="text-right">' + consoEsc(p.quantite_declaree) + '</td>'
+                   + '<td class="text-right">' + consoEsc(p.quantite_sortie) + '</td>'
+                   + '<td class="text-right">' + consoEsc(p.utilisations) + '</td></tr>';
+            });
+            $('#consoProduitsTable').html(h);
+
+            function lignesDetail(liste, cle) {
+                var html = '';
+                $.each(liste || [], function (_, l) {
+                    html += '<tr><td>' + consoEsc(l[cle]) + '</td>'
+                         + '<td class="text-right">' + consoEsc(l.quantite_declaree) + '</td>'
+                         + '<td class="text-right">' + consoEsc(l.quantite_sortie) + '</td>'
+                         + '<td class="text-right">' + consoEsc(l.utilisations) + '</td></tr>';
+                });
+                return html;
+            }
+            $('#consoAgentsTable').html(lignesDetail(d.par_agent, 'agent'));
+            $('#consoAgencesTable').html(lignesDetail(d.par_succursale, 'succursale'));
+            $('#consoPatientsTable').html(lignesDetail(d.par_patient, 'patient'));
+            $('#consoJoursTable').html(lignesDetail(d.par_jour, 'jour'));
+            initConsoStatTables();
+        });
+    }
+
+    // LES TABLEAUX DE SYNTHÈSE SONT AUSSI DES DATATABLES (règle générale).
+    // Ils sont reconstruits à chaque filtre : on détruit l'instance avant de
+    // la recréer, sinon DataTables lève « Cannot reinitialise DataTable ».
+    function initConsoStatTables() {
+        if (!$.fn.DataTable) { return; }
+        $('.conso-stat-table').each(function () {
+            if ($.fn.DataTable.isDataTable(this)) {
+                $(this).DataTable().destroy();
+            }
+            $(this).DataTable({
+                pageLength: 10,
+                lengthMenu: [[5, 10, 25, -1], [5, 10, 25, 'Tous']],
+                language: {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'},
+                autoWidth: false,
+                order: []
+            });
+        });
+    }
+
+    $('#consoStatsRafraichir').on('click', rechargerConso);
+
+    $('#consoSelectAll').on('change', function () {
+        $('.conso-check').prop('checked', $(this).is(':checked'));
+    });
+    $('#consoValiderSelection').on('click', function () {
+        var ids = $('.conso-check:checked').map(function () { return $(this).val(); }).get();
+        if (!ids.length) {
+            swal('Information', 'Sélectionnez au moins une consommation.', 'info');
+            return;
+        }
+        swal({
+            title: 'Valider les consommations sélectionnées ?',
+            text: ids.length + ' consommation(s) seront validées.',
+            type: 'warning', showCancelButton: true,
+            confirmButtonText: 'Valider', cancelButtonText: 'Annuler'
+        }, function (ok) {
+            if (!ok) { return; }
+            $.ajax({
+                url: '{% url "centremedical:consommations_valider_groupe" %}',
+                type: 'POST',
+                headers: {'X-CSRFToken': csrf(), 'X-Requested-With': 'XMLHttpRequest'},
+                contentType: 'application/json',
+                data: JSON.stringify({ids: ids}),
+                success: function (d) {
+                    if (!d || !d.ok) {
+                        swal('Erreur', (d && d.error) || 'Échec.', 'error');
+                        return;
+                    }
+                    var texte = d.message;
+                    if (d.erreurs && d.erreurs.length) {
+                        texte += '<br><br><strong>Non validées :</strong><br>'
+                              + d.erreurs.map(function (e) {
+                                    return '#' + e.id + ' — ' + consoEsc(e.error);
+                                }).join('<br>');
+                    }
+                    swal({title: 'Validation groupée', html: true, text: texte,
+                          type: d.erreurs.length ? 'warning' : 'success'});
+                    if (consoTable) { consoTable.ajax.reload(null, false); }
+                },
+                error: function (xhr) {
+                    swal('Erreur', (xhr.responseJSON && xhr.responseJSON.error)
+                         || "L'opération a échoué.", 'error');
+                }
+            });
+        });
+    });
+
+    $(document).on('click', '.btn-valider-conso', function () {
+        var id = $(this).data('id');
+        var produit = $(this).data('produit');
+        var quantite = $(this).data('quantite');
+        swal({
+            title: "Valider cette consommation ?",
+            text: "Produit : " + produit + " — quantité déclarée : " + quantite
+                + ". Le stock de l'agence sera déduit.",
+            type: "warning",
+            showCancelButton: true,
+            confirmButtonText: "Valider",
+            cancelButtonText: "Annuler"
+        }, function (ok) {
+            if (!ok) { return; }
+            $.ajax({
+                url: '{% url "centremedical:consommation_accessoire_valider" %}',
+                type: 'POST',
+                contentType: 'application/json',
+                headers: {'X-CSRFToken': csrf()},
+                data: JSON.stringify({id: id})
+            }).done(function (d) {
+                if (d && d.error) { swal('Refusé', d.error, 'error'); return; }
+                swal('Validée', d.message, 'success');
+                rechargerConso();
+            }).fail(function (xhr) {
+                var m = (xhr.responseJSON && xhr.responseJSON.error)
+                      || "La validation a échoué.";
+                swal('Refusé', m, 'error');
+            });
+        });
+    });
+
+    $(document).on('click', '.btn-refuser-conso', function () {
+        $('#refusConsoId').val($(this).data('id'));
+        $('#refusConsoInfo').text('Produit : ' + $(this).data('produit')
+            + ' — quantité déclarée : ' + $(this).data('quantite'));
+        $('#refusConsoMotif').val('');
+        $('#refusConsoMsg').text('');
+        $('#refusConsoModal').modal('show');
+    });
+    $('#refusConsoValider').on('click', function () {
+        var motif = $.trim($('#refusConsoMotif').val());
+        if (!motif) {
+            $('#refusConsoMsg').text("Indiquez le motif du refus.");
+            return;
+        }
+        $.ajax({
+            url: '{% url "centremedical:consommation_accessoire_refuser" %}',
+            type: 'POST',
+            contentType: 'application/json',
+            headers: {'X-CSRFToken': csrf()},
+            data: JSON.stringify({id: $('#refusConsoId').val(), motif: motif})
+        }).done(function (d) {
+            if (d && d.error) { $('#refusConsoMsg').text(d.error); return; }
+            $('#refusConsoModal').modal('hide');
+            rechargerConso();
+        }).fail(function (xhr) {
+            var m = (xhr.responseJSON && xhr.responseJSON.error)
+                  || "Le refus a échoué.";
+            $('#refusConsoMsg').text(m);
+        });
+    });
+
+    chargerConsoStats();
+});
+</script>
+{% endblock %}

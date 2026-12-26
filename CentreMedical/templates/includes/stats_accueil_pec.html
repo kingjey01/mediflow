@@ -1,0 +1,29 @@
+{% comment %}PRISE EN CHARGE (poste INFIRMIER) — indicateurs de prise en charge
+et de prestations. Les consommations gardent la distinction déclarée /
+en attente / validée.{% endcomment %}
+<div class="mb-3">
+    <h6 class="font-weight-bold text-primary text-uppercase mb-2">
+        <i class="fas fa-procedures"></i> Activité de prise en charge
+    </h6>
+    <div class="row">
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-primary shadow h-100 py-2 stats-card" data-stat-type="pec_patients_jour" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-primary text-uppercase mb-1">Patients pris en charge aujourd’hui</div><div class="h5 mb-0 font-weight-bold">{{ pec_patients_jour|default:0 }}</div><div class="small text-muted">Prescriptions affectées à une infirmière</div></div></div></div>
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-info shadow h-100 py-2 stats-card" data-stat-type="pec_en_cours" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-info text-uppercase mb-1">Prises en charge en cours</div><div class="h5 mb-0 font-weight-bold">{{ pec_en_cours|default:0 }}</div></div></div></div>
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-warning shadow h-100 py-2 stats-card" data-stat-type="pec_attente" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-warning text-uppercase mb-1">Patients en attente</div><div class="h5 mb-0 font-weight-bold">{{ pec_attente|default:0 }}</div></div></div></div>
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-success shadow h-100 py-2 stats-card" data-stat-type="pec_termines" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-success text-uppercase mb-1">Dossiers terminés aujourd’hui</div><div class="h5 mb-0 font-weight-bold">{{ pec_termines|default:0 }}</div></div></div></div>
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-danger shadow h-100 py-2 stats-card" data-stat-type="pec_incomplets" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-danger text-uppercase mb-1">Dossiers incomplets / à suivre</div><div class="h5 mb-0 font-weight-bold">{{ pec_incomplets|default:0 }}</div></div></div></div>
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-success shadow h-100 py-2 stats-card" data-stat-type="pec_prestations_jour" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-success text-uppercase mb-1">Prestations réalisées aujourd’hui</div><div class="h5 mb-0 font-weight-bold">{{ pec_prestations_jour|default:0 }}</div></div></div></div>
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-info shadow h-100 py-2 stats-card" data-stat-type="pec_prestations_categorie" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-info text-uppercase mb-1">Produits / catégories de prestations</div><div class="h5 mb-0 font-weight-bold">{{ pec_prestations_categorie|default:0 }}</div></div></div></div>
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-secondary shadow h-100 py-2 stats-card" data-stat-type="pec_activite_agent" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-secondary text-uppercase mb-1">Agents actifs</div><div class="h5 mb-0 font-weight-bold">{{ pec_activite_agent|default:0 }}</div></div></div></div>
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-info shadow h-100 py-2 stats-card" data-stat-type="pec_evolution" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-info text-uppercase mb-1">Évolution du mois</div><div class="h5 mb-0 font-weight-bold">{{ pec_evolution|default:0 }} jour(s)</div></div></div></div>
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-info shadow h-100 py-2 stats-card" data-stat-type="pec_evolution_mois" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-info text-uppercase mb-1">Évolution mensuelle</div><div class="h5 mb-0 font-weight-bold">{{ pec_evolution_mois|default:0 }} mois</div></div></div></div>
+    </div>
+</div>
+
+<div class="mb-3">
+    <h6 class="font-weight-bold text-primary text-uppercase mb-2">
+        <i class="fas fa-prescription-bottle"></i> Suivi des consommations
+    </h6>
+    <div class="row">
+        <div class="col-xl-3 col-md-6 mb-4"><div class="card border-left-warning shadow h-100 py-2 stats-card" data-stat-type="pec_consommations" style="cursor:pointer;"><div class="card-body"><div class="text-xs font-weight-bold text-warning text-uppercase mb-1">Déclarées / en attente / validées</div><div class="h5 mb-0 font-weight-bold">Consulter</div></div></div></div>
+    </div>
+</div>

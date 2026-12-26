@@ -1,0 +1,29 @@
+{% comment %}UNE PRESCRIPTION EN LECTURE SEULE — en-tête + ses lignes. Bloc
+PARTAGÉ par « Par patient » et « Historique par patient » (qui le rendent sous une
+carte patient) et par « Vue globale historique » (qui le rend à plat).
+
+Paramètre attendu : `g` — une entrée de `_groupes_suivi`.{% endcomment %}
+<div class="presc-bloc">
+    <div class="small text-muted mb-1">
+        Prescription n° {{ g.prescription.id }}
+        {% if g.prescription.date_prescription %}
+            — du {{ g.prescription.date_prescription|date:'d/m/Y à H:i' }}
+        {% endif %}
+        {% if g.medecin %} · Dr {{ g.medecin }}{% endif %}
+        {% comment %}ATTENTION — BRANCHEMENT MORT, CONSERVÉ TEL QUEL.
+        La clé `infirmiere` n'existe PAS dans le dictionnaire de `_groupes_suivi` :
+        le nom de l'infirmière ne s'est jamais affiché ici, alors que la tâche 53,
+        §7, demande explicitement de montrer « les mêmes informations que
+        l'infirmière ». Le chemin correct serait `g.prescription.infirmiere` —
+        l'objet est même déjà chargé par `select_related` dans les deux vues.
+        Corriger changerait l'affichage — hors du périmètre de la tâche 55, qui ne
+        touche qu'au filtrage. À trancher séparément.{% endcomment %}
+        {% if g.infirmiere %} · Infirmière : {{ g.infirmiere }}{% endif %}
+        {% if g.type_traitement %}
+        <span class="badge {% if g.type_traitement_exige_emplacement %}badge-warning{% else %}badge-info{% endif %} ml-1">{{ g.type_traitement }}</span>
+        {% endif %}
+    </div>
+    {% for l in g.lignes %}
+        {% include 'includes/suivi_ligne_lecture.html' with l=l %}
+    {% empty %}<div class="text-muted small">(prescription sans ligne)</div>{% endfor %}
+</div>

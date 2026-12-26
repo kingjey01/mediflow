@@ -1,0 +1,362 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block style %}
+{{ block.super }}
+<style>
+    /* AFFICHAGE COMPLET : aucun libellé n'est tronqué par une hauteur fixe ou
+       une ellipse. Une option longue passe à la ligne dans sa cellule. */
+    #optionsTable td, #optionsTable th { vertical-align: middle; }
+    #optionsTable td.opt-libelle { white-space: normal; word-break: break-word; }
+    #optionsTable thead th { white-space: nowrap; }
+    .opt-carte { border-left: 4px solid #4e73df; }
+</style>
+{% endblock %}
+
+{% block title %}
+<h3><i class="fas fa-list-check text-primary"></i> Options des antécédents</h3>
+<ol class="breadcrumb" style="background: transparent">
+    <li class="breadcrumb-item"><a href="{% url 'gestionstock:home' %}"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+    <li class="breadcrumb-item active">Options des antécédents</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+<div class="col-12">
+    <input type="hidden" id="optCsrf" value="{{ csrf_token }}">
+
+    <div class="alert alert-info">
+        <i class="fas fa-circle-info"></i>
+        Ces options sont les cases proposées au médecin dans l'étape
+        « Antécédents ». Une option désactivée reste dans l'historique mais
+        n'est plus proposée à la saisie.
+    </div>
+
+    {% if not champs %}
+    <div class="alert alert-warning">
+        <i class="fas fa-triangle-exclamation"></i>
+        Aucun champ « Antécédents » n'existe pour votre structure. Demandez à
+        l'administrateur de créer l'étape et son champ avant d'ajouter des
+        options.
+    </div>
+    {% endif %}
+
+    <div class="card shadow mb-4 opt-carte">
+        <div class="card-header py-2">
+            <h6 class="m-0 font-weight-bold text-primary" id="optFormTitre">
+                <i class="fas fa-plus-circle"></i> Nouvelle option
+            </h6>
+        </div>
+        <div class="card-body">
+            <input type="hidden" id="optId" value="">
+            <div class="form-row">
+                <div class="col-12 col-md-4 mb-3">
+                    <label class="small mb-1" for="optChamp">Champ d'antécédent <span class="text-danger">*</span></label>
+                    <select id="optChamp" class="form-control select2">
+                        {% for c in champs %}
+                        <option value="{{ c.id }}" {% if c.id == champ_defaut %}selected{% endif %}>
+                            {{ c.libelle }}{% if c.sirccussal %} — {{ c.sirccussal.designation }}{% endif %}
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <small class="text-muted">Choisissez la succursale concernée.</small>
+                </div>
+                <div class="col-12 col-md-5 mb-3">
+                    <label class="small mb-1" for="optLibelle">Libellé de l'option <span class="text-danger">*</span></label>
+                    <input type="text" id="optLibelle" class="form-control" maxlength="150"
+                           placeholder="Ex. : Diabète, Hypertension…">
+                </div>
+                <div class="col-6 col-md-1 mb-3">
+                    <label class="small mb-1" for="optOrdre">Ordre</label>
+                    <input type="number" id="optOrdre" class="form-control" min="0" step="1" value="0">
+                </div>
+                <div class="col-6 col-md-2 mb-3 d-flex align-items-end">
+                    <div class="custom-control custom-checkbox mb-2">
+                        <input type="checkbox" class="custom-control-input" id="optActif" checked>
+                        <label class="custom-control-label" for="optActif">Option active</label>
+                    </div>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap align-items-center">
+                <button type="button" id="optEnregistrer" class="btn btn-success mr-2 mb-2">
+                    <i class="fas fa-check"></i> Enregistrer
+                </button>
+                <button type="button" id="optAnnuler" class="btn btn-outline-secondary mb-2">
+                    <i class="fas fa-undo"></i> Annuler / Nouvelle
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-2 d-flex justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-table"></i> Options enregistrées
+            </h6>
+            <button type="button" id="optRafraichir" class="btn btn-sm btn-outline-primary">
+                <i class="fas fa-rotate"></i> Rafraîchir
+            </button>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table id="optionsTable" class="table table-bordered table-striped table-hover"
+                       style="width:100%">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                            <th>Libellé</th>
+                            <th>Actif</th>
+                            <th>Créé le</th>
+                            <th>Créé par</th>
+                            <th style="width:170px">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalVoirOption" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title"><i class="fas fa-eye"></i> Détail de l'option</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"
+                        data-bs-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <table class="table table-sm table-bordered mb-0">
+                    <tbody>
+                        <tr><th style="width:35%">Libellé</th><td id="voirOptLibelle" style="white-space:normal;word-break:break-word">—</td></tr>
+                        <tr><th>Champ</th><td id="voirOptChamp">—</td></tr>
+                        <tr><th>Succursale</th><td id="voirOptSuccursale">—</td></tr>
+                        <tr><th>Ordre</th><td id="voirOptOrdre">—</td></tr>
+                        <tr><th>Actif</th><td id="voirOptActif">—</td></tr>
+                        <tr><th>Créé le</th><td id="voirOptCreeLe">—</td></tr>
+                        <tr><th>Créé par</th><td id="voirOptCreePar">—</td></tr>
+                        <tr><th>Modifié le</th><td id="voirOptModifieLe">—</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal"
+                        data-bs-dismiss="modal">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+$(function () {
+    if (typeof initSelect2 === 'function') { initSelect2(); }
+
+    // Messages dans un MODAL : succès comme erreur, jamais à côté du bouton.
+    function message(texte, ok) {
+        if (!texte) { return; }
+        swal({
+            title: ok ? 'Succès' : 'Erreur',
+            text: texte,
+            type: ok ? 'success' : 'error',
+            confirmButtonText: 'Fermer'
+        });
+    }
+
+    function reinitialiser() {
+        $('#optId').val('');
+        $('#optLibelle').val('');
+        $('#optOrdre').val('0');
+        $('#optActif').prop('checked', true);
+        $('#optChamp').prop('disabled', false);
+        if ($('#optChamp').data('select2')) {
+            $('#optChamp').select2('destroy');
+        }
+        if (typeof initSelect2 === 'function') { initSelect2('#optChamp'); }
+        $('#optFormTitre').html('<i class="fas fa-plus-circle"></i> Nouvelle option');
+        message('', true);
+    }
+
+    var table = $('#optionsTable').DataTable({
+        processing: true,
+        serverSide: true,
+        ajax: {
+            url: '{% url "centremedical:antecedent_options_data" %}',
+            type: 'GET'
+        },
+        columns: [
+            {data: 'libelle', className: 'opt-libelle'},
+            {data: 'actif', className: 'text-center', render: function (v) {
+                return v ? '<span class="badge badge-success">Actif</span>'
+                         : '<span class="badge badge-secondary">Inactif</span>';
+            }},
+            {data: 'created_at'},
+            {data: 'created_by'},
+            {data: null, orderable: false, searchable: false, render: function (d, t, r) {
+                var bascule = r.actif
+                    ? '<button type="button" class="btn btn-sm btn-outline-secondary btn-basculer-option mr-1"'
+                      + ' data-id="' + r.id + '" title="Désactiver"><i class="fa fa-toggle-on"></i></button>'
+                    : '<button type="button" class="btn btn-sm btn-outline-success btn-basculer-option mr-1"'
+                      + ' data-id="' + r.id + '" title="Réactiver"><i class="fa fa-toggle-off"></i></button>';
+                return '<button type="button" class="btn btn-sm btn-outline-info btn-voir-option mr-1"'
+                     + ' data-id="' + r.id + '" title="Voir"><i class="fa fa-eye"></i></button>'
+                     + '<button type="button" class="btn btn-sm btn-warning btn-modifier-option mr-1"'
+                     + ' data-id="' + r.id + '" title="Modifier"><i class="fa fa-pen"></i></button>'
+                     + bascule
+                     + '<button type="button" class="btn btn-sm btn-outline-danger btn-supprimer-option"'
+                     + ' data-id="' + r.id + '" title="Supprimer"><i class="fa fa-trash"></i></button>';
+            }}
+        ],
+        order: [[0, 'asc']],
+        pageLength: 25,
+        lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'Tout']],
+        language: {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'}
+    });
+
+    $('#optRafraichir').on('click', function () { table.ajax.reload(null, false); });
+    $('#optAnnuler').on('click', reinitialiser);
+
+    // ── MODIFIER : les valeurs de la ligne remplissent le formulaire. ──────
+    $(document).on('click', '.btn-modifier-option', function () {
+        var id = $(this).data('id');
+        var ligne = table.rows().data().toArray().filter(function (r) {
+            return String(r.id) === String(id);
+        })[0];
+        if (!ligne) { return; }
+        $('#optId').val(ligne.id);
+        $('#optLibelle').val(ligne.libelle || '');
+        $('#optOrdre').val(ligne.ordre);
+        $('#optActif').prop('checked', !!ligne.actif);
+        // Le champ d'appartenance ne se déplace PAS depuis cette fenêtre : une
+        // option change de libellé, d'ordre ou d'état, pas de succursale.
+        $('#optChamp').val(String(ligne.champ_id));
+        $('#optChamp').prop('disabled', true);
+        if ($('#optChamp').data('select2')) {
+            $('#optChamp').select2('destroy');
+        }
+        if (typeof initSelect2 === 'function') { initSelect2('#optChamp'); }
+        $('#optFormTitre').html('<i class="fas fa-pen"></i> Modifier l\'option');
+        message('', true);
+        window.scrollTo({top: 0, behavior: 'smooth'});
+    });
+
+    // ── ENREGISTRER : création ou modification, validée par le serveur. ────
+    $('#optEnregistrer').on('click', function () {
+        var libelle = $.trim($('#optLibelle').val() || '');
+        if (!libelle) {
+            message("Le libellé de l'option est obligatoire.", false);
+            return;
+        }
+        var charge = {
+            option_id: $('#optId').val() || null,
+            champ_id: $('#optChamp').val(),
+            libelle: libelle,
+            ordre: $('#optOrdre').val() || 0,
+            actif: $('#optActif').is(':checked')
+        };
+        var $btn = $(this);
+        $btn.prop('disabled', true);
+        $.ajax({
+            url: '{% url "centremedical:antecedent_option_enregistrer" %}',
+            type: 'POST',
+            contentType: 'application/json',
+            headers: {'X-CSRFToken': $('#optCsrf').val()},
+            data: JSON.stringify(charge)
+        }).done(function (d) {
+            if (!d || d.ok === false) {
+                message((d && d.error) || "L'enregistrement a échoué.", false);
+                return;
+            }
+            var modifier = !!charge.option_id;
+            reinitialiser();
+            message(d.message || 'Enregistré.', true);
+            table.ajax.reload(null, false);
+            if (modifier) { /* la liste se rafraîchit, le formulaire est neuf */ }
+        }).fail(function (xhr) {
+            message((xhr.responseJSON && xhr.responseJSON.error)
+                    || "L'enregistrement a échoué.", false);
+        }).always(function () { $btn.prop('disabled', false); });
+    });
+
+    // ── VOIR : détail complet lu au serveur (aucune troncature). ───────────
+    $(document).on('click', '.btn-voir-option', function () {
+        var id = $(this).data('id');
+        $.getJSON('{% url "centremedical:antecedent_option_detail" 0 %}'
+                  .replace(/0\/?$/, id), function (d) {
+            if (!d || !d.ok) { return; }
+            var o = d.option;
+            $('#voirOptLibelle').text(o.libelle || '—');
+            $('#voirOptChamp').text(o.champ || '—');
+            $('#voirOptSuccursale').text(o.succursale || '—');
+            $('#voirOptOrdre').text(o.ordre);
+            $('#voirOptActif').text(o.actif ? 'Oui' : 'Non');
+            $('#voirOptCreeLe').text(o.created_at || '—');
+            $('#voirOptCreePar').text(o.created_by || '—');
+            $('#voirOptModifieLe').text(o.updated_at || '—');
+            $('#modalVoirOption').modal('show');
+        });
+    });
+
+    // ── DÉSACTIVER / RÉACTIVER : aucune perte d'historique. ───────────────
+    $(document).on('click', '.btn-basculer-option', function () {
+        var id = parseInt($(this).data('id'), 10);
+        var $btn = $(this);
+        $btn.prop('disabled', true);
+        $.ajax({
+            url: '{% url "centremedical:antecedent_option_basculer" %}',
+            type: 'POST',
+            contentType: 'application/json',
+            headers: {'X-CSRFToken': $('#optCsrf').val()},
+            data: JSON.stringify({id: id})
+        }).done(function (d) {
+            if (!d || d.ok === false) {
+                message((d && d.error) || "L'opération a échoué.", false);
+                return;
+            }
+            message(d.message || 'État modifié.', true);
+            table.ajax.reload(null, false);
+        }).fail(function (xhr) {
+            message((xhr.responseJSON && xhr.responseJSON.error)
+                    || "L'opération a échoué.", false);
+        }).always(function () { $btn.prop('disabled', false); });
+    });
+
+    // ── SUPPRIMER : seulement si l'option n'est utilisée nulle part. ──────
+    $(document).on('click', '.btn-supprimer-option', function () {
+        var id = parseInt($(this).data('id'), 10);
+        swal({
+            title: "Supprimer cet antécédent ?",
+            text: "La suppression est définitive et retire aussi les "
+                + "sélections historiques de cet antécédent.",
+            type: "warning",
+            showCancelButton: true,
+            confirmButtonColor: "#DD6B55",
+            confirmButtonText: "Supprimer",
+            cancelButtonText: "Annuler"
+        }, function (ok) {
+            if (!ok) { return; }
+            $.ajax({
+                url: '{% url "centremedical:antecedent_option_supprimer" %}',
+                type: 'POST',
+                contentType: 'application/json',
+                headers: {'X-CSRFToken': $('#optCsrf').val()},
+                data: JSON.stringify({id: id})
+            }).done(function (d) {
+                if (!d || d.ok === false) {
+                    message((d && d.error) || "La suppression a échoué.", false);
+                    return;
+                }
+                message(d.message || 'Option supprimée.', true);
+                table.ajax.reload(null, false);
+            }).fail(function (xhr) {
+                message((xhr.responseJSON && xhr.responseJSON.error)
+                        || "La suppression a échoué.", false);
+            });
+        });
+    });
+});
+</script>
+{% endblock %}

@@ -1,0 +1,102 @@
+{% comment %}Tableau des patients — partagé par les deux listes de l'écran
+Affectation (patients du jour / historique). Une seule définition : les deux
+onglets ont forcément les mêmes colonnes et les mêmes actions.
+
+Paramètres attendus :
+  patients  : le queryset à afficher (déjà filtré et trié par le backend)
+  table_id  : identifiant UNIQUE du tableau (DataTables en a besoin)
+  titre     : libellé de la carte
+
+Les boutons gardent la classe « sng » et leurs data-value : le comportement
+existant (signes vitaux, réorientation, historique) est inchangé.
+{% endcomment %}
+<div class="card shadow my-2">
+    <div class="card-header py-3">
+        <h6 class="m-0 font-weight-bold text-primary">{{ titre }}</h6>
+    </div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-bordered" id="{{ table_id }}" width="100%" cellspacing="0">
+                <thead>
+                    <tr>
+                        {% comment %}La DATE est la première colonne, comme sur tous
+                        les tableaux liés aux patients : c'est le premier repère de
+                        lecture, et il doit être au même endroit partout.{% endcomment %}
+                        <th>Date</th>
+                        <th>Heure</th>
+                        <th>Nom</th>
+                        <th>Sexe</th>
+                        <th>Catégorie du patient</th>
+                        <th>Téléphone</th>
+                        <th>Adresse</th>
+                        <th>action</th>
+                    </tr>
+                </thead>
+                <tfoot>
+                    <tr>
+                        {% comment %}La DATE est la première colonne, comme sur tous
+                        les tableaux liés aux patients : c'est le premier repère de
+                        lecture, et il doit être au même endroit partout.{% endcomment %}
+                        <th>Date</th>
+                        <th>Heure</th>
+                        <th>Nom</th>
+                        <th>Sexe</th>
+                        <th>Catégorie du patient</th>
+                        <th>Téléphone</th>
+                        <th>Adresse</th>
+                        <th>action</th>
+                    </tr>
+                </tfoot>
+                <tbody>
+                {% for i in patients %}
+                    <tr>
+                        {% comment %}« Reçu le / à » : la dernière VENUE du patient
+                        (un passage), avec repli sur sa date d'enregistrement —
+                        `Patient.date` n'est jamais réécrite, donc elle daterait sa
+                        première inscription pour toujours. En PREMIÈRE colonne :
+                        la date est le premier repère de lecture.{% endcomment %}
+                        {% with dp=i.dernier_passage %}
+                        <td data-order="{% if dp %}{{ dp.date_arrivee|date:'Y-m-d' }}{% else %}{{ i.date|date:'Y-m-d' }}{% endif %}">
+                            {% if dp %}{{ dp.date_arrivee|date:'d/m/Y' }}{% else %}{{ i.date|date:'d/m/Y'|default:'—' }}{% endif %}
+                        </td>
+                        <td>{% if dp and dp.heure_arrivee %}{{ dp.heure_arrivee|time:'H:i' }}{% else %}{{ i.heure_arrivee|time:'H:i'|default:'—' }}{% endif %}</td>
+                        {% endwith %}
+                        <td>{{ i.nom }}</td>
+                        <td>{{ i.sexe_libelle|default:"—" }}</td>
+                        {% comment %}TÂCHE 141 — LA COLONNE AFFICHE LA CATÉGORIE
+                        DU PATIENT, lue dans le référentiel
+                        (`Patient.categorie_malade`), et non le statut. Le statut
+                        reste intact dans le modèle et dans les traitements.{% endcomment %}
+                        <td>{% if i.categorie_malade %}{{ i.categorie_malade.designation }}{% else %}—{% endif %}</td>
+                        <td>{{ i.telephone }}</td>
+                        <td>{{ i.adresse_complete|default:'—' }}</td>
+                        <td class="text-nowrap actions-col">
+                            <div class="d-inline-flex flex-nowrap align-items-center" role="group" style="gap:.25rem; white-space:nowrap;">
+                                <button type="button" class="btn btn-primary btn-sm sng" id="{{ i.id }}" data-value="3" data-toggle="modal" data-target="#myModal">
+                                    <i class="fa fa-heartbeat"></i> Signes vitaux
+                                </button>
+                                {% if not sans_reorientation %}
+                                <button type="button" class="btn btn-dark btn-sm sng" id="{{ i.id }}" data-value="1" data-toggle="modal" data-target="#myModal">
+                                    <i class="fa fa-exchange"></i> Réorientation
+                                </button>
+                                {% endif %}
+                                <button type="button" class="btn btn-success btn-sm sng" id="{{ i.id }}" data-value="2" data-toggle="modal" data-target=".bd-example-modal-lg" data-index="i">
+                                    <i class="fa fa-history"></i> Historique
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                {% comment %}
+                Pas de ligne « aucune donnée » ici. DataTables (source DOM) mémorise
+                chaque ligne comme un TABLEAU indexé par position de cellule : une
+                seule <td colspan> laisse les colonnes suivantes sans valeur, et
+                DataTables affiche alors
+                « Requested unknown parameter '1' for row 0 ».
+                C'est `language.zeroRecords` qui porte le message d'absence.
+                {% endcomment %}
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

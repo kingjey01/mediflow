@@ -1,0 +1,498 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block style %}
+<link href="{% static 'assets/vendor_components/select2/dist/css/select2.min.css' %}" rel="stylesheet">
+{% endblock %}
+
+{% block title %}
+<h3>Gestion de la Caisse</h3>
+<ol class="breadcrumb" style="background: transparent">
+    <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+    <li class="breadcrumb-item active">Caisse</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="d-flex justify-content-end mb-2">
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'centremedical:facturation' %}">
+            <i class="fa fa-file-invoice-dollar"></i> Facturation centralisée
+        </a>
+    </div>
+    <!-- Navigation par onglets -->
+    <ul class="nav nav-tabs mb-4" id="caisseTab" role="tablist">
+        <li class="nav-item">
+            <a class="nav-link active" id="referentiel-tab" data-toggle="tab" href="#referentiel" role="tab">
+                <i class="fa fa-book"></i> Création Référentiel
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" id="entree-tab" data-toggle="tab" href="#entree" role="tab">
+                <i class="fa fa-arrow-down text-success"></i> Entrée Caisse
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" id="sortie-tab" data-toggle="tab" href="#sortie" role="tab">
+                <i class="fa fa-arrow-up text-danger"></i> Sortie Caisse
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" id="rapport-tab" data-toggle="tab" href="#rapport" role="tab">
+                <i class="fa fa-file-text"></i> Rapport
+            </a>
+        </li>
+    </ul>
+
+    <!-- Contenu des onglets -->
+    <div class="tab-content" id="caisseTabContent">
+        <!-- Onglet Création Référentiel -->
+        <div class="tab-pane fade show active" id="referentiel" role="tabpanel">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3 bg-primary text-white">
+                    <h6 class="m-0 font-weight-bold"><i class="fa fa-plus-circle"></i> Nouveau Référentiel</h6>
+                </div>
+                <div class="card-body">
+                    <form id="formReferentiel" method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="create_reference">
+                        <div class="row">
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label for="libele_ref">Libellé Référence *</label>
+                                    <input type="text" class="form-control" id="libele_ref" name="libele_ref" required placeholder="Ex: Consultation, Examen...">
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label for="nom_ref">Nom Référence</label>
+                                    <input type="text" class="form-control" id="nom_ref" name="nom_ref" placeholder="Nom descriptif">
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="form-group">
+                                    <label for="description_ref">Description</label>
+                                    <textarea class="form-control" id="description_ref" name="description_ref" rows="2" placeholder="Description détaillée"></textarea>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label for="consultation_ref">Consultation associée</label>
+                                    <select class="form-control select2" id="consultation_ref" name="consultation_ref">
+                                        <option value="">-- Aucune --</option>
+                                        {% for c in consultations %}
+                                        <option value="{{ c.id }}">{{ c.patient.nom }} - {{ c.created_at|date:"d/m/Y" }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label for="examen_ref">Examen associé</label>
+                                    <select class="form-control select2" id="examen_ref" name="examen_ref" style="width: 100%; min-width: 200px;">
+                                        <option value="">-- Sélectionner un examen --</option>
+                                        {% for e in examens %}
+                                        <option value="{{ e.id }}">{{ e.code }} - {{ e.patient.nom }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="form-group">
+                                    <label for="etat_besoin_ref">État de besoin associé</label>
+                                    <select class="form-control select2" id="etat_besoin_ref" name="etat_besoin_ref" style="width: 100%; min-width: 200px;">
+                                        <option value="">-- Sélectionner un état de besoin --</option>
+                                        {% for eb in etat_besoins %}
+                                        <option value="{{ eb.id }}">{{ eb.article.designation }} - {{ eb.created_at|date:"d/m/Y" }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> Enregistrer</button>
+                        <button type="reset" class="btn btn-secondary"><i class="fa fa-refresh"></i> Réinitialiser</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Liste des référentiels -->
+            <div class="card shadow">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Liste des Référentiels</h6>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-striped" id="tableReferentiel">
+                            <thead class="bg-primary text-white">
+                                <tr>
+                                    <th>#</th>
+                                    <th>Libellé</th>
+                                    <th>Nom</th>
+                                    <th>Description</th>
+                                    <th>Date Création</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for ref in references %}
+                                <tr>
+                                    <td>{{ ref.id }}</td>
+                                    <td>{{ ref.libele_ref }}</td>
+                                    <td>{{ ref.nom_ref|default:"-" }}</td>
+                                    <td>{{ ref.description_ref|truncatechars:30|default:"-" }}</td>
+                                    <td>{{ ref.created_at|date:"d/m/Y H:i" }}</td>
+                                    <td>
+                                        <button class="btn btn-sm btn-danger delete-ref" data-id="{{ ref.id }}">
+                                            <i class="fa fa-trash"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                                {% comment %}Pas de ligne <td colspan> : DataTables indexe
+                                chaque ligne par position de cellule, une cellule unique
+                                déclenche « Requested unknown parameter ». Le message
+                                vient de language.zeroRecords.{% endcomment %}
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Onglet Entrée Caisse -->
+        <div class="tab-pane fade" id="entree" role="tabpanel">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3 bg-success text-white">
+                    <h6 class="m-0 font-weight-bold"><i class="fa fa-arrow-down"></i> Nouvelle Entrée</h6>
+                </div>
+                <div class="card-body">
+                    <form id="formEntree" method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="entree_caisse">
+                        <input type="hidden" name="type_operation" value="ENTREE">
+                        <div class="row">
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label for="reference_entree">Référence</label>
+                                    <select class="form-control select2" id="reference_entree" name="reference">
+                                        <option value="">-- Sélectionner --</option>
+                                        {% for ref in references %}
+                                        <option value="{{ ref.id }}">{{ ref.libele_ref }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label for="patient_entree">Patient</label>
+                                    <select class="form-control select2" id="patient_entree" name="patient">
+                                        <option value="">-- Sélectionner --</option>
+                                        {% for p in patients %}
+                                        <option value="{{ p.id }}">{{ p.nom }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label for="libelle_entree">Libellé</label>
+                                    <input type="text" class="form-control" id="libelle_entree" name="libelle_consultation" placeholder="Description de l'opération">
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label for="montant_usd_entree">Montant USD *</label>
+                                    <input type="number" step="0.01" class="form-control" id="montant_usd_entree" name="montant_dollars" required placeholder="0.00">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label for="taux_entree">Taux du jour</label>
+                                    <input type="number" step="0.01" class="form-control" id="taux_entree" name="taux_jour" value="2800" placeholder="Taux USD/FC">
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label for="montant_fc_entree">Montant FC *</label>
+                                    <input type="number" step="0.01" class="form-control" id="montant_fc_entree" name="montant_francs" placeholder="0.00">
+                                </div>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-success"><i class="fa fa-plus"></i> Enregistrer Entrée</button>
+                        <button type="button" class="btn btn-secondary" onclick="location.reload()"><i class="fa fa-times"></i> Annuler</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Onglet Sortie Caisse -->
+        <div class="tab-pane fade" id="sortie" role="tabpanel">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3 bg-danger text-white">
+                    <h6 class="m-0 font-weight-bold"><i class="fa fa-arrow-up"></i> Nouvelle Sortie</h6>
+                </div>
+                <div class="card-body">
+                    <form id="formSortie" method="post">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="sortie_caisse">
+                        <input type="hidden" name="type_operation" value="SORTIE">
+                        <div class="row">
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label for="reference_sortie">Référence</label>
+                                    <select class="form-control select2" id="reference_sortie" name="reference">
+                                        <option value="">-- Sélectionner --</option>
+                                        {% for ref in references %}
+                                        <option value="{{ ref.id }}">{{ ref.libele_ref }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label for="libelle_sortie">Libellé / Motif *</label>
+                                    <input type="text" class="form-control" id="libelle_sortie" name="libelle_consultation" required placeholder="Motif de la sortie">
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label for="montant_usd_sortie">Montant USD *</label>
+                                    <input type="number" step="0.01" class="form-control" id="montant_usd_sortie" name="montant_dollars" required placeholder="0.00">
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label for="taux_sortie">Taux du jour</label>
+                                    <input type="number" step="0.01" class="form-control" id="taux_sortie" name="taux_jour" value="2800" placeholder="Taux USD/FC">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    <label for="montant_fc_sortie">Montant FC *</label>
+                                    <input type="number" step="0.01" class="form-control" id="montant_fc_sortie" name="montant_francs" placeholder="0.00">
+                                </div>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-danger"><i class="fa fa-minus"></i> Enregistrer Sortie</button>
+                        <button type="button" class="btn btn-secondary" onclick="location.reload()"><i class="fa fa-times"></i> Annuler</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Onglet Rapport -->
+        <div class="tab-pane fade" id="rapport" role="tabpanel">
+            <div class="card shadow mb-4">
+                <div class="card-header py-3 bg-info text-white">
+                    <h6 class="m-0 font-weight-bold"><i class="fa fa-filter"></i> Filtres</h6>
+                </div>
+                <div class="card-body">
+                    <form id="formRapport" class="row">
+                        <div class="col-md-3">
+                            <div class="form-group">
+                                <label for="date_debut">Date Début</label>
+                                <input type="date" class="form-control" id="date_debut" name="date_debut">
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="form-group">
+                                <label for="date_fin">Date Fin</label>
+                                <input type="date" class="form-control" id="date_fin" name="date_fin">
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="form-group">
+                                <label for="type_op">Type Opération</label>
+                                <select class="form-control" id="type_op" name="type_operation">
+                                    <option value="">Tous</option>
+                                    <option value="ENTREE">Entrées</option>
+                                    <option value="SORTIE">Sorties</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-3 d-flex align-items-end">
+                            <button type="button" class="btn btn-info mr-2" id="btnFiltrer"><i class="fa fa-search"></i> Filtrer</button>
+                            <button type="button" class="btn btn-success" id="btnImprimer"><i class="fa fa-print"></i> Imprimer</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Résumé -->
+            <div class="row mb-4">
+                <div class="col-md-4">
+                    <div class="card border-left-success shadow h-100 py-2">
+                        <div class="card-body">
+                            <div class="row no-gutters align-items-center">
+                                <div class="col mr-2">
+                                    <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Total Entrées</div>
+                                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ total_entrees|default:0 }} USD</div>
+                                </div>
+                                <div class="col-auto">
+                                    <i class="fas fa-arrow-down fa-2x text-success"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-left-danger shadow h-100 py-2">
+                        <div class="card-body">
+                            <div class="row no-gutters align-items-center">
+                                <div class="col mr-2">
+                                    <div class="text-xs font-weight-bold text-danger text-uppercase mb-1">Total Sorties</div>
+                                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ total_sorties|default:0 }} USD</div>
+                                </div>
+                                <div class="col-auto">
+                                    <i class="fas fa-arrow-up fa-2x text-danger"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card border-left-primary shadow h-100 py-2">
+                        <div class="card-body">
+                            <div class="row no-gutters align-items-center">
+                                <div class="col mr-2">
+                                    <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">Solde</div>
+                                    <div class="h5 mb-0 font-weight-bold text-gray-800">{{ solde|default:0 }} USD</div>
+                                </div>
+                                <div class="col-auto">
+                                    <i class="fas fa-wallet fa-2x text-primary"></i>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Liste des mouvements -->
+            <div class="card shadow">
+                <div class="card-header py-3">
+                    <h6 class="m-0 font-weight-bold text-primary">Mouvements de Caisse</h6>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-striped" id="tableCaisse">
+                            <thead class="bg-primary text-white">
+                                <tr>
+                                    <th>#</th>
+                                    <th>Date</th>
+                                    <th>Type</th>
+                                    <th>Référence</th>
+                                    <th>Libellé</th>
+                                    <th>Patient</th>
+                                    <th>Montant USD</th>
+                                    <th>Taux</th>
+                                    <th>Montant FC</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for c in caisses %}
+                                <tr class="{% if c.type_operation == 'ENTREE' %}table-success{% else %}table-danger{% endif %}">
+                                    <td>{{ c.id }}</td>
+                                    <td>{{ c.date_op|date:"d/m/Y" }}</td>
+                                    <td>
+                                        {% if c.type_operation == 'ENTREE' %}
+                                        <span class="badge badge-success">Entrée</span>
+                                        {% else %}
+                                        <span class="badge badge-danger">Sortie</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ c.reference.libele_ref|default:"-" }}</td>
+                                    <td>{{ c.libelle_consultation|default:"-" }}</td>
+                                    <td>{{ c.patient.nom|default:"-" }}</td>
+                                    <td>{{ c.montant_dollars }}</td>
+                                    <td>{{ c.taux_jour }}</td>
+                                    <td>{{ c.montant_francs }}</td>
+                                </tr>
+                                {% comment %}Pas de ligne <td colspan> : voir le tableau des
+                                référentiels ci-dessus.{% endcomment %}
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script src="{% static 'assets/vendor_components/select2/dist/js/select2.full.js' %}"></script>
+<script>
+$(document).ready(function() {
+    initSelect2();
+    $('#tableReferentiel, #tableCaisse').DataTable({
+        language: {
+            // Repli local : si le CDN est injoignable, DataTables garde ce
+            // message français au lieu de son « No matching records found ».
+            // (Quand le CDN répond, sa version de fr-FR.json le remplace.)
+            zeroRecords: "Aucun élément à afficher.",
+            url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'
+        }
+    });
+
+    // Calcul automatique du montant FC
+    function calculerMontantFC(inputUSD, inputTaux, inputFC) {
+        var montantUSD = parseFloat($(inputUSD).val()) || 0;
+        var taux = parseFloat($(inputTaux).val()) || 0;
+        $(inputFC).val((montantUSD * taux).toFixed(2));
+    }
+
+    $('#montant_usd_entree, #taux_entree').on('input', function() {
+        calculerMontantFC('#montant_usd_entree', '#taux_entree', '#montant_fc_entree');
+    });
+
+    // Soumission des formulaires avec message de succès
+    $('form').on('submit', function(e) {
+        var form = $(this);
+        $.toast({
+            heading: 'Centre Medical',
+            text: "Opération en cours...",
+            position: 'top-right',
+            loaderBg: '#ff6849',
+            icon: 'info',
+            hideAfter: 2000
+        });
+    });
+
+    // Bouton Imprimer le rapport de caisse
+    $('#btnImprimer').click(function() {
+        var dateDebut = $('#date_debut').val();
+        var dateFin = $('#date_fin').val();
+        var typeOp = $('#type_op').val();
+        
+        var url = '{% url "centremedical:rapport_caisse_print" %}?';
+        var params = [];
+        
+        if (dateDebut) params.push('date_debut=' + dateDebut);
+        if (dateFin) params.push('date_fin=' + dateFin);
+        if (typeOp) params.push('type_operation=' + typeOp);
+        
+        url += params.join('&');
+        
+        $.toast({
+            heading: 'Centre Medical',
+            text: "Génération du rapport en cours...",
+            position: 'top-right',
+            loaderBg: '#ff6849',
+            icon: 'info',
+            hideAfter: 2000
+        });
+        
+        window.open(url, '_blank');
+    });
+});
+</script>
+{% endblock %}

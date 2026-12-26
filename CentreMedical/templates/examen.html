@@ -1,0 +1,1860 @@
+{% extends 'main.html' %}
+{% load static %}
+
+
+{% block style %}
+<link href="{% static 'src/validationEngine.jquery.min.css' %}" rel="stylesheet"/>
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />  
+{% comment %} <link href="{% static 'assets/vendor_components/select2/dist/css/select2.min.css' %}" rel="stylesheet">  {% endcomment %}
+<link href="{%  static 'src/jquery.manage.form.resposive-tables.css' %}" rel="stylesheet"/>
+    <style>
+        /* TÂCHE 153, §1 — LE TABLEAU DE DÉTAIL À LARGEUR FIXE.
+           `table-layout: fixed` fait respecter les pourcentages déclarés dans
+           l'en-tête : la colonne « Résultat » garde sa largeur, au lieu de la
+           céder à la première cellule venue. `min-width` garantit que le
+           tableau ne se comprime pas sur un écran étroit — c'est le conteneur
+           `.table-responsive` qui fait alors défiler. */
+        #detailExamTable { table-layout: fixed; width: 100%; min-width: 1080px; }
+        #detailExamTable th, #detailExamTable td { vertical-align: top; overflow-wrap: anywhere; }
+        /* Le compte rendu du spécialiste conserve ses retours à la ligne. */
+        #detailExamTable td.exam-resultat { white-space: pre-wrap; }
+        /* TÂCHE 155 — LES COLONNES D'ACTION NE DÉBORDENT PLUS.
+           La cellule peut se replier (« Aucun fichier »), mais un bouton garde
+           son libellé sur une ligne et ne dépasse jamais sa colonne. */
+        #detailExamTable td.col-action { white-space: normal; vertical-align: middle; }
+        #detailExamTable td.col-action .btn { white-space: nowrap; max-width: 100%; }
+    </style>
+        {% endblock %}
+ {% block title %}
+
+
+
+     {% comment %} <div class="row" id="msx" style="display: none">
+            <div class="col-lg-12">
+           <div role="alert" id="stl">
+              <button type="button" class="close" data-dismiss="alert" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+              <strong>Message : </strong> <label id="lbl"></label>
+            </div>
+            </div>
+        </div>
+
+            <h3>
+        Ordonance
+        </h3>
+        <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item" aria-current="page">Stock</li>
+            <li class="breadcrumb-item active">Bon de sortie</li>
+        </ol>
+        <div class="col-sm-" style="float: right;">
+            <label> Numéro Ordonance</label>
+            <span class="bg-primary p-1 rounded-2">{{numtrans}}</span>
+        </div> {% endcomment %}
+          {% endblock %}
+
+{% block content %}
+
+<div class="container-fluid">
+    <h3>
+        Examen
+        </h3>
+    {% comment %}MESSAGES DES CONTRÔLES DE LIGNE (tâches 79-80) : famille non
+    choisie, examen manquant, doublon. EN HAUT DE PAGE, et non dans le tableau :
+    au bas du formulaire, un message surgissait hors du regard au moment même où
+    le médecin venait de cliquer — il ne le voyait qu'en descendant.{% endcomment %}
+    <div id="exam79Msg"></div>
+        {% comment %} <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item" aria-current="page">Centre Medical</li>
+            <li class="breadcrumb-item active">Ordonance</li>
+        </ol> {% endcomment %}
+        <div class="col-sm-" style="float: right;">
+            <label> Numéro Examen</label>
+            <span class="bg-primary p-1 rounded-2 text-white">{{count}}</span>
+        </div>
+</div>
+<div class="container py-5">
+    
+  <form id="formID" method="post" action="#" class="bg-primary rounded p-2 " style="position:relative;" >
+     <div class="row">
+        
+                                                    <div class="col-sm-12">
+                                                        
+                                                        <div class="panel panel-primary">
+                                                            
+                                                         <div class="panel-body">
+
+                                                            <div class="form-group row">
+
+                                                                <div class="d-flex">
+                                                                           
+                                                                            {% comment %}TROIS CHAMPS SUR UNE LIGNE (tâche 112, §2) :
+                                                                            le patient, la consultation concernée et la
+                                                                            CATÉGORIE GLOBALE de la demande.
+
+                                                                            `col-md-4` CHACUN : trois colonnes égales sur un
+                                                                            écran normal, et un empilement naturel en dessous
+                                                                            de `md` — c'est la partie « responsive » de la
+                                                                            demande. Les libellés passent de 20 px à 15 px :
+                                                                            c'est ce qui permet aux trois de tenir sans que
+                                                                            les champs soient écrasés.{% endcomment %}
+                                                                            <div class="col-md-4 col-sm-12 mb-2">
+                                                                                <label class="form-control-label text-white" style="color:wheat;font-size: 15px;"> Sélectionner un patient &nbsp;</label>
+                                                                                <select required id="patient" name="patient" class="form-control select2" >
+                                                                                        <option value="" ></option>
+                                                                                        {% for i in patient  %}
+                                                                                        <option value={{i.patient.id}} tyle="text-transform:uppercase">Nom: {{ i.patient.nom|upper}} temp: {{ i.temperature|upper}} Tention: {{ i.tention|upper}} Poids: {{i.poids}} Medecin: {{ request.user.nom_affiche|upper }} Date: {{ i.created_at|date:"Y-m-d"|upper }}{% comment %} {{ i.created_at|date:"Y-m-d H:i"|upper }} {% endcomment %}</option>
+                                                                                        {% endfor %}
+
+                                                                                </select>
+                                                                                {% comment %}TÂCHE 130 — sélecteur paginé (200 patients
+                                                                                par page), pour ne pas rendre des milliers d'options.{% endcomment %}
+                                                                                {% if patients_page.paginator.num_pages > 1 %}
+                                                                                <div class="d-flex justify-content-between align-items-center mt-1 small">
+                                                                                    <span>
+                                                                                        Patients {{ patients_page.start_index }}–{{ patients_page.end_index }}
+                                                                                        / {{ patients_page.paginator.count }}
+                                                                                    </span>
+                                                                                    <span>
+                                                                                        {% if patients_page.has_previous %}
+                                                                                        <a href="?page_patients={{ patients_page.previous_page_number }}">‹ Précédent</a>
+                                                                                        {% endif %}
+                                                                                        {% if patients_page.has_next %}
+                                                                                        <a class="ml-2" href="?page_patients={{ patients_page.next_page_number }}">Suivant ›</a>
+                                                                                        {% endif %}
+                                                                                    </span>
+                                                                                </div>
+                                                                                {% endif %}
+                                                                            </div>
+                                                                            <div class="col-md-4 col-sm-12 mb-2">
+                                                                            {% comment %}CONSULTATION Concernéé (tâche 94, §2).
+
+                                                                            Sans elle, l'examen naissait sans épisode : il n'apparaissait
+                                                                            nulle part dans la consultation — ni dans les étapes, ni dans
+                                                                            les résultats. Le médecin désigne donc ici l'épisode à
+                                                                            compléter, parmi les consultations EN COURS de ce patient.
+
+                                                                            La liste est chargée par l'endpoint `consultations_ouvertes`,
+                                                                            celui qui sert déjà à la réception : une seule règle pour dire
+                                                                            « les consultations ouvertes d'un patient », écrite une fois.{% endcomment %}
+                                                                                <label class="form-control-label text-white" style="color:wheat;font-size: 15px;"> Consultation concernée &nbsp;</label>
+                                                                                <select required id="consultation" name="consultation" class="form-control select2">
+                                                                                    <option value="">Selectionné d'abord un patient</option>
+                                                                                </select>
+                                                                                <small id="consultationAide" class="text-white d-block mb-2"></small>
+                                                                            </div>
+
+                                                                            {% comment %}CATÉGORIE GLOBALE DE LA DEMANDE (tâche 112, §2).
+
+                                                                            ELLE REJOINT LA LIGNE EXISTANTE, dans le même
+                                                                            formulaire : le médecin choisit son patient, sa
+                                                                            consultation ET la catégorie de la demande avant
+                                                                            d'ajouter ses lignes.
+
+                                                                            ELLE EST FACULTATIVE, et pour toute la demande —
+                                                                            tous types et tous examens confondus. C'est le
+                                                                            `code` qui la porte, pas une ligne.
+
+                                                                            ELLE EST TRANSMISE AVEC LE FORMULAIRE
+                                                                            (`name="categorie_demande_id"`) : le serveur la
+                                                                            pose par `_poser_categorie_demande`, LA MÊME
+                                                                            fonction que la consultation. Aucune logique en
+                                                                            double, aucun mécanisme parallèle (§2, dernière
+                                                                            puce).
+
+                                                                            « + Nouvelle » APPELLE LE MÊME ENDPOINT que
+                                                                            l'écran de consultation : le référentiel est vide
+                                                                            à la livraison, et un champ de sélection sans
+                                                                            création ne serait pas utilisable.{% endcomment %}
+                                                                            <div class="col-md-4 col-sm-12 mb-2">
+                                                                                <label class="form-control-label text-white" style="color:wheat;font-size: 15px;"> Catégorie de la demande &nbsp;</label>
+                                                                                <div class="input-group">
+                                                                                    <select id="examCategorieDemande"
+                                                                                            name="categorie_demande_id"
+                                                                                            class="form-control" data-select2="no">
+                                                                                        <option value="">— Aucune —</option>
+                                                                                    </select>
+                                                                                    <div class="input-group-append">
+                                                                                        <button type="button"
+                                                                                                class="btn btn-outline-light"
+                                                                                                id="examCategorieNouvelle"
+                                                                                                title="Créer une catégorie de demande">
+                                                                                            <i class="fa fa-plus"></i>
+                                                                                        </button>
+                                                                                    </div>
+                                                                                </div>
+                                                                            </div>
+
+                                                                    </div>
+                                                                    
+                                                              </div>
+                                                                    
+                                                                    </div>
+
+                                                                </div>
+                                                                
+                                                             </div>
+                                                             
+                                                        </div>
+
+                                                   
+
+
+        {% csrf_token %}
+        {% comment %}CE CHAMP N'EST PLUS LA SOURCE DU CODE (tâche 112). Il valait
+        « 00E » suivi du nombre de lignes en base, calculé au CHARGEMENT de la
+        page — deux pages ouvertes, ou une première soumission refusée,
+        produisaient le MÊME code pour deux demandes distinctes. Le serveur
+        construit désormais le code lui-même, à l'écriture, et garantit son
+        unicité (`_code_examen_unique`) : ce qui est envoyé ici est ignoré.
+
+        Il reste parce qu'il ne gêne pas et qu'il documente la forme attendue —
+        mais AUCUNE logique ne doit s'y fier de nouveau.{% endcomment %}
+        <input hidden name="code" id="code" value="{{count}}">
+        
+        {% comment %}DÉFILEMENT HORIZONTAL (tâche 103, §1). Cette table n'avait
+        AUCUN conteneur défilant : sur un écran étroit, le navigateur comprimait les
+        colonnes au lieu de les faire défiler, et « Clinique » et « But » tombaient à
+        quelques caractères de large. C'était le vrai défaut — pas la répartition des
+        largeurs.
+
+        `min-width` sur la table : en dessous, elle ne se comprime plus, elle déborde
+        — et `table-responsive` fait alors apparaître la barre de défilement, DÈS
+        L'AFFICHAGE, sans qu'il faille cliquer dans un champ.{% endcomment %}
+        {% comment %}LA ZONE EST PLAFONNÉE AU-DELÀ DE DEUX LIGNES (demande
+        utilisateur). Au-delà, c'est ELLE qui défile verticalement — et non plus
+        la page : sans cela, dix examens demandés allongeaient le formulaire
+        jusqu'à pousser le bouton « VALIDER » hors de l'écran, et il fallait
+        descendre sous le tableau pour enregistrer.
+
+        Le plafond est CALCULÉ par `exam79AjusterDefilement`, en fonction de la
+        hauteur réelle de l'en-tête, du pied et de deux lignes : une valeur figée
+        en CSS couperait la troisième ligne dès qu'un commentaire l'agrandit.{% endcomment %}
+        <div class="table-responsive" id="exam79Zone">
+        <table class="table table-striped table-hover table-clone-row"
+               id="exam79Table" style="min-width: 1310px;">
+            <thead>
+            <tr>
+
+                <th scope="col" style="width:50px"></th>
+                {% comment %}ORDRE DES COLONNES (tâche 96, §1) : Paraclinique, Examen,
+                Clinique, But, Prix — le même que dans le bloc « Examens paracliniques »
+                de la consultation, pour que le médecin retrouve le même geste d'un
+                écran à l'autre.
+
+                PARACLINIQUE et EXAMEN sont DEUX colonnes distinctes : la première est
+                le CIRCUIT (Laboratoire ou Imagerie), la seconde l'examen, dont la liste
+                dépend du circuit. Les réunir sous un seul libellé, comme la tâche 95
+                l'avait fait, faisait disparaître le mot « Examen » de l'écran.
+
+                TÂCHE 79, conservé : la FAMILLE précède l'examen — le médecin choisit
+                d'abord le circuit, puis l'examen, qui en dépend.
+
+                TÂCHE 103, §1 — LA LARGEUR VA À LA SAISIE. Paraclinique et Prix sont
+                RÉDUITS (130 et 110 : un menu de deux entrées et un montant court), et
+                l'espace récupéré va à Clinique (340) et surtout à But (360), qui
+                portent des PHRASES. Le `min-width` de la table empêche que ces
+                largeurs soient rognées sur un écran étroit.{% endcomment %}
+                <th scope="col" class="text-white" style="width:130px">Paraclinique</th>
+                <th scope="col" class="text-white" style="width:200px">Examen</th>
+                {% comment %}CLINIQUE : le commentaire du médecin, en zone de texte —
+                même harmonisation que dans la consultation (tâche 95, §2).{% endcomment %}
+                <th scope="col" class="text-white" style="width:340px">Clinique</th>
+                {% comment %}BUT (tâche 96, §1 et §2) : ce que le médecin cherche à
+                vérifier. Nouveau champ texte, transmis au Laboratoire avec le
+                commentaire.{% endcomment %}
+                <th scope="col" class="text-white" style="width:360px">But</th>
+                {% comment %} <th scope="col" class="text-white">Statut</th> {% endcomment %}
+                <th scope="col" class="text-white" style="width:110px">Prix</th>
+                {% comment %}ÉTABLISSEMENT (tâche 105, §2), ajouté APRÈS Prix comme
+                dans le bloc de la consultation : l'ordre des cinq champs qui
+                précèdent a été fixé par les tâches 96, 102 et 103.{% endcomment %}
+                <th scope="col" class="text-white" style="width:120px">Établissement</th>
+            </tr>
+            </thead>
+            <tbody id="tabbody">
+
+
+
+            </tbody>
+            <tfoot>
+            <tr>
+                 <td scope="col">
+                    <button class="btn btn-success add-row"><i class="fa fa-plus"></i></button>
+                </td>
+            </tr><tr>
+                <td colspan="7" class="text-center">
+                    <button class="btn btn-success sender">VALIDER</button>
+                </td>
+            </tr>
+            </tfoot>
+        </table>
+        </div>
+
+
+    </form>
+    <table id="fantome" style="display:none">          <tbody>
+             <tr role="row" class="ligne">
+                        <td role="cell" data-label="#i" >
+                            <a href="javascript:void(0);" class="btn btn-danger btn-sm remove">
+                                <i class="fa fa-times"></i>
+                            </a>
+                        </td>
+                       {% comment %}FAMILLE DE LA LIGNE (tâche 79). Les valeurs viennent
+                       du RÉFÉRENTIEL du modèle (`FAMILLES_EXAMEN`, passé par la vue),
+                       jamais d'une liste écrite ici. Changer la famille RECHARGE les
+                       examens de la ligne et vide son choix : un examen appartient à
+                       une seule famille, le garder serait incohérent.{% endcomment %}
+                       <td role="cell" data-label="Famille" class="modall-content">
+                        <select required name="famille[]" class="form-control famille">
+                                    <option value="">— Choisir —</option>
+                                    {% for code, libelle in familles %}
+                                    <option value="{{ code }}">{{ libelle }}</option>
+                                    {% endfor %}
+                            </select>
+                       </td>
+                       <td role="cell" data-label="Produit" class="modall-content">
+
+                        <select required style=";" name="produit[]" id="produit[]" class="form-control produit select22">
+                                    <option value="" ></option>
+                                    {% for i in examen  %}
+                                    <option value={{i.id}} >{{ i.examen}}</option>
+                                    {% endfor %}
+                            </select>
+                            {% comment %}CRÉATION À LA VOLÉE (tâche 79, §3) : même logique
+                            que « Cet examen n'existe pas ? » de la consultation —
+                            elle appelle le MÊME endpoint (`examen_creer`), avec la
+                            famille DE LA LIGNE. Aucune seconde architecture.{% endcomment %}
+                            {# Création réservée aux postes d'examens. #}
+                       </td>
+                       {% comment %}VALEUR NORMALE DE LA LIGNE — remplie à la sélection de
+                       l'examen, jamais saisie : `val_normal` vit dans le catalogue.
+                       `readonly` et non `disabled` : une valeur grisée ne partirait
+                       pas avec le formulaire, et l'écran doit pouvoir la relire.{% endcomment %}
+                       {% comment %}CLINIQUE (tâche 95, §1 et §2) — le commentaire du
+                       médecin est une INSTRUCTION destinée au Laboratoire, pas une note
+                       de trois mots : il tenait dans un `<input>` d'une ligne, il a
+                       désormais une zone de texte. Le NOM du champ ne change pas
+                       (`comment[]`), donc l'enregistrement suit la logique existante —
+                       seul son confort de saisie change.{% endcomment %}
+                       <td role="cell" data-label="Clinique" class="modall-content">
+                            <textarea class="form-control comment" name="comment[]" id="comment[]"
+                                      rows="2" placeholder="Instruction clinique (optionnel)"></textarea>
+                       </td>
+                       {% comment %} <td role="cell" data-label="Emb" class="modall-content ">
+
+                            <select style="" required name="emb[]" id="emb[]" class="form-control emb">
+
+                            </select>
+                       </td> {% endcomment %}
+                       {% comment %} <td role="cell" data-label="Qte">
+                            <input required type="text" style="" name="qte[]" id="qte[]"  class="form-control qte "
+                                    data-validation-engine="validate[required,custom[number]]"
+                            />
+                       </td> {% endcomment %}
+                        {% comment %} <td role="cell" data-label="statut">
+                        <select type="text" required  style="" name="statut[]" id="statut[]"  class="form-control statut"
+                               {% endcomment %}  
+                        />
+                        {% comment %}BUT DE L'EXAMEN (tâche 96, §1 et §2) — ce que le
+                        médecin cherche à vérifier. Ce n'est PAS la valeur normale du
+                        catalogue (`Examens.val_normal`), qui reste au référentiel et
+                        n'est plus affichée ici : celle-ci est une fourchette de
+                        référence propre à l'examen, celui-là une intention clinique
+                        propre à la DEMANDE. Les confondre ferait perdre la seconde.
+
+                        Le nom `but[]` suit celui du champ en base
+                        (`ExamEffectuez.but`), comme `comment[]` suit `comment`.{% endcomment %}
+                        <td role="cell" data-label="But" class="modall-content">
+                            <textarea class="form-control but" name="but[]" id="but[]"
+                                      rows="2" maxlength="250"
+                                      placeholder="But recherché (optionnel)"></textarea>
+                        </td>
+                            {% comment %}PRIX — le sélecteur n'a qu'UNE option : celle de
+                            l'examen choisi, posée par `exam79Prix`. Le prix vient donc du
+                            catalogue (`Examens.prix`), jamais d'une saisie, et il n'existe
+                            pas de seconde source. Il garde son nom (`prix[]`) : la logique
+                            d'enregistrement est inchangée.{% endcomment %}
+                            <td role="cell" data-label="Prix">
+                                <select type="text" required  style="" name="prix[]" id="prix[]"  class="form-control prix" data-select2="no"
+                                        
+                                />
+
+
+
+                        </td>
+                        {% comment %}ÉTABLISSEMENT (tâche 105, §2) : Interne par
+                        défaut. Le `<select>` est NATIF (`data-select2="no"`) : il
+                        ne porte que deux valeurs, et le transformer en liste de
+                        recherche ajouterait un clic pour rien.{% endcomment %}
+                        <td role="cell" data-label="Établissement" class="modall-content">
+                            <select name="etablissement[]" id="etablissement[]"
+                                    class="form-control etablissement" data-select2="no">
+                                <option value="INTERNE" selected>Interne</option>
+                                <option value="EXTERNE">Externe</option>
+                            </select>
+                        </td>
+                   </tr>
+          </tbody>
+        </table>
+
+</div>
+
+{% comment %}CRÉER UNE CATÉGORIE DE DEMANDE (tâche 112, §2) — LA MÊME FENÊTRE QUE
+LA CONSULTATION, appelée par le même endpoint. Elle est écrite ici parce que cet
+onglet est une page à part : le composant de la consultation n'y est pas chargé,
+et une fenêtre commune aurait demandé de la sortir dans un fichier partagé pour
+un seul champ. La LOGIQUE, elle, n'est pas dupliquée — c'est le serveur qui la
+détient, et les deux écrans l'appellent.{% endcomment %}
+<div class="modal fade" id="modalCategorieDemande" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="fa fa-tag"></i> Nouvelle catégorie de demande</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"
+                        data-bs-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small">
+                    La catégorie classe LA DEMANDE ENTIÈRE — « A », « B »,
+                    « Urgences »… Elle rejoint le référentiel de votre société et
+                    sera proposée pour les demandes suivantes.
+                </p>
+                <div id="catDemMsg"></div>
+                <div class="form-group mb-0">
+                    <label for="catDemDesignation">Libellé *</label>
+                    <input type="text" class="form-control" id="catDemDesignation"
+                           maxlength="100" placeholder="ex. A">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal"
+                        data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-primary" id="catDemValider">
+                    <i class="fa fa-check"></i> Créer
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- DataTable pour afficher les examens créés -->
+<div class="container py-3">
+    <div class="card shadow">
+        <div class="card-header bg-primary text-white py-3">
+            <h5 class="mb-0"><i class="fa fa-list"></i> Historique des Examens Prescrits</h5>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table id="examensDataTable" class="table table-striped table-bordered table-hover" width="100%" cellspacing="0">
+                    <thead class="bg-info text-white">
+                        <tr>
+                            <th>Date</th>
+                            <th>Patient</th>
+                            <th>Code Examen</th>
+                            {% comment %}TÂCHE 77 : la ligne est une PRESCRIPTION, pas un
+                            examen — d'où le nombre, et un décompte par statut plutôt
+                            qu'un badge unique (les examens d'une même prescription ne
+                            sont pas validés ensemble).{% endcomment %}
+                            <th>Nombre</th>
+                            {% comment %}TÂCHE 102, §3 — STATUT ET ACTION SONT LARGES,
+                            ET L'EN-TÊTE AUSSI : sous `table-layout` automatique,
+                            c'est la largeur de l'en-tête qui pèse le plus sur le
+                            calcul, et deux en-têtes étroits laissaient « Voir plus »
+                            et « Imprimer » se replier l'un sous l'autre.{% endcomment %}
+                            <th style="width:180px">Statut</th>
+                            {% comment %}DEUX COLONNES D'ACTIONS (tâche 112, §3) : « Action |
+                            Impression ». Elles étaient réunies sous le seul libellé
+                            « Action », où « Voir plus » et l'impression se disputaient
+                            la même place.
+
+                            « ACTION » GARDE « Voir plus » — il ouvre la fenêtre de
+                            détail, il n'imprime rien. « IMPRESSION » porte les boutons
+                            de document, libellés par FAMILLE : « Imagerie » pour la
+                            fiche d'examens prescrits, « Labo » pour le compte rendu
+                            biologique. Le médecin lit donc d'un coup d'œil quel
+                            document chaque bouton ouvre, au lieu d'un « Imprimer »
+                            générique qui ne disait pas ce qu'il produisait.{% endcomment %}
+                            <th style="width:150px" class="text-nowrap">Action</th>
+                            <th style="width:150px" class="text-nowrap">Impression</th>
+                        </tr>
+                    </thead>
+                    <tfoot class="bg-primary">
+                        <tr class="text-white">
+                            <th>Date</th>
+                            <th>Patient</th>
+                            <th>Code Examen</th>
+                            {% comment %}TÂCHE 77 : la ligne est une PRESCRIPTION, pas un
+                            examen — d'où le nombre, et un décompte par statut plutôt
+                            qu'un badge unique (les examens d'une même prescription ne
+                            sont pas validés ensemble).{% endcomment %}
+                            <th>Nombre</th>
+                            <th style="width:180px">Statut</th>
+                            <th style="width:150px" class="text-nowrap">Action</th>
+                            <th style="width:150px" class="text-nowrap">Impression</th>
+                        </tr>
+                    </tfoot>
+                    <tbody>
+                        {% for exam in examens_data %}
+                        <tr>
+                            {% comment %}Date en première colonne, comme sur tous
+                            les tableaux liés aux patients.{% endcomment %}
+                            <td>{{ exam.date }}</td>
+                            <td>{{ exam.patient }}</td>
+                            <td>{{ exam.code }}</td>
+                            <td class="text-center"><strong>{{ exam.nombre }}</strong></td>
+                            <td>
+                                {% comment %}DÉCOMPTE (tâche 77, §4) : le nombre vient du
+                                `Count` calculé en base, et non du nombre de lignes
+                                affichées. Un seul statut pour un groupe mentirait —
+                                le laboratoire valide ligne par ligne.{% endcomment %}
+                                {% for d in exam.decompte %}
+                                <span class="badge {{ d.classe }}">{{ d.nombre }} {{ d.libelle }}</span>
+                                {% empty %}
+                                <span class="text-muted">—</span>
+                                {% endfor %}
+                            </td>
+                            {% comment %}COLONNE « ACTION » (tâche 112, §3) : « Voir plus »
+                            seul. Il ouvre la fenêtre de détail — il n'imprime rien, et
+                            n'a donc pas à voisiner avec les boutons de document.{% endcomment %}
+                            <td class="text-nowrap">
+                                <div class="dropdown">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle"
+                                            data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                                        <i class="fa fa-cogs"></i> Actions
+                                    </button>
+                                    <div class="dropdown-menu dropdown-menu-right">
+                                        <button type="button" class="dropdown-item detail-exam"
+                                                data-code="{{ exam.code }}" data-patient="{{ exam.patient }}">
+                                            <i class="fa fa-eye" aria-hidden="true"></i> Voir la demande
+                                        </button>
+                                        {% if exam.ajout_possible and exam.consultation_id %}
+                                        <button type="button" class="dropdown-item ajouter-examen-demande"
+                                                data-code="{{ exam.code }}"
+                                                data-consultation="{{ exam.consultation_id }}">
+                                            <i class="fa fa-plus"></i> Ajouter un examen
+                                        </button>
+                                        {% endif %}
+                                        {% if exam.modifiable and exam.consultation_id %}
+                                        <div class="dropdown-divider"></div>
+                                        <button type="button" class="dropdown-item text-danger annuler-demande-tab"
+                                                data-code="{{ exam.code }}"
+                                                data-consultation="{{ exam.consultation_id }}">
+                                            <i class="fa fa-ban"></i> Annuler la demande
+                                        </button>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </td>
+                            {% comment %}COLONNE « IMPRESSION » (tâche 112, §3 et §4).
+
+                            LE LIBELLÉ DIT LA FAMILLE, PLUS LE GESTE : « Imagerie » et
+                            « Labo » apprennent au médecin QUEL document s'ouvre, là où
+                            « Imprimer » et « Compte rendu » l'obligeaient à le savoir
+                            d'avance. La tâche 112, §4 demande explicitement de
+                            remplacer « Compte rendu » par « Labo ».
+
+                            LA MÊME ICÔNE POUR LES DEUX — `fa-print`, celle du bouton
+                            d'impression d'origine (§4, première puce). Le compte rendu
+                            portait `fa-flask` : deux icônes pour un même geste
+                            laissaient croire à deux actions différentes.
+
+                            UNE PRESCRIPTION PEUT PORTER LES DEUX FAMILLES — le code
+                            regroupe tout un enregistrement. Elle reçoit alors les DEUX
+                            boutons, plutôt qu'un choix fait à sa place.{% endcomment %}
+                            <td class="text-nowrap">
+                                <div class="d-flex">
+                                    {% comment %}LE BOUTON D'IMPRESSION DÉPEND DE LA
+                                    FAMILLE (tâche 109, §3.C). « Laboratoire :
+                                    compte rendu biologique final produit par le
+                                    laboratoire. Imagerie : rapport d'examen
+                                    prescrit existant. »
+
+                                    UNE PRESCRIPTION PEUT PORTER LES DEUX — le
+                                    code regroupe tout un enregistrement. Elle
+                                    reçoit alors les DEUX boutons, plutôt qu'un
+                                    choix fait à sa place : le médecin sait ce
+                                    qu'il veut imprimer.
+
+                                    Les deux URL sont posées par le GABARIT
+                                    (`{% url %}`), et le JavaScript se contente de
+                                    les compléter : une adresse recopiée à la
+                                    main dans un script casserait au premier
+                                    renommage de route.{% endcomment %}
+                                    {% comment %}« IMPRIMER » N'EXISTE QUE POUR L'IMAGERIE.
+                                    La fiche d'examens prescrits ne porte plus les
+                                    examens de laboratoire : ceux-ci ont leur propre
+                                    document, avec sa propre présentation. Un bouton
+                                    « Imprimer » sur une prescription purement
+                                    biologique ouvrirait donc une fiche vide — on ne
+                                    l'affiche pas.{% endcomment %}
+                                    {% if exam.famille == 'IMAGERIE' or exam.famille == 'MIXTE' %}
+                                    <button type="button" class="btn btn-warning btn-sm imprimer-exam mr-1"
+                                            data-code="{{ exam.code }}"
+                                            title="Imprimer la fiche des examens d'imagerie prescrits">
+                                        <i class="fa fa-print" aria-hidden="true"></i> Imagerie
+                                    </button>
+                                    {% endif %}
+                                    {% if exam.famille == 'LABORATOIRE' or exam.famille == 'MIXTE' %}
+                                    <button type="button" class="btn btn-info btn-sm imprimer-labo"
+                                            data-code="{{ exam.code }}"
+                                            title="Imprimer le compte rendu des résultats biologiques">
+                                        <i class="fa fa-print" aria-hidden="true"></i> Labo
+                                    </button>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="ajoutExamenDemandeModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document"><div class="modal-content">
+        <div class="modal-header bg-primary text-white"><h5 class="modal-title">Ajouter un examen à la demande</h5>
+            <button type="button" class="close text-white" data-dismiss="modal" data-bs-dismiss="modal"><span>&times;</span></button></div>
+        <div class="modal-body">
+            <input type="hidden" id="ajoutExamCode">
+            <input type="hidden" id="ajoutExamConsultation">
+            <div class="form-group">
+                <label for="ajoutExamSelect">Examen</label>
+                <select class="form-control select2" id="ajoutExamSelect">
+                    <option value="">— Choisir un examen —</option>
+                </select>
+            </div>
+            <div class="form-group"><label for="ajoutExamComment">Motif clinique</label>
+                <textarea class="form-control" id="ajoutExamComment" rows="2" maxlength="100"></textarea></div>
+            <div class="form-group mb-0"><label for="ajoutExamBut">But de l'examen</label>
+                <textarea class="form-control" id="ajoutExamBut" rows="2" maxlength="250"></textarea></div>
+            <div id="ajoutExamMsg" class="small mt-2"></div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-dismiss="modal" data-bs-dismiss="modal">Annuler</button>
+            <button type="button" class="btn btn-primary" id="ajoutExamSave"><i class="fa fa-plus"></i> Ajouter</button>
+        </div>
+    </div></div>
+</div>
+
+<!-- Modal pour afficher les détails de l'examen -->
+<div class="modal fade" id="detailExamenModal" tabindex="-1" role="dialog" aria-labelledby="detailExamenModalLabel" aria-hidden="true">
+    {% comment %}TÂCHE 153, §1 — `modal-xl` ET COLONNES À LARGEUR FIXE.
+    La fenêtre était en `modal-lg` : dix colonnes se partageaient 800 px, et la
+    colonne « Résultat » tombait sous les 80 px — chaque fragment passait à la
+    ligne. La fenêtre est élargie, et la colonne du résultat reçoit 29 % de la
+    largeur utile. `table-responsive` conserve le défilement sur petit écran.{% endcomment %}
+    <div class="modal-dialog modal-xl" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="detailExamenModalLabel">
+                    <i class="fa fa-stethoscope"></i> Détails des Examens
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" data-dismiss="modal" aria-label="Close" onclick="$('#detailExamenModal').modal('hide');">
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="row mb-3">
+                    <div class="col-md-6">
+                        <strong>Patient:</strong> <span id="modal-patient" class="badge badge-info"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <strong>Code:</strong> <span id="modal-code-exam" class="badge badge-success"></span>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-bordered table-striped" id="detailExamTable">
+                        <thead class="bg-info text-white">
+                            <tr>
+                                {% comment %}TÂCHE 153, §1 — LES LARGEURS SONT
+                                DÉCLARÉES, ET LE RÉSULTAT PREND LA PLUS GRANDE
+                                PART. Les colonnes descriptives gardent de quoi
+                                rester lisibles ; elles se replient si besoin
+                                (`overflow-wrap`), tandis que le résultat
+                                dispose de 29 % de la largeur utile.{% endcomment %}
+                                <th style="width:3%">#</th>
+                                <th style="width:9%">Examen</th>
+                                <th style="width:8%">Commentaire</th>
+                                {% comment %}TÂCHE 100, §4 — LE BUT ET L'AFFECTATION
+                                ENTRENT DANS LA PREMIÈRE FENÊTRE. Ils obligeaient
+                                jusqu'ici à ouvrir une seconde fenêtre pour les
+                                lire ; ils sont désormais là où le médecin clique
+                                déjà.{% endcomment %}
+                                <th style="width:8%">But</th>
+                                <th style="width:9%">Affectation</th>
+                                <th style="width:5%">Urgence</th>
+                                {% comment %}ÉTABLISSEMENT (tâche 105, §2), juste après
+                                l'urgence : les deux qualifient la même demande.{% endcomment %}
+                                <th style="width:6%">Établissement</th>
+                                <th style="width:7%">Statut</th>
+                                <th style="width:23%">Résultat</th>
+                                {% comment %}La colonne « Interprétation » a été retirée
+                                (tâche 78). Le champ reste en base, mais l'écran ne
+                                l'affiche plus.{% endcomment %}
+                                {% comment %}TÂCHE 100, §4 — « FICHIER / IMAGE » :
+                                un lien qui OUVRE le fichier, ou la mention qu'il n'y
+                                en a pas. Il remplace le bouton « Voir » qui menait à
+                                une seconde fenêtre.{% endcomment %}
+                                <th style="width:11%">Fichier / Image</th>
+                                {% comment %}TÂCHE 153, §2 — L'IMPRESSION
+                                INDIVIDUELLE DU PROTOCOLE. Elle n'est remplie que
+                                pour les lignes d'IMAGERIE ; le laboratoire n'a pas
+                                de rapport institutionnel de ce type.{% endcomment %}
+                                <th style="width:11%">Imprimer</th>
+                                <th style="width:8%">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="detailExamTableBody">
+                            <!-- Les données seront ajoutées ici dynamiquement -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-dismiss="modal" onclick="$('#detailExamenModal').modal('hide');">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% comment %}CRÉER UN EXAMEN ABSENT DU CATALOGUE (tâche 79, §3).
+
+MÊME logique et MÊME endpoint que « Cet examen n'existe pas ? » de la
+consultation : le médecin donne le NOM, la FAMILLE vient de sa ligne. Le type et
+la catégorie restent facultatifs — c'est le responsable qui classera (tâche 75,
+§5-§6). L'examen créé rejoint la ligne aussitôt, sans quitter l'écran.{% endcomment %}
+<div class="modal fade" id="modalExam79Creer" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="fa fa-flask"></i> Créer un examen</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"
+                        data-bs-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div id="exam79MsgModal"></div>
+                <div class="form-group">
+                    <label for="exam79Nom">Nom de l'examen *</label>
+                    <input type="text" class="form-control" id="exam79Nom" maxlength="50"
+                           placeholder="ex. NFS, Radiographie du thorax…">
+                    <small class="text-muted d-block mt-1">
+                        Famille de la ligne : <strong id="exam79Famille">—</strong>
+                    </small>
+                </div>
+                {% comment %}VALEUR NORMALE — le référentiel l'exige, et l'écran
+                d'examen l'affiche. Défaut « 0 » : un examen créé sans elle
+                laisserait un trou dans le catalogue, que le laboratoire lirait
+                comme une valeur manquante. Elle repart aussitôt dans la ligne.{% endcomment %}
+                <div class="form-group mb-0">
+                    <label for="exam79ValNormal">Valeur normale</label>
+                    <input type="text" class="form-control" id="exam79ValNormal"
+                           maxlength="50" value="0">
+                </div>
+                {% comment %}PRIX — même règle, et 0 par défaut : le médecin prescrit
+                un acte, il ne le tarife pas. Laisser le champ vide ferait un trou
+                dans le catalogue, que l'onglet « Examens » afficherait comme une
+                valeur manquante.{% endcomment %}
+                <div class="form-group mb-0">
+                    <label for="exam79Prix">Prix</label>
+                    <input type="text" class="form-control" id="exam79Prix" value="0"
+                           title="0 si le tarif n'est pas encore connu">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal"
+                        data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-success" id="exam79CreerValider">
+                    <i class="fa fa-check"></i> Créer et sélectionner
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+  {% endblock %}
+
+ {% block script %}
+
+<script src="{%  static 'src/bootstrap.bundle.min.js' %}" integrity="sha384-kenU1KFdBIe4zVF0s0G1M5b4hcpxyD9F7jL+jjXkk+Q2h455rYXK/7HAuoJl+0I4" crossorigin="anonymous"></script>
+
+<script src="{%  static 'bootstrap-alert/jquery.bootstrap.alert.js' %}"></script>
+<script src="{%  static 'src/jquery.validationEngine-en.min.js' %}"></script>
+<script src="{%  static 'src/jquery.validationEngine.min.js' %}"></script>
+<script src="{%  static 'src/jquery.manage.form.tables.js' %}"></script>
+<script src="{% static 'assets/vendor_components/bootstrap-select/dist/js/bootstrap-select.js' %}"></script>
+{% comment %}MODAL « TYPE DE LABORATOIRE » (tâche 107, §1.A) — LE MÊME FICHIER que
+la section « Examens paracliniques » de la consultation. Deux copies de ce modal
+auraient fini par diverger sur le blocage sans sélection ou sur le report des
+valeurs Clinique/But ; il n'en existe donc qu'une.{% endcomment %}
+{% comment %}LE MODAL « TYPE DE LABORATOIRE » N'EST PLUS CHARGÉ ICI (tâche 115,
+§1) : le médecin sélectionne les examens un par un, et le fichier a été retiré du
+projet. Une balise de script pointant vers un fichier absent ferait une requête
+404 à chaque ouverture de l'onglet.{% endcomment %}
+<script type="application/javascript">
+
+var TR_Base;
+var template;
+    // Échappe le texte venu de la base avant de l'injecter dans du HTML.
+    function escHtml(txt) {
+        if (txt === null || txt === undefined) { return ''; }
+        return String(txt).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+                          .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    $(document).ready(function () {
+  initSelect2();
+  
+  // Initialiser la DataTable pour l'historique des examens
+  $('#examensDataTable').DataTable({
+      "language": {
+          "url": "//cdn.datatables.net/plug-ins/1.10.25/i18n/French.json"
+      },
+      // ORDRE DÉCROISSANT, MAIS PAS PAR UN TRI DE COLONNE.
+      //
+      // Le serveur rend déjà les lignes de la plus récente à la plus ancienne
+      // (`.order_by('-dernier')`). L'ancien `"order": [[0,"desc"]]` demandait à
+      // DataTables de RETRIER la colonne Date — or elle contient du TEXTE
+      // (« 07/10/2026 14:40 »), et un tri alphabétique sur une date française est
+      // faux : « 05/10 » passerait après « 12/09 ». On ne retrie donc pas : la
+      // liste garde l'ordre chronologique du serveur, qui est le bon.
+      "order": [],
+      "pageLength": 10
+  });
+  
+  // Gérer le clic sur le bouton "Voir plus"
+  // Imprimer la fiche d'examens (même style ReportLab que les autres rapports)
+  $(document).on('click', '.imprimer-exam', function() {
+      var code = $(this).data('code');
+      var base = "{% url 'centremedical:imprimer_examen' 'PLACEHOLDER' %}";
+      window.open(base.replace('PLACEHOLDER', code), '_blank');
+  });
+
+  // COMPTE RENDU BIOLOGIQUE (tâche 109, §3.A) — LE DOCUMENT DU LABORATOIRE.
+  //
+  // Le médecin n'imprime plus la fiche de SA prescription : il imprime le
+  // compte rendu que le laboratoire a produit et validé. C'est le MÊME document
+  // que celui du poste de laboratoire — la même vue, le même modèle —, si bien
+  // que les deux ne peuvent pas présenter des résultats différents.
+  //
+  // SI LE RAPPORT N'EST PAS ENCORE VALIDÉ, la vue répond une page qui le dit ;
+  // elle s'ouvre dans cet onglet, et rien ne laisse croire à un compte rendu.
+  $(document).on('click', '.imprimer-labo', function() {
+      var code = $(this).data('code');
+      var base = "{% url 'centremedical:rapport_labo_pdf' 'PLACEHOLDER' %}";
+      window.open(base.replace('PLACEHOLDER', encodeURIComponent(code)), '_blank');
+  });
+
+  $(document).on('click', '.detail-exam', function() {
+      var code = $(this).data('code');
+      var patient = $(this).data('patient');
+      
+      $('#modal-patient').text(patient);
+      $('#modal-code-exam').text(code);
+      
+      // Charger les détails des examens via AJAX
+      $.ajax({
+          url: '{% url "centremedical:getlabo" %}',
+          type: 'GET',
+          data: { 'examen': code },
+          success: function(response) {
+              var tbody = $('#detailExamTableBody');
+              tbody.empty();
+
+              // Les lignes reçues sont gardées telles quelles : « Voir » les
+              // repasse à la fenêtre de détail partagée (tâche 74).
+              window.__detailExamRows = response.data || [];
+
+              if (response.data && response.data.length > 0) {
+                  $.each(response.data, function(index, exam) {
+                      // Les libellés viennent de la base (nom d'examen, résultat,
+                      // interprétation) : on les échappe avant de les injecter.
+                      var cls = exam.statut === 'REALISE' ? 'badge-success'
+                              : exam.statut === 'EN_COURS' ? 'badge-warning'
+                              : 'badge-secondary';
+
+                      // TÂCHE 100, §4 — TOUT EST DANS CETTE FENÊTRE, et il n'y en
+                      // a plus de seconde. Le bouton « Voir » qui ouvrait la fiche
+                      // partagée est remplacé par la colonne « Fichier / Image »,
+                      // qui OUVRE le fichier directement — c'est ce que le médecin
+                      // venait chercher.
+                      var affectation = [];
+                      if (exam.specialiste) { affectation.push('Dr ' + escHtml(exam.specialiste)); }
+                      if (exam.commentaire_affectation) {
+                          affectation.push(escHtml(exam.commentaire_affectation));
+                      }
+                      var fichier = exam.fichier
+                          ? '<a class="btn btn-sm btn-outline-secondary" href="' + escHtml(exam.fichier)
+                            + '" target="_blank" rel="noopener"><i class="fa fa-eye"></i> Voir</a>'
+                          : '<span class="text-muted">Aucun fichier</span>';
+
+                      // ÉTABLISSEMENT (tâche 105, §2) : Interne ou Externe, en
+                      // pastille — ORANGE pour « Externe », parce que l'examen se
+                      // fait hors du centre et que cela change ce que le résultat
+                      // signifie pour le médecin.
+                      //
+                      // Le TEXTE vient du SERVEUR (`etablissement_libelle`), comme
+                      // sur les deux autres écrans : le traduire ici aurait fait
+                      // une seconde source, qui aurait divergé au premier
+                      // renommage du référentiel.
+                      var externe = (exam.etablissement === 'EXTERNE');
+                      var etablissement = '<span class="badge '
+                          + (externe ? 'badge-warning' : 'badge-info') + '">'
+                          + escHtml(exam.etablissement_libelle || (externe ? 'Externe' : 'Interne'))
+                          + '</span>';
+
+                      // TÂCHE 153, §2 — L'IMPRESSION INDIVIDUELLE DU PROTOCOLE.
+                      // UNIQUEMENT L'IMAGERIE : `rapport_imagerie_url` n'est
+                      // produite par le serveur que pour cette famille, et le
+                      // lien ouvre le MÊME PDF que l'espace du spécialiste.
+                      // Aucun document n'est reconstruit à partir du texte.
+                      var imprimer = '';
+                      if (exam.famille === 'IMAGERIE' && exam.rapport_imagerie_url) {
+                          imprimer = '<a class="btn btn-sm btn-outline-danger" href="'
+                                   + escHtml(exam.rapport_imagerie_url)
+                                   + '" target="_blank" rel="noopener">'
+                                   + '<i class="fa fa-print"></i> Imprimer</a>';
+                      } else {
+                          imprimer = '<span class="text-muted">—</span>';
+                      }
+
+                      tbody.append(
+                          '<tr>' +
+                          '<td>' + (index + 1) + '</td>' +
+                          '<td>' + escHtml(exam.nom_examen) + '</td>' +
+                          '<td>' + (escHtml(exam.com) || '-') + '</td>' +
+                          '<td>' + (escHtml(exam.but) || '-') + '</td>' +
+                          '<td>' + (affectation.join(' — ') || '-') + '</td>' +
+                          '<td>' + (escHtml(exam.urgence_libelle) || '-') + '</td>' +
+                          '<td>' + etablissement + '</td>' +
+                          '<td><span class="badge ' + cls + '">' + escHtml(exam.statut_libelle) + '</span></td>' +
+                          '<td class="exam-resultat">' + (escHtml(exam.resultat) || '<span class="text-muted">En attente</span>') + '</td>' +
+                          '<td class="col-action">' + fichier + '</td>' +
+                          '<td class="col-action">' + imprimer + '</td>' +
+                          '<td class="col-action text-center align-middle">'
+                          + (exam.statut === 'DEMANDE'
+                             ? '<button type="button" class="btn btn-sm btn-outline-danger retirer-examen-tab"'
+                               + ' title="Retirer cet examen" aria-label="Retirer cet examen"'
+                               + ' data-id="' + exam.id + '"'
+                               + ' data-code="' + escHtml(exam.code || '') + '"'
+                               + ' data-consultation="' + escHtml(String(exam.consultation_id || '')) + '">'
+                               + '<i class="fa fa-minus-circle"></i></button>'
+                             : '<span class="text-muted">—</span>')
+                          + '</td>' +
+                          '</tr>'
+                      );
+                  });
+              } else {
+                  // Ce tableau n'est pas une DataTable : le colspan y est sans danger
+                  // (le piège ne concerne que les tableaux initiés par DataTables).
+                  //
+                  // ONZE COLONNES (tâche 153) : la colonne « Imprimer » s'ajoute
+                  // aux dix précédentes. Le repli couvre toute la largeur.
+                  tbody.append('<tr><td colspan="12" class="text-center">Aucun examen trouvé</td></tr>');
+              }
+              
+              $('#detailExamenModal').modal('show');
+          },
+          error: function() {
+              alert('Erreur lors du chargement des détails');
+          }
+      });
+  });
+
+  $(document).on('click', '.retirer-examen-tab', function () {
+      var $b = $(this);
+      if (!confirm('Retirer cet examen de la demande ?')) { return; }
+      $.ajax({
+          url: '{% url "centremedical:examens_modifier" %}',
+          type: 'POST', contentType: 'application/json',
+          headers: {'X-CSRFToken': '{{ csrf_token }}'},
+          data: JSON.stringify({
+              consultation_id: $b.data('consultation'),
+              code: $b.data('code') || '',
+              retirer_ids: [$b.data('id')]
+          })
+      }).done(function (d) {
+          if (d && d.error) { alert(d.error); return; }
+          window.location.reload();
+      }).fail(function (xhr) {
+          alert((xhr.responseJSON && xhr.responseJSON.error) || 'Le retrait a échoué.');
+      });
+  });
+  $(document).on('click', '.annuler-demande-tab', function () {
+      var $b = $(this);
+      if (!confirm('Annuler toute cette demande ?')) { return; }
+      $.ajax({
+          url: '{% url "centremedical:examens_annuler_demande" %}',
+          type: 'POST', contentType: 'application/json',
+          headers: {'X-CSRFToken': '{{ csrf_token }}'},
+          data: JSON.stringify({
+              consultation_id: $b.data('consultation'),
+              code: $b.data('code') || ''
+          })
+      }).done(function (d) {
+          if (d && d.error) { alert(d.error); return; }
+          window.location.reload();
+      }).fail(function (xhr) {
+          alert((xhr.responseJSON && xhr.responseJSON.error) || "L'annulation a échoué.");
+      });
+  });
+
+  var catalogueAjoutDemande = null;
+  $(document).on('click', '.ajouter-examen-demande', function () {
+      $('#ajoutExamCode').val($(this).data('code'));
+      $('#ajoutExamConsultation').val($(this).data('consultation'));
+      $('#ajoutExamComment').val('');
+      $('#ajoutExamBut').val('');
+      $('#ajoutExamMsg').text('');
+      if (catalogueAjoutDemande) {
+          $('#ajoutExamenDemandeModal').modal('show');
+          return;
+      }
+      $.getJSON('{% url "centremedical:examens_catalogue" %}', function (d) {
+          catalogueAjoutDemande = d.examens || [];
+          var h = '<option value="">— Choisir un examen —</option>';
+          $.each(catalogueAjoutDemande, function (_, e) {
+              h += '<option value="' + e.id + '">' + escHtml(e.nom) + '</option>';
+          });
+          $('#ajoutExamSelect').html(h);
+          if (window.jQuery && $.fn.select2) { $('#ajoutExamSelect').select2({width: '100%'}); }
+          $('#ajoutExamenDemandeModal').modal('show');
+      }).fail(function () {
+          alert("Le catalogue des examens n'a pas pu être chargé.");
+      });
+  });
+  $(document).on('click', '#ajoutExamSave', function () {
+      var examen = $('#ajoutExamSelect').val();
+      if (!examen) { $('#ajoutExamMsg').addClass('text-danger').text('Choisissez un examen.'); return; }
+      var $btn = $(this); $btn.prop('disabled', true);
+      $.ajax({
+          url: '{% url "centremedical:examens_modifier" %}', type: 'POST',
+          contentType: 'application/json',
+          headers: {'X-CSRFToken': '{{ csrf_token }}'},
+          data: JSON.stringify({
+              consultation_id: $('#ajoutExamConsultation').val(),
+              code: $('#ajoutExamCode').val(),
+              lignes: [{examen_id: examen,
+                        comment: $('#ajoutExamComment').val() || '',
+                        but: $('#ajoutExamBut').val() || ''}]
+          })
+      }).done(function (d) {
+          if (d && d.error) { $('#ajoutExamMsg').addClass('text-danger').text(d.error); return; }
+          $('#ajoutExamenDemandeModal').modal('hide');
+          window.location.reload();
+      }).fail(function (xhr) {
+          $('#ajoutExamMsg').addClass('text-danger')
+              .text((xhr.responseJSON && xhr.responseJSON.error) || "L'ajout a échoué.");
+      }).always(function () { $btn.prop('disabled', false); });
+  });
+
+        TR_Base = document.querySelector('#fantome tbody tr');
+        template = TR_Base.outerHTML;
+
+
+        // $(document).on('change', '.billetage', function () {
+        //     var number = parseFloat($(this).val()) + parseFloat($(this).parent().parent().find('.nombre').val());
+        //     $(this).parent().parent().find('.totalite').val(number);
+        //     tot=(parseFloat(tot) + parseFloat(number));
+        //     $('#totalgen').html(tot);
+        // });
+        // $(document).on('change', '.nombre', function () {
+        //     var number = parseFloat($(this).val()) + parseFloat($(this).parent().parent().find('.billetage').val());
+        //     $(this).parent().parent().find('.totalite').val(number);
+        //     tot=(parseFloat(tot) + parseFloat(number));
+        //
+        //     $('#totalgen').html(tot);
+        //
+        // });
+
+
+            $('.add-row').hide();
+            $('.table-clone-row').manageFormTables( {
+            templateRow: template,
+            removeRowTarget: '.remove',
+            addRowTarget: '.add-row',
+            minRowsVisible: 1,
+            debug: 1,
+            senderTarget: '.sender',
+            tableFormTitle: 'Sortie',
+            onErrorRowsVisible: function (element, form) {
+                $(element).parent().bootstrapAlert({
+                    heading: 'Erreur lors de la suppression de la ligne',
+                    content: 'Impossible de supprimer cet enregistrement car au moins une ligne doit exister !',
+                    type: 'danger'
+                });
+            },
+            onSubmit: function (form) {
+                console.log(form);
+            },
+            events:[
+                {
+                    targetName: '.lock',
+                    eventName: 'click',
+                    onEvent: function () {
+                        const _this = $(this);
+                        const tr = _this.closest("tr");
+                        if(_this.hasClass('in-lock')){
+                            tr.find('input').removeAttr('readonly').removeClass('disabled');
+                            tr.find('.remove').removeClass('disabled');
+                            _this.removeClass('in-lock btn-info').addClass('btn-warning');
+                            _this.html('<i class="fa fa-unlock"></i>');
+                        }else {
+                            tr.find('input').attr('readonly', true).addClass('disabled');
+                            _this.addClass('in-lock btn-info').removeClass('btn-warning');
+                            tr.find('.remove').addClass('disabled');
+                            _this.html('<i class="fa fa-lock"></i>');
+                        }
+                    }
+                }
+            ]
+
+        });
+        function idPatientExam(name){
+            const id = localStorage.getItem(name);
+            if (id) {
+                let id_patient = JSON.parse(id);
+                end = id_patient[id_patient.length - 1]
+                return end
+             }
+             return null
+            }
+            const  idPatExam   = idPatientExam('id_pat_exam')
+
+            if(idPatExam){
+                let $select = $('#patient');
+
+                // Si le patient n'est pas déjà dans la liste (ex. il a déjà des
+                // examens prescrits), on l'ajoute pour le charger quand même.
+                if ($select.find(`option[value="${idPatExam}"]`).length === 0) {
+                    var nomPatient = localStorage.getItem('id_pat_exam_nom') || ('Patient n° ' + idPatExam);
+                    $select.append(new Option(nomPatient, idPatExam, true, true));
+                }
+
+                // Sélectionne l'option et déclenche l'événement après un petit délai
+                setTimeout(() => {
+                    $select.val(idPatExam).trigger('change');
+                }, 100);
+            }
+            initSelect2();
+         	$('#formID').submit(function (e) {
+                         e.preventDefault();
+                          var postData = $(this).serializeArray();
+                            console.log(postData)
+
+                           swal({
+                                    title: "Confirmation ?",
+                                    text: "Voulez-vous vraiment Valider ?",
+                                    type: "warning",
+                                    showCancelButton: true,
+                                    confirmButtonColor: "#DD6B55",
+                                    confirmButtonText: "Valider",
+                                    cancelButtonText: "Annuler",
+                                    closeOnConfirm: false
+                                }, function(isConfirm){
+                                            if(isConfirm==true){
+                        /*
+                           $('.emb').each(function(i, obj) {
+                                 postData.push({name:'emb',value:$(this).val() });
+                             });*/
+                            //postData.push({name:'csrfmiddlewaretoken',value:'{{ csrf_token }}' });
+
+
+
+                         $.ajax({
+                        url: '{% url 'centremedical:examenEff' %}',
+                        type: 'POST',
+                         data:postData,
+                        async: false,
+                        success: function (data) {
+                             $('#msx').show();
+                            if(data.id=="0"){
+                                alert('hello')
+                               
+
+                            }else{
+
+
+                            $('#tabbody').empty();
+                            $('#code').val(data.code);
+                            swal("Valider !", "L'opération effectuée", "success");
+                            
+                            // Mise à jour automatique du select des patients
+                            var selectedPatientId = $('#patient').val();
+                            $('#patient').find('[value="' + selectedPatientId + '"]').remove();
+                            localStorage.clear('id_pat_exam')
+                            
+                            // Recharger la page pour mettre à jour la DataTable et le select
+                            setTimeout(function() {
+                                location.reload();
+                            }, 1500);
+
+                            }
+
+                        },error:function (data) {
+
+                            }
+                        });
+
+                         }
+
+
+                                });
+
+
+
+                        });
+
+
+             $(document).on("change", ".produit", function () {
+        //$('.produit').change(function (e) {
+       // alert('hhhhhh')
+                var currentSelect = $(this);
+                var statut=$(this).closest('tr').find('.statut')
+                var id=$(this).closest('tr').find('.produit option:selected').val()
+                var prix = $(this).closest('tr').find('.prix')
+                
+                // Contrôle anti-doublon : vérifier si l'examen est déjà sélectionné
+                if (id) {
+                    var isDuplicate = false;
+                    $('.produit').not(currentSelect).each(function() {
+                        if ($(this).val() === id) {
+                            isDuplicate = true;
+                            return false; // Sortir de la boucle
+                        }
+                    });
+                    
+                    if (isDuplicate) {
+                        swal("Attention", "Cet examen a déjà été sélectionné. Veuillez choisir un autre examen.", "warning");
+                        currentSelect.val('').trigger('change');
+                        return;
+                    }
+                }
+
+                statut.children().remove();
+                prix.children().remove();
+
+					//charger(0,id,emb,$(this).closest('tr').find('.qte'));
+                    chargerproduit(id,statut,prix)
+                
+				});
+
+            $('.add-row').click(function() {
+
+                initSelect2();
+
+              });
+
+            $('#patient').change(function() {
+                //TR_Base = document.querySelector('#fantome tbody tr');
+                //template = TR_Base.outerHTML;
+                $('.add-row').show();
+
+                // var dp = $('.table-clone-row').data('manageFormTables');
+                // console.log(dp)
+                // $('.table-clone-row').manageFormTables( );
+
+
+        });
+
+
+    });
+/*
+     function charger(ctrl,id,emb,qte) {
+
+                if (ctrl==0){
+                     $('#emballage').children().remove();
+                }
+
+                $.ajax({
+                    url:  "{% url 'gestionstock:getqteproduitfacture' %}",
+                    data: {
+                        "produit":id,
+                        "ctrl":ctrl,
+                         'csrfmiddlewaretoken': '{{ csrf_token }}'
+                              },
+                    type: 'POST',
+                    success: function (data) {
+
+
+                     $.each(data.emb,function(key,value){
+                         console.log(value)
+                         $('.qted').val(value.quantitee)
+                         if (value.emballagee_id!=null){
+                            emb.append($('<option>',{
+                                             value:value.emballagee_id,
+                                             text:value.emballagee_id
+                                         }));
+                        }
+                        /*
+                        if (value.emballageu_id!=null){
+                             emb.append($('<option>',{
+                                              value:value.emballageu_id,
+                                              text:value.emballageu_id
+                                          }));
+                         }
+
+                        
+
+                             });
+                     qte.select();
+
+
+
+
+
+                     },
+                         error: function (data) {
+
+                         }
+                    });
+            }*/
+function chargerproduit(id,statut,prix) {
+                //console.log(id)
+               //var statut=$('.statut')
+                //statut.children().remove();
+               // $('#produit').children().remove();
+                $.ajax({
+                    url:  "{% url 'centremedical:getExamen' %}",
+                    data: {
+                        "id":id
+                              },
+                    type: 'GET',
+                    success: function (data) {
+                     console.log(data)
+                     if(data){
+                        if (data.statut!=null && data.prix != null){
+                            statut.append($('<option>',{
+                                             value:data.statut,
+                                             text:data.statut
+                                         }));
+                                         prix.append($('<option>',{
+                                            value:data.prix,
+                                            text:data.prix
+                                        }));
+                        }
+                        
+                     }
+                     
+
+                     },
+                         error: function (data) {
+
+                         }
+                    });
+            }
+{% comment %}TÂCHE 74 : le médecin ouvre le détail d'un examen par la fenêtre
+PARTAGÉE avec le laboratoire — c'est elle qui porte la visionneuse d'image. Le
+gestionnaire est DANS le `<script>`, pas après : hors de la balise, il serait
+rendu comme du texte au lieu d'être exécuté.{% endcomment %}
+$(document).on('click', '.btn-voir-detail-exam', function () {
+    var rows = window.__detailExamRows || [];
+    var x = rows[$(this).data('index')];
+    if (x) { window.ouvrirDetailExamen(x); }
+});
+
+// ── TÂCHE 79 : FAMILLE PAR LIGNE, EXAMENS FILTRÉS, ANTI-DOUBLON ──────────
+//
+// Le catalogue vient de l'API EXISTANTE (`examens_catalogue`), qui porte déjà la
+// famille de chaque examen — la même source que le bloc « Examens paracliniques »
+// de la consultation. Aucune liste codée en dur ici.
+//
+// Les gestionnaires sont DÉLÉGUÉS au document : les lignes sont CLONÉES depuis
+// le gabarit `#fantome`, et un gestionnaire posé en direct mourrait avec la
+// ligne qu'il remplace.
+function exam79Esc(t) {
+    return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function exam79Msg(txt, type) {
+    $('#exam79Msg').empty().append(
+        $('<div class="alert alert-' + (type || 'warning') + ' py-1 px-2 mb-0"></div>').text(txt));
+}
+function exam79Catalogue(cb) {
+    if (window.__exam79) { cb(); return; }
+    $.getJSON('{% url "centremedical:examens_catalogue" %}', function (d) {
+        window.__exam79 = d.examens || [];
+        // LES TYPES ACCOMPAGNENT LE CATALOGUE (tâche 107, §1.A) : au Laboratoire,
+        // la ligne propose des TYPES et non des examens individuels, et le modal
+        // a besoin de leur PRIX pour l'afficher. Le même appel les rend — les
+        // ignorer ici aurait obligé à une seconde requête pour la même donnée.
+        window.__exam79Types = d.types || [];
+        // LES CATÉGORIES DE DEMANDE AUSSI (tâche 112, §2) : elles viennent du
+        // MÊME appel que la consultation — un seul chargeur de catalogue pour
+        // tout le projet, donc aucune liste qui puisse diverger de l'autre.
+        window.__examCategoriesDemande = d.categories_demande || [];
+        exam79RemplirCategories();
+        cb();
+    }).fail(function () {
+        exam79Msg("Le catalogue des examens n'a pas pu être chargé. Rechargez la page.", 'danger');
+    });
+}
+
+// LE CHAMP « CATÉGORIE DE LA DEMANDE » DE L'ONGLET EXAMENS (tâche 112, §2).
+//
+// MÊME RÈGLE QUE LA CONSULTATION : seules les catégories de LABORATOIRE sont
+// proposées — c'est la seule famille qui en porte — et la sélection en cours est
+// CONSERVÉE quand la liste se recharge.
+function exam79RemplirCategories() {
+    var $sel = $('#examCategorieDemande');
+    if (!$sel.length) { return; }
+    var choisi = $sel.val();
+    var h = '<option value="">— Aucune —</option>';
+    $.each(window.__examCategoriesDemande || [], function (i, c) {
+        if (c.famille && c.famille !== 'LABORATOIRE') { return; }
+        h += '<option value="' + c.id + '"'
+           + (String(c.id) === String(choisi) ? ' selected' : '') + '>'
+           + exam79Esc(c.designation) + '</option>';
+    });
+    $sel.html(h);
+    $sel.val(choisi || '');
+}
+
+// « + NOUVELLE » — LE MÊME GESTE ET LE MÊME ENDPOINT QUE LA CONSULTATION.
+//
+// Le référentiel peut être VIDE à la livraison : sans création possible depuis
+// cet écran, le champ ne proposerait jamais rien. La catégorie créée est
+// SÉLECTIONNÉE aussitôt, et rejoint la liste chargée pour les fois suivantes.
+$(document).on('click', '#examCategorieNouvelle', function () {
+    $('#catDemDesignation').val('');
+    $('#catDemMsg').empty();
+    $('#modalCategorieDemande').modal('show');
+});
+
+$(document).on('click', '#catDemValider', function () {
+    var $btn = $(this);
+    var designation = $.trim($('#catDemDesignation').val() || '');
+    if (!designation) {
+        $('#catDemMsg').html('<div class="alert alert-danger py-1 px-2 mb-2"></div>')
+                       .children().last().text('Le libellé est obligatoire.');
+        return;
+    }
+    $btn.prop('disabled', true);
+    $.ajax({
+        url: '{% url "centremedical:categorie_demande_creer" %}',
+        type: 'POST',
+        data: JSON.stringify({designation: designation}),
+        contentType: 'application/json',
+        headers: {'X-CSRFToken': '{{ csrf_token }}'},
+        success: function (d) {
+            $btn.prop('disabled', false);
+            if (!d || !d.id) {
+                $('#catDemMsg').html('<div class="alert alert-danger py-1 px-2 mb-2"></div>')
+                               .children().last()
+                               .text((d && d.error) || "La création a échoué.");
+                return;
+            }
+            window.__examCategoriesDemande = window.__examCategoriesDemande || [];
+            var connu = false;
+            $.each(window.__examCategoriesDemande, function (i, c) {
+                if (String(c.id) === String(d.id)) { connu = true; }
+            });
+            if (!connu) {
+                window.__examCategoriesDemande.push({id: d.id, designation: d.designation,
+                                                     famille: d.famille});
+            }
+            exam79RemplirCategories();
+            $('#examCategorieDemande').val(String(d.id));
+            $('#modalCategorieDemande').modal('hide');
+            exam79Msg(d.existant
+                ? "Cette catégorie existait déjà : elle a été sélectionnée."
+                : "Catégorie créée et sélectionnée pour cette demande.", 'success');
+        },
+        error: function (xhr) {
+            $btn.prop('disabled', false);
+            $('#catDemMsg').html('<div class="alert alert-danger py-1 px-2 mb-2"></div>')
+                           .children().last()
+                           .text((xhr.responseJSON && xhr.responseJSON.error)
+                                 || "La catégorie n'a pas pu être créée.");
+        }
+    });
+});
+
+function exam79Options(famille, choisi) {
+    var h = '<option value="">— Choisir un examen —</option>';
+    $.each(window.__exam79 || [], function (i, e) {
+        // L'EXAMEN SUIT SA FAMILLE : on ne propose pas une imagerie sur une ligne
+        // de laboratoire. Le filtre est celui du catalogue, déjà calculé côté
+        // serveur (`_famille_de_examen`) — l'écran ne le recalcule pas.
+        if (famille && e.famille !== famille) { return; }
+        var marque = (String(e.id) === String(choisi)) ? ' selected' : '';
+        h += '<option value="' + e.id + '"' + marque + '>' + exam79Esc(e.nom) + '</option>';
+    });
+    if (choisi && h.indexOf('value="' + choisi + '"') === -1) {
+        h += '<option value="' + exam79Esc(choisi) + '" selected>' + exam79Esc(choisi) + '</option>';
+    }
+    return h;
+}
+// La VALEUR NORMALE n'est plus affichée sur cet écran (tâche 96, §1) : la
+// fonction qui la lisait a été retirée avec la colonne. Elle reste au catalogue
+// (`Examens.val_normal`) et le Laboratoire continue de la lire.
+// PRIX d'un examen, lu dans le catalogue déjà chargé. Il est OBLIGATOIRE dans la
+// ligne : sans lui, le formulaire de demande ne peut pas être envoyé.
+function exam79Prix(id) {
+    var valeur = '';
+    $.each(window.__exam79 || [], function (i, e) {
+        if (String(e.id) === String(id)) { valeur = e.prix; }
+    });
+    return (valeur === null || valeur === undefined || valeur === '') ? '0' : valeur;
+}
+// Remplit les examens d'une ligne selon SA famille.
+//
+// UNE SEULE LISTE POUR LES DEUX FAMILLES (tâche 115, §1) : la ligne propose des
+// EXAMENS, comme avant la tâche 107 et comme le fait déjà l'Imagerie. Le
+// parcours « choisir un type » n'existe plus ni ici ni à la consultation.
+function exam79RemplirLigne($tr, choisi) {
+    var famille = $tr.find('.famille').val();
+
+    var $p = $tr.find('.produit');
+    // Select2 ignore des options ajoutées après coup : on le détruit, on remplace
+    // le contenu, puis on le reconstruit par l'initialiseur GLOBAL du projet.
+    if ($p.data('select2')) { $p.select2('destroy'); }
+    $p.html(exam79Options(famille, choisi));
+    $p.val(String(choisi || ''));
+    if (typeof window.initSelect2 === 'function') { window.initSelect2($p); }
+    // LE PRIX. Il était posé par un appel AJAX déclenché sur le `change` du
+    // produit — or ici la valeur est posée PROGRAMMATIQUEMENT, donc aucun
+    // `change` ne part, et le prix restait vide. La ligne ne pouvait alors pas
+    // être envoyée : le champ est obligatoire.
+    //
+    // C'EST LE PRIX DE L'EXAMEN (tâche 115, consigne utilisateur), pour les deux
+    // familles : `exam79Prix` le lit au catalogue, et le serveur le fige sur la
+    // demande au moment de l'enregistrement.
+    exam79PoserPrix($tr, choisi);
+}
+// Le sélecteur de prix ne porte qu'une valeur : celle de l'examen choisi.
+function exam79PoserPrix($tr, id) {
+    var $prix = $tr.find('.prix');
+    $prix.children().remove();
+    if (id) {
+        var valeur = exam79Prix(id);
+        $prix.append($('<option></option>').attr('value', valeur).text(valeur));
+    }
+    $prix.val(id ? exam79Prix(id) : '');
+}
+// DOUBLON (§4-§5) : la clé est L'EXAMEN SEUL. Un examen n'appartenant qu'à une
+// famille, la clé (famille, examen) demandée par la tâche revient au même — et
+// l'examen seul couvre le cas d'une ligne dont la famille n'est pas encore posée.
+function exam79Valider() {
+    var vus = {}, message = '';
+    $('#tabbody tr').each(function (i) {
+        var $tr = $(this);
+        var famille = $tr.find('.famille').val();
+        var examenId = $tr.find('.produit').val();
+        if (!famille && !examenId) { return; }   // ligne entièrement vide : ignorée
+        if (!famille) { message = "Choisissez la famille d'examen à la ligne " + (i + 1) + '.'; return false; }
+        if (!examenId) {
+            // UN SEUL MESSAGE POUR LES DEUX FAMILLES (tâche 115, §1) : la ligne
+            // attend un EXAMEN, quel que soit le circuit.
+            message = "Choisissez l'examen à la ligne " + (i + 1) + '.';
+            return false;
+        }
+        if (vus[examenId]) { message = 'Cet examen a déjà été ajouté.'; return false; }
+        vus[examenId] = true;
+    });
+    return message;
+}
+
+$(document).on('change', '#tabbody .famille', function () {
+    var $tr = $(this).closest('tr');
+    // L'examen dépend de la famille : changer celle-ci VIDE le choix, sinon la
+    // ligne garderait un examen de l'autre circuit.
+    exam79RemplirLigne($tr, '');
+    $('#exam79Msg').empty();
+});
+
+// LE GESTE « MODIFIER » DE LA LIGNE A DISPARU (tâche 115, §1) : il rouvrait le
+// modal par type. Le médecin choisit désormais l'examen directement dans la
+// ligne — il n'y a plus rien à rouvrir.
+
+$(document).on('change', '#tabbody .produit', function () {
+    var $tr = $(this).closest('tr');
+    var id = $(this).val();
+    var doublon = false;
+    $('#tabbody tr').each(function () {
+        var $autre = $(this);
+        if ($autre.is($tr)) { return; }
+        if (id && $autre.find('.produit').val() === id) { doublon = true; }
+    });
+    if (doublon) {
+        exam79Msg('Cet examen a déjà été ajouté.', 'warning');
+        // On retire la sélection fautive. `change.select2` est l'événement
+        // INTERNE de Select2 : il rafraîchit son affichage sans rappeler ce
+        // gestionnaire (qui se rappellerait sans fin).
+        $(this).val('');
+        if ($(this).data('select2')) { $(this).trigger('change.select2'); }
+        exam79PoserPrix($tr, '');
+    } else {
+        $('#exam79Msg').empty();
+        // Le PRIX SUIT l'examen choisi : il appartient au catalogue, pas à la
+        // demande. La valeur normale n'est plus affichée ici (tâche 96, §1).
+        exam79PoserPrix($tr, id);
+    }
+});
+
+// Le bouton VALIDER appartient au plugin `manageFormTables`, qui écoute le clic
+// en bubbling. Pour refuser AVANT lui, on écoute en phase de CAPTURE.
+document.addEventListener('click', function (e) {
+    var cible = e.target && e.target.closest ? e.target.closest('.sender') : null;
+    if (!cible) { return; }
+    var message = exam79Valider();
+    if (message) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        exam79Msg(message, 'warning');
+    }
+}, true);
+
+// ---- création d'un examen absent du catalogue (réutilise `examen_creer`) ----
+var __exam79Ligne = null;
+$(document).on('click', '.btn-exam79-creer', function () {
+    var $tr = $(this).closest('tr');
+    var famille = $tr.find('.famille').val();
+    if (!famille) {
+        exam79Msg("Choisissez d'abord la famille de la ligne.", 'warning');
+        return;
+    }
+    __exam79Ligne = $tr;
+    $('#exam79Nom').val('');
+    // Valeur normale par defaut : « 0 », comme le referentiel l'attend.
+    $('#exam79ValNormal').val('0');
+    $('#exam79Prix').val('0');
+    $('#exam79Famille').text(famille);
+    $('#exam79MsgModal').empty();
+    $('#modalExam79Creer').modal('show');
+});
+
+$(document).on('click', '#exam79CreerValider', function () {
+    var $btn = $(this);
+    var nom = $.trim($('#exam79Nom').val() || '');
+    var $tr = __exam79Ligne;
+    if (!nom || !$tr) {
+        $('#exam79MsgModal').empty().append(
+            $('<div class="alert alert-danger mb-0"></div>').text("Le nom de l'examen est obligatoire."));
+        return;
+    }
+    $btn.prop('disabled', true);
+    $.ajax({
+        url: '{% url "centremedical:examen_creer" %}',
+        type: 'POST',
+        data: {examen: nom, famille: $tr.find('.famille').val(),
+               val_normal: $('#exam79ValNormal').val() || '0',
+               prix: $('#exam79Prix').val() || '0'},
+        headers: {'X-CSRFToken': '{{ csrf_token }}', 'X-Requested-With': 'XMLHttpRequest'},
+        success: function (d) {
+            $btn.prop('disabled', false);
+            if (!d || !d.id) {
+                $('#exam79MsgModal').empty().append(
+                    $('<div class="alert alert-danger mb-0"></div>')
+                        .text((d && d.error) || "La création a échoué."));
+                return;
+            }
+            // L'examen rejoint le catalogue DÉJÀ CHARGÉ, puis la ligne le
+            // sélectionne — la famille reste celle de la ligne.
+            window.__exam79 = window.__exam79 || [];
+            var connu = false;
+            $.each(window.__exam79, function (i, e) { if (String(e.id) === String(d.id)) { connu = true; } });
+            if (!connu) { window.__exam79.push(d); }
+            exam79RemplirLigne($tr, d.id);
+            $('#modalExam79Creer').modal('hide');
+            exam79Msg(d.existant
+                ? "Cet examen existait déjà : il a été sélectionné."
+                : 'Examen créé et sélectionné.', 'success');
+        },
+        error: function (xhr) {
+            $btn.prop('disabled', false);
+            $('#exam79MsgModal').empty().append(
+                $('<div class="alert alert-danger mb-0"></div>')
+                    .text((xhr.responseJSON && xhr.responseJSON.error) || "La création a échoué."));
+        }
+    });
+});
+
+// Chargement du catalogue au premier affichage : les lignes déjà rendues par le
+// serveur gardent leurs options, et le filtre s'applique dès le premier choix.
+$(document).ready(function () { exam79Catalogue(function () {}); });
+
+// ===== CONSULTATION VISÉE (tâche 94, §2) =====================================
+//
+// Le patient ne suffit pas à rattacher un examen : c'est l'ÉPISODE qui porte le
+// suivi, les étapes et les résultats. On charge donc ses consultations ouvertes
+// dès qu'il est choisi, par `consultations_ouvertes` — l'endpoint qui sert déjà
+// à la réception. Aucune règle n'est réécrite ici : le serveur reste seul juge
+// de ce qu'est une consultation ouverte, y compris de la succursale.
+function exam94ChargerConsultations(){
+    var $pat = $('#patient');
+    var $con = $('#consultation');
+    var $aide = $('#consultationAide');
+    var patientId = $pat.val();
+
+    $con.html('<option value="">Selectionné d\'abord un patient</option>');
+    $aide.text('');
+
+    if(!patientId){ return; }
+
+    $con.html('<option value="">Chargement…</option>');
+    $.getJSON('{% url "centremedical:consultations_ouvertes" %}', {patient_id: patientId})
+        .done(function(d){
+            var liste = d.consultations || [];
+            $con.html('<option value="">— Choisir la consultation —</option>');
+            $.each(liste, function(i, c){
+                // LE LIBELLÉ DÉSIGNE UNE CONSULTATION, PAS AUTRE CHOSE.
+                //
+                // Il portait « — étapes 2/5 », et cette mention faisait lire des
+                // ÉTAPES là où l'on choisit un ÉPISODE. Le médecin se demandait
+                // s'il choisissait une consultation ou l'une de ses étapes. Seuls
+                // restent donc ce qui identifie l'épisode : sa date d'ouverture,
+                // le praticien qui le suit, et le motif initial du patient.
+                //
+                // Le motif est BORNÉ : il vient d'un texte libre, et un motif de
+                // trois lignes déformerait la liste déroulante.
+                var motif = (c.motif_initial || '').trim();
+                if (motif.length > 40) { motif = motif.slice(0, 40) + '…'; }
+                var libelle = 'Consultation du ' + (c.debut || '—')
+                            + (c.medecin ? ' — Dr ' + c.medecin : '')
+                            + (motif ? ' — ' + motif : '');
+                $con.append($('<option></option>').attr('value', c.id).text(libelle));
+            });
+            if(!liste.length){
+                $aide.text("Ce patient n'a aucune consultation en cours : "
+                           + "l'examen ne pourra pas être rattaché à un épisode.");
+            } else {
+                // UN SEUL épisode ouvert : on le présélectionne. C'est le cas
+                // courant, et l'imposer à la main à chaque demande serait une
+                // corvée sans décision à prendre.
+                if(liste.length === 1){ $con.val(String(liste[0].id)); }
+                if($con.data('select2')){ $con.trigger('change.select2'); }
+            }
+        })
+        .fail(function(){
+            $con.html('<option value="">— Indisponible —</option>');
+            $aide.text('Les consultations de ce patient n\'ont pas pu être chargées.');
+        });
+}
+
+$(document).on('change', '#patient', exam94ChargerConsultations);
+
+// ===== DÉFILEMENT VERTICAL AU-DELÀ DE DEUX LIGNES (demande utilisateur) =====
+//
+// Le tableau des examens à demander grandit à chaque ligne ajoutée. Au-delà de
+// DEUX lignes, la zone est PLAFONNÉE et défile sur elle-même : sans cela, dix
+// examens allongeaient le formulaire jusqu'à pousser le bouton « VALIDER » hors
+// de l'écran, et il fallait descendre sous le tableau pour enregistrer.
+//
+// LA HAUTEUR N'EST PAS FIGÉE EN CSS : elle est calculée à partir de l'en-tête,
+// du pied et des DEUX PREMIÈRES lignes réellement mesurées. Une valeur en pixels
+// écrite à la main couperait la troisième ligne dès qu'un commentaire l'agrandit
+// — un commentaire long fait grandir une ligne, une constante ne le sait pas.
+//
+// En dessous de trois lignes, tout est rendu : plafonner un tableau qui tient
+// déjà à l'écran n'ajouterait qu'une barre de défilement inutile.
+// RÉINITIALISE SELECT2 SUR LES CHAMPS DE LA TABLE.
+//
+// DÉTRUIRE PUIS RECONSTRUIRE, et non un simple `initSelect2` : celui-ci est
+// idempotent, donc il IGNORE un champ déjà transformé — précisément ceux qu'il
+// faut redimensionner. Seule une reconstruction force select2 à remesurer la
+// largeur de son parent.
+function exam79RecalerSelect2(){
+    var $champs = $('#exam79Table').find('select');
+    if(!$champs.length || typeof window.initSelect2 !== 'function'){ return; }
+    $champs.each(function(){
+        if($(this).data('select2')){ $(this).select2('destroy'); }
+    });
+    window.initSelect2($('#exam79Table'));
+}
+
+function exam79AjusterDefilement(){
+    var $zone = $('#exam79Zone');
+    var $table = $('#exam79Table');
+    if(!$zone.length || !$table.length){ return; }
+
+    // LES LIGNES SONT CHERCHÉES DANS TOUTE LA TABLE, et non dans `#tabbody`
+    // seul : le greffon de clonage les ajoute à la TABLE elle-même
+    // (`appendTo(_this.element)`), pas dans le corps. Les chercher au mauvais
+    // endroit rendait la liste vide, et le calcul sortait aussitôt — le plafond
+    // ne s'appliquait donc jamais, ce qui est exactement le défaut constaté.
+    var $lignes = $table.find('tr').filter(function(){
+        return !$(this).closest('thead, tfoot').length;
+    });
+
+    // SOUS TROIS LIGNES : AUCUNE CONTRAINTE, et on repart d'une zone libre — le
+    // plafond est recalculé, jamais accumulé.
+    if($lignes.length <= 2){
+        if($zone.data('plafond') !== null && $zone.data('plafond') !== undefined){
+            $zone.data('plafond', null).css('max-height', '').css('overflow-y', '');
+            exam79RecalerSelect2();
+        }
+        return;
+    }
+
+    var hTete = $table.find('thead').outerHeight() || 0;
+    var hPied = $table.find('tfoot').outerHeight() || 0;
+    var hDeux = 0;
+    $lignes.slice(0, 2).each(function(){ hDeux += $(this).outerHeight(); });
+    // Tableau masqué (aucune mesure possible) : on ne plafonne rien, plutôt que
+    // de poser une hauteur nulle qui ferait disparaître le contenu.
+    if(!hDeux){ return; }
+
+    var hauteur = hTete + hPied + hDeux + 4;
+    // ON NE RECALA SELECT2 QUE SI LA HAUTEUR CHANGE VRAIMENT. L'observateur
+    // appelle cette fonction à chaque modification du tableau — et select2 en
+    // produit lui-même en s'installant. Sans ce garde-fou, les listes seraient
+    // reconstruites en boucle, et celle que le médecin est en train d'ouvrir se
+    // refermerait sous ses doigts.
+    if($zone.data('plafond') === hauteur){ return; }
+
+    // LES LISTES DÉROULANTES SONT RECALÉES APRÈS CHAQUE CHANGEMENT DE HAUTEUR.
+    //
+    // Select2 se dimensionne sur la largeur de son PARENT (`width: '100%'`).
+    // Plafonner la zone, c'est en faire un conteneur à défilement : sa largeur
+    // utile change, et les champs déjà installés se retrouvent écrasés — la liste
+    // perd son apparence et la recherche avec elle. C'est ce qui se voyait à
+    // partir de la TROISIÈME ligne, c'est-à-dire exactement quand le plafond
+    // s'applique.
+    $zone.data('plafond', hauteur)
+         .css('max-height', hauteur + 'px')
+         .css('overflow-y', 'auto');
+    exam79RecalerSelect2();
+}
+
+// ON OBSERVE LA TABLE, ET ON NE DEVINE RIEN DU GREFFON.
+//
+// Les gestionnaires de clic ci-dessous suffisaient tant que les lignes étaient
+// ajoutées par les boutons de la table. Mais le greffon les ajoute lui-même, à
+// SA façon, et un chemin d'ajout non prévu laissait le plafond périmé. Une
+// `MutationObserver` couvre TOUS les cas — ajout, retrait, ou toute autre
+// modification — sans dépendre d'un sélecteur qu'on pourrait encore se tromper.
+//
+// Le court délai regroupe les modifications d'une même action : le greffon
+// touche au DOM plusieurs fois de suite, on ne recalcule qu'une fois.
+$(document).on('click', '.add-row', function(){
+    window.setTimeout(exam79AjusterDefilement, 0);
+});
+$(document).on('click', '.remove', function(){
+    window.setTimeout(exam79AjusterDefilement, 0);
+});
+$(document).ready(function(){
+    exam79AjusterDefilement();
+    var table = document.getElementById('exam79Table');
+    if(table && window.MutationObserver){
+        var minuteur = null;
+        new MutationObserver(function(){
+            window.clearTimeout(minuteur);
+            minuteur = window.setTimeout(exam79AjusterDefilement, 30);
+        }).observe(table, {childList: true, subtree: true});
+    }
+});
+</script>
+
+{% comment %}En DEHORS du `<script>` : l'include porte le sien, et l'imbriquer
+fermerait le premier prématurément — le reste du code s'afficherait en clair.{% endcomment %}
+{% include 'includes/detail_examen_resultat.html' %}
+
+  {% endblock %}
+
+

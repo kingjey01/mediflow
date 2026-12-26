@@ -1,0 +1,874 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% comment %}TÂCHE 151 — RÉCEPTION EXTERNE EN IMAGERIE.
+
+Le poste IMAGERIE enregistre un patient venu directement pour des examens,
+sans consultation médicale. Les demandes sont créées directement sur le
+patient, avec le prix du catalogue figé au moment de la réception.
+{% endcomment %}
+
+{% block style %}
+{{ block.super }}
+<style>
+    .imr-resultat { cursor: pointer; }
+    .imr-resultat:hover { background: #eef4ff; }
+    .imr-examen-ligne { padding: .45rem .6rem; border-bottom: 1px solid #e9ecef; }
+    .imr-examen-ligne:last-child { border-bottom: 0; }
+    .imr-total { font-size: 1.05rem; font-weight: 600; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% url 'gestionstock:home' as retour_parent %}
+<div class="mb-2">{% include 'includes/bouton_retour.html' with retour_url=retour_parent %}</div>
+
+<div class="container-fluid py-3">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h4 class="m-0"><i class="fa fa-x-ray text-primary"></i>
+                Réception externe — Imagerie</h4>
+            <small class="text-muted">
+                Patient externe sans consultation préalable
+                {% if patient_branche %} — {{ patient_branche.designation }}{% endif %}
+            </small>
+        </div>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="imrActualiser"
+                title="Recharger la page et réinitialiser les sélections">
+            <i class="fa fa-refresh"></i> Actualiser la page
+        </button>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-5 mb-3">
+            <div class="card shadow-sm mb-3">
+                <div class="card-header py-2"><strong>1. Rechercher le patient</strong></div>
+                <div class="card-body">
+                    <div class="input-group mb-2">
+                        <input type="search" id="imrRecherche" class="form-control"
+                               placeholder="Nom, téléphone ou numéro de dossier…"
+                               maxlength="100">
+                        <div class="input-group-append">
+                            <button type="button" class="btn btn-primary" id="imrRechercher">
+                                <i class="fa fa-search"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="small text-muted mb-2">
+                        La recherche porte sur toutes les succursales de votre société ; l'imagerie est un poste central.
+                    </div>
+                    <div id="imrResultats"></div>
+                </div>
+            </div>
+
+            <div class="card shadow-sm">
+                <div class="card-header py-2 d-flex justify-content-between align-items-center">
+                    <strong>Patient nouveau</strong>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="imrNouveauToggle">
+                        <i class="fa fa-plus"></i> Enregistrer
+                    </button>
+                </div>
+                <div class="card-body d-none" id="imrNouveau">
+                    <input type="hidden" id="imrPatientId" value="">
+                    <div class="form-row">
+                        <div class="form-group col-12">
+                            <label>Nom complet <span class="text-danger">*</span></label>
+                            <input class="form-control" id="imrNom" maxlength="50">
+                        </div>
+                        <div class="form-group col-12 col-md-6">
+                            <label>Sexe</label>
+                            <select class="form-control" id="imrSexe">
+                                <option value="">—</option>
+                                <option value="M">Masculin</option>
+                                <option value="F">Féminin</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-12 col-md-6">
+                            <label>Date de naissance</label>
+                            <input type="date" class="form-control" id="imrDateNaissance">
+                        </div>
+                        <div class="form-group col-12 col-md-6">
+                            <label>Âge calculé</label>
+                            <div class="form-control-plaintext" id="imrAgeApercu">—</div>
+                        </div>
+                        <div class="form-group col-12 col-md-6">
+                            <label>Téléphone</label>
+                            <input class="form-control" id="imrTelephone" maxlength="50">
+                        </div>
+                        <div class="form-group col-12 col-md-6">
+                            <label>État civil</label>
+                            <select class="form-control" id="imrEtatCivil">
+                                <option value="">—</option>
+                                <option value="C">Célibataire</option>
+                                <option value="M">Marié(e)</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-12 col-md-6">
+                            <label>Groupe sanguin</label>
+                            <select class="form-control" id="imrGroupeSanguin">
+                                <option value="">—</option>
+                                {% for code, libelle in groupes_sanguins %}
+                                <option value="{{ code }}">{{ libelle }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group col-12">
+                            <label for="imrCategorie">Catégorie du patient</label>
+                            <select class="form-control select2" id="imrCategorie"
+                                    data-placeholder="Rechercher une catégorie…">
+                                <option value="">— Aucune —</option>
+                                {% for c in categories_malades %}
+                                <option value="{{ c.id }}">{{ c.designation|default:c.statut|default:c.id }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <button type="button" class="btn btn-primary" id="imrCreerPatient">
+                            <i class="fa fa-user-plus"></i> Enregistrer le patient
+                        </button>
+                        <span id="imrPatientMsg" class="small"></span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-7 mb-3">
+            <div class="card shadow-sm mb-3">
+                <div class="card-header py-2"><strong>2. Patient sélectionné</strong></div>
+                <div class="card-body" id="imrPatientChoisi">
+                    <span class="text-muted">Recherchez ou enregistrez un patient.</span>
+                </div>
+            </div>
+
+            <div class="card shadow-sm d-none" id="imrBlocExamens">
+                <div class="card-header py-2 d-flex justify-content-between align-items-center">
+                    <strong>3. Examens d'imagerie</strong>
+                    <input type="search" class="form-control form-control-sm" id="imrFiltreExamens"
+                           placeholder="Filtrer les examens…" style="max-width: 230px;">
+                </div>
+                <div class="card-body border-bottom py-2">
+                    <label for="imrMedecinDemandeur" class="small font-weight-bold mb-1">
+                        Médecin demandeur externe <span class="text-danger">*</span>
+                    </label>
+                    <input type="text" class="form-control form-control-sm" id="imrMedecinDemandeur"
+                           maxlength="150" placeholder="Nom du médecin prescripteur…">
+                </div>
+                <div class="card-body p-0">
+                    <div id="imrListeExamens" style="max-height: 330px; overflow-y: auto;"></div>
+                </div>
+                <div class="card-body border-top py-2">
+                    <strong class="small">Examens sélectionnés</strong>
+                    <div id="imrExamSelectionnes" class="small text-muted">Aucun examen sélectionné.</div>
+                </div>
+                <div class="card-footer d-flex justify-content-between align-items-center">
+                    <div>
+                        <span class="text-muted small mr-2">Total réception :</span>
+                        <span class="imr-total" id="imrTotal">0</span>
+                    </div>
+                    <button type="button" class="btn btn-success" id="imrValider">
+                        <i class="fa fa-check"></i> Enregistrer les demandes
+                    </button>
+                </div>
+            </div>
+            <div id="imrMessage" class="mt-2"></div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm mt-3">
+        <div class="card-header py-2">
+            <strong><i class="fa fa-history"></i> Historique des demandes externes</strong>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-striped table-bordered table-hover"
+                       id="imrHistoriqueTable" style="width:100%">
+                    <thead class="bg-info text-white">
+                        <tr>
+                            <th>Référence</th><th>Date</th><th>Patient</th>
+                            <th>Catégorie</th><th>Médecin demandeur</th>
+                            <th>Nb examens</th><th>Examens</th>
+                            <th>Statut</th><th>Actions</th>
+                        </tr>
+                    </thead>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <input type="hidden" id="imrCsrf" value="{{ csrf_token }}">
+
+    <div class="modal fade" id="imrModalMessage" tabindex="-1" role="dialog"
+         aria-labelledby="imrModalTitre" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered" role="document">
+            <div class="modal-content">
+                <div class="modal-header" id="imrModalEntete">
+                    <h5 class="modal-title" id="imrModalTitre">Message</h5>
+                    <button type="button" class="close" data-dismiss="modal"
+                            data-bs-dismiss="modal" aria-label="Fermer">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body" id="imrModalTexte"></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-primary" data-dismiss="modal"
+                            data-bs-dismiss="modal">Fermer</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="imrHistoriqueDetailModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document"><div class="modal-content">
+        <div class="modal-header bg-info text-white"><h5 class="modal-title">Détail de la demande</h5>
+            <button type="button" class="close text-white" data-dismiss="modal" data-bs-dismiss="modal"><span>&times;</span></button></div>
+        <div class="modal-body" id="imrHistoriqueDetailBody"></div>
+        <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal" data-bs-dismiss="modal">Fermer</button></div>
+    </div></div>
+</div>
+<div class="modal fade" id="imrDemandeModifierModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-xl" role="document"><div class="modal-content">
+        <div class="modal-header bg-primary text-white"><h5 class="modal-title">Modifier la demande</h5>
+            <button type="button" class="close text-white" data-dismiss="modal" data-bs-dismiss="modal"><span>&times;</span></button></div>
+        <div class="modal-body">
+            <input type="hidden" id="imrModCode">
+            <div class="row mb-2">
+                <div class="col-md-6"><strong>Référence :</strong> <span id="imrModReference">—</span></div>
+                <div class="col-md-6"><strong>Patient :</strong> <span id="imrModPatient">—</span></div>
+            </div>
+            <div class="form-group mt-2">
+                <label for="imrModMedecinDemandeur" class="small font-weight-bold">
+                    Médecin demandeur externe <span class="text-danger">*</span>
+                </label>
+                <input type="text" class="form-control form-control-sm" id="imrModMedecinDemandeur"
+                       maxlength="150">
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered">
+                    <thead class="thead-light"><tr><th>Examen</th><th>Motif clinique</th><th>But</th><th>Action</th></tr></thead>
+                    <tbody id="imrModExamens"></tbody>
+                </table>
+            </div>
+            <div id="imrModAjoutZone">
+            <hr>
+            <strong>Ajouter un examen</strong>
+            <div class="form-row mt-2">
+                <div class="col-md-5">
+                    <select class="form-control" id="imrModAjoutExamen">
+                        <option value="">— Choisir un examen —</option>
+                    </select>
+                </div>
+                <div class="col-md-3"><textarea class="form-control" id="imrModAjoutComment"
+                                                rows="2" maxlength="100" placeholder="Motif clinique"></textarea></div>
+                <div class="col-md-3"><textarea class="form-control" id="imrModAjoutBut"
+                                                rows="2" maxlength="250" placeholder="But"></textarea></div>
+                <div class="col-md-1"><button type="button" class="btn btn-outline-primary"
+                                              id="imrModAjouter"><i class="fa fa-plus"></i></button></div>
+            </div>
+            </div>
+            <div id="imrModMsg" class="small mt-2"></div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-dismiss="modal" data-bs-dismiss="modal">Annuler</button>
+            <button type="button" class="btn btn-primary" id="imrModSave"><i class="fa fa-check"></i> Enregistrer</button>
+        </div>
+    </div></div>
+</div>
+<div class="modal fade" id="imrExamDetailModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document"><div class="modal-content">
+        <div class="modal-header bg-primary text-white">
+            <h5 class="modal-title">Motif clinique et but de l'examen</h5>
+            <button type="button" class="close text-white" data-dismiss="modal"
+                    data-bs-dismiss="modal"><span>&times;</span></button>
+        </div>
+        <div class="modal-body">
+            <input type="hidden" id="imrDetailExamenId">
+            <div class="form-group">
+                <label for="imrDetailComment">Motif clinique</label>
+                <textarea class="form-control" id="imrDetailComment" rows="3" maxlength="100"></textarea>
+            </div>
+            <div class="form-group mb-0">
+                <label for="imrDetailBut">But de l'examen</label>
+                <textarea class="form-control" id="imrDetailBut" rows="3" maxlength="250"></textarea>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-dismiss="modal"
+                    data-bs-dismiss="modal">Annuler</button>
+            <button type="button" class="btn btn-primary" id="imrDetailSave">
+                <i class="fa fa-check"></i> Enregistrer
+            </button>
+        </div>
+    </div></div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+(function () {
+    'use strict';
+    var csrf = document.getElementById('imrCsrf').value;
+    var patient = null;
+    var catalogue = null;
+    var parId = {};
+    var examInfos = {};
+
+    function el(id) { return document.getElementById(id); }
+    function esc(v) {
+        return $('<div>').text(v == null ? '' : v).html();
+    }
+    function message(texte, ok) {
+        // Message dans une fenêtre modale : une erreur de saisie ou une
+        // confirmation reste visible, même si l'utilisateur a scrollé.
+        el('imrModalTitre').textContent = ok ? 'Succès' : 'Erreur';
+        el('imrModalTexte').textContent = texte || '';
+        var entete = el('imrModalEntete');
+        entete.className = 'modal-header ' + (ok ? 'bg-success' : 'bg-danger') + ' text-white';
+        if (window.jQuery && window.jQuery.fn.modal) {
+            window.jQuery('#imrModalMessage').modal('show');
+        } else {
+            window.alert(texte || '');
+        }
+    }
+    function prixTexte(valeur) {
+        var n = Number(valeur);
+        return isNaN(n) ? '—' : n.toFixed(2);
+    }
+    function calculerAge() {
+        var valeur = el('imrDateNaissance').value;
+        var zone = el('imrAgeApercu');
+        if (!valeur) { zone.textContent = '—'; return; }
+        var naissance = new Date(valeur + 'T00:00:00');
+        if (isNaN(naissance.getTime())) { zone.textContent = '—'; return; }
+        var aujourdhui = new Date();
+        var age = aujourdhui.getFullYear() - naissance.getFullYear();
+        var m = aujourdhui.getMonth() - naissance.getMonth();
+        if (m < 0 || (m === 0 && aujourdhui.getDate() < naissance.getDate())) { age--; }
+        zone.textContent = age >= 0 ? (age + ' an' + (age > 1 ? 's' : '')) : '—';
+    }
+
+    function rendrePatientChoisi(p) {
+        el('imrPatientChoisi').innerHTML =
+            '<div class="d-flex justify-content-between align-items-start">' +
+            '<div><strong>' + esc(p.nom) + '</strong><br>' +
+            '<small class="text-muted">Dossier : ' + esc(p.dossier) +
+            (p.numero && p.numero !== p.dossier ? ' · N° ' + esc(p.numero) : '') +
+            (p.telephone ? ' · ' + esc(p.telephone) : '') +
+            (p.sexe ? ' · ' + esc(p.sexe) : '') +
+            (p.age ? ' · ' + esc(p.age) : '') +
+            (p.categorie ? ' · Catégorie : ' + esc(p.categorie) : '') +
+            '</small></div>' +
+            '<div class="text-right"><span class="badge badge-success">Sélectionné</span><br>' +
+            '<button type="button" class="btn btn-sm btn-outline-primary mt-1" id="imrPatientModifier">' +
+            '<i class="fa fa-edit"></i> Modifier</button></div></div>';
+    }
+
+    function choisirPatient(p) {
+        patient = p;
+        rendrePatientChoisi(p);
+        el('imrBlocExamens').classList.remove('d-none');
+        el('imrResultats').innerHTML = '';
+        if (!catalogue) { chargerCatalogue(); }
+        else { afficherExamens(''); }
+    }
+
+    function ouvrirModificationPatient() {
+        if (!patient) { return; }
+        el('imrPatientId').value = patient.id || '';
+        el('imrNom').value = patient.nom || '';
+        el('imrSexe').value = patient.sexe === 'Masculin' ? 'M'
+                            : patient.sexe === 'Féminin' ? 'F' : '';
+        el('imrDateNaissance').value = patient.date_nais || '';
+        el('imrTelephone').value = patient.telephone || '';
+        el('imrEtatCivil').value = patient.etat_civil || '';
+        el('imrGroupeSanguin').value = patient.groupe_sanguin || '';
+        el('imrCategorie').value = String(patient.categorie_id || '');
+        if (window.jQuery) { window.jQuery('#imrCategorie').trigger('change.select2'); }
+        calculerAge();
+        el('imrNouveau').classList.remove('d-none');
+        el('imrCreerPatient').innerHTML = '<i class="fa fa-save"></i> Enregistrer les modifications';
+        if (typeof window.initSelect2 === 'function') {
+            window.initSelect2(el('imrNouveau'));
+        }
+        el('imrNom').focus();
+    }
+
+    // La fiche du patient sélectionné propose sa modification directe.
+    $(document).on('click', '#imrPatientModifier', ouvrirModificationPatient);
+
+    function rendrePatients(liste) {
+        if (!liste.length) {
+            el('imrResultats').innerHTML =
+                '<div class="alert alert-light border py-2 mb-0">Aucun patient trouvé. ' +
+                'Vous pouvez l’enregistrer comme nouveau patient.</div>';
+            return;
+        }
+        var h = '<div class="list-group">';
+        liste.forEach(function (p) {
+            h += '<button type="button" class="list-group-item list-group-item-action imr-resultat" ' +
+                 'data-patient-id="' + p.id + '">' +
+                 '<div class="d-flex justify-content-between">' +
+                 '<strong>' + esc(p.nom) + '</strong>' +
+                 '<small class="text-muted">' + esc(p.dossier) + '</small></div>' +
+                 '<small class="text-muted">' +
+                 (p.sexe ? esc(p.sexe) : '—') +
+                 (p.age ? ' · ' + esc(p.age) : '') +
+                 (p.telephone ? ' · ' + esc(p.telephone) : '') +
+                 '</small></button>';
+        });
+        h += '</div>';
+        el('imrResultats').innerHTML = h;
+        Array.prototype.forEach.call(
+            el('imrResultats').querySelectorAll('.imr-resultat'),
+            function (bouton) {
+                bouton.addEventListener('click', function () {
+                    var p = liste.find(function (x) {
+                        return String(x.id) === String(bouton.dataset.patientId);
+                    });
+                    if (p) { choisirPatient(p); }
+                });
+            });
+    }
+
+    function rechercher() {
+        var q = (el('imrRecherche').value || '').trim();
+        if (!q) { el('imrResultats').innerHTML = ''; return; }
+        el('imrResultats').innerHTML = '<div class="text-muted small">Recherche…</div>';
+        fetch('{% url "centremedical:imagerie_reception_patients" %}?q=' +
+              encodeURIComponent(q), {credentials: 'same-origin'})
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (d.error) { message(d.error, false); return; }
+                rendrePatients(d.patients || []);
+            })
+            .catch(function () { message('Recherche impossible.', false); });
+    }
+
+    function chargerCatalogue() {
+        fetch('{% url "centremedical:examens_catalogue" %}', {credentials: 'same-origin'})
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                catalogue = (d.examens || []).filter(function (e) {
+                    return e.famille === 'IMAGERIE';
+                });
+                parId = {};
+                catalogue.forEach(function (e) { parId[String(e.id)] = e; });
+                afficherExamens('');
+            })
+            .catch(function () {
+                el('imrListeExamens').innerHTML =
+                    '<div class="text-danger p-3">Catalogue indisponible.</div>';
+            });
+    }
+
+    function afficherExamens(terme) {
+        terme = (terme || '').toLowerCase();
+        var h = '';
+        catalogue.forEach(function (e) {
+            if (terme && (e.nom || '').toLowerCase().indexOf(terme) === -1) { return; }
+            var info = examInfos[String(e.id)] || {};
+            h += '<div class="imr-examen-ligne d-flex justify-content-between align-items-start">' +
+                 '<span class="custom-control custom-checkbox">' +
+                 '<input type="checkbox" class="custom-control-input imr-examen" ' +
+                 'id="imrEx' + e.id + '" value="' + e.id + '">' +
+                 '<label class="custom-control-label" for="imrEx' + e.id + '">' +
+                 esc(e.nom || '—') +
+                 (e.categorie ? ' <small class="text-muted">(' + esc(e.categorie) + ')</small>' : '') +
+                 '</label></span>' +
+                 '<span class="text-right ml-2">' +
+                 '<strong class="d-block">' + prixTexte(e.prix) + '</strong>' +
+                 '<button type="button" class="btn btn-sm btn-outline-primary imr-exam-details mt-1" ' +
+                 'data-id="' + e.id + '" title="Motif clinique et but de cet examen">' +
+                 '<i class="fa fa-stethoscope"></i></button>' +
+                 '<div class="small text-muted mt-1" id="imrInfo' + e.id + '">' +
+                 (info.comment || info.but ? esc((info.comment || '') + ' — ' + (info.but || '')) : '') +
+                 '</div></span></div>';
+        });
+        el('imrListeExamens').innerHTML = h || '<div class="text-muted p-3">Aucun examen.</div>';
+        Array.prototype.forEach.call(
+            el('imrListeExamens').querySelectorAll('.imr-examen'),
+            function (c) { c.addEventListener('change', function () {
+                if (this.checked && !examInfos[String(this.value)]) {
+                    examInfos[String(this.value)] = {comment: '', but: ''};
+                }
+                calculerTotal();
+                rendreSelectionExamens();
+            }); });
+        rendreSelectionExamens();
+    }
+
+    function rendreSelectionExamens() {
+        var h = '';
+        Array.prototype.forEach.call(
+            el('imrListeExamens').querySelectorAll('.imr-examen:checked'),
+            function (c) {
+                var e = parId[String(c.value)] || {};
+                var info = examInfos[String(c.value)] || {};
+                h += '<div>' + esc(e.nom || '') +
+                     (info.comment || info.but
+                      ? ' <span class="text-muted">— ' + esc(info.comment || '') +
+                        ' / ' + esc(info.but || '') + '</span>' : '') + '</div>';
+            });
+        el('imrExamSelectionnes').innerHTML = h || 'Aucun examen sélectionné.';
+    }
+
+    function calculerTotal() {
+        var total = 0;
+        Array.prototype.forEach.call(
+            el('imrListeExamens').querySelectorAll('.imr-examen:checked'),
+            function (c) {
+                var e = parId[String(c.value)];
+                if (e && e.prix !== '' && !isNaN(Number(e.prix))) {
+                    total += Number(e.prix);
+                }
+            });
+        el('imrTotal').textContent = total.toFixed(2);
+    }
+
+    function creerPatient() {
+        var nom = (el('imrNom').value || '').trim();
+        if (!nom) { message('Le nom est obligatoire.', false); return; }
+        var patientId = el('imrPatientId').value || '';
+        var donnees = {
+            patient_id: patientId,
+            nom: nom,
+            sexe: el('imrSexe').value,
+            date_nais: el('imrDateNaissance').value,
+            telephone: el('imrTelephone').value,
+            etat_civil: el('imrEtatCivil').value,
+            groupe_sanguin: el('imrGroupeSanguin').value,
+            categorie_id: el('imrCategorie').value
+        };
+        var url = patientId
+            ? '{% url "centremedical:imagerie_reception_patient_modifier" %}'
+            : '{% url "centremedical:imagerie_reception_patient_creer" %}';
+        fetch(url, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
+            body: JSON.stringify(donnees)
+        }).then(function (r) { return r.json().then(function (d) { return [r, d]; }); })
+          .then(function (resultat) {
+              var r = resultat[0], d = resultat[1];
+              if (d.error) {
+                  message(d.error, false);
+                  if (d.patient) { choisirPatient(d.patient); }
+                  return;
+              }
+              message(d.message || 'Patient enregistré.', true);
+              if (patientId) {
+                  patient = d.patient;
+                  rendrePatientChoisi(patient);
+                  el('imrPatientId').value = '';
+                  el('imrCreerPatient').innerHTML =
+                      '<i class="fa fa-user-plus"></i> Enregistrer le patient';
+                  el('imrNouveau').classList.add('d-none');
+              } else {
+                  setTimeout(function () { window.location.reload(); }, 500);
+              }
+          })
+          .catch(function () { message('Enregistrement impossible.', false); });
+    }
+
+    // TOUTE LA LIGNE SÉLECTIONNE L'EXAMEN, sauf les boutons et le champ.
+    // Le libellé est désormais un vrai <label> ; ce clic de ligne couvre en
+    // plus la zone du prix et de l'action, sans jamais déclencher l'action.
+    $(document).on('click', '.imr-examen-ligne', function (ev) {
+        if ($(ev.target).closest('button, input, label, a').length) { return; }
+        $(this).find('.imr-examen').trigger('click');
+    });
+    $(document).on('click', '.imr-exam-details', function () {
+        var id = String($(this).data('id'));
+        var info = examInfos[id] || {comment: '', but: ''};
+        $('#imrDetailExamenId').val(id);
+        $('#imrDetailComment').val(info.comment || '');
+        $('#imrDetailBut').val(info.but || '');
+        $('#imrExamDetailModal').modal('show');
+    });
+    $(document).on('click', '#imrDetailSave', function () {
+        var id = String($('#imrDetailExamenId').val() || '');
+        if (!id) { return; }
+        examInfos[id] = {
+            comment: $('#imrDetailComment').val() || '',
+            but: $('#imrDetailBut').val() || ''
+        };
+        $('#imrInfo' + id).text((examInfos[id].comment || '') + ' — ' + (examInfos[id].but || ''));
+        $('#imrExamDetailModal').modal('hide');
+    });
+
+    function validerReception() {
+        if (!patient) { message('Sélectionnez un patient.', false); return; }
+        var medecinDemandeur = (el('imrMedecinDemandeur').value || '').trim();
+        if (!medecinDemandeur) {
+            message('Le médecin demandeur externe est obligatoire.', false);
+            return;
+        }
+        var lignes = [];
+        Array.prototype.forEach.call(
+            el('imrListeExamens').querySelectorAll('.imr-examen:checked'),
+            function (c) {
+                var info = examInfos[String(c.value)] || {};
+                lignes.push({
+                    examen_id: c.value,
+                    comment: (info.comment || '').trim(),
+                    but: (info.but || '').trim()
+                });
+            });
+        if (!lignes.length) { message('Sélectionnez au moins un examen.', false); return; }
+        fetch('{% url "centremedical:imagerie_reception_enregistrer" %}', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf},
+            body: JSON.stringify({patient_id: patient.id, medecin_demandeur: medecinDemandeur, lignes: lignes})
+        }).then(function (r) { return r.json(); })
+          .then(function (d) {
+              if (d.error) { message(d.error, false); return; }
+              message(d.message + ' Total : ' + prixTexte(d.total) + '.', true);
+              Array.prototype.forEach.call(
+                  el('imrListeExamens').querySelectorAll('.imr-examen:checked'),
+                  function (c) { c.checked = false; });
+              calculerTotal();
+              if (historiqueTable) { historiqueTable.ajax.reload(null, false); }
+          })
+          .catch(function () { message('Enregistrement impossible.', false); });
+    }
+
+    var historiqueTable = null;
+    if (window.jQuery && $.fn.DataTable) {
+        historiqueTable = $('#imrHistoriqueTable').DataTable({
+            processing: true,
+            serverSide: true,
+            searching: true,
+            ordering: false,
+            pageLength: 10,
+            lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
+            ajax: {
+                url: '{% url "centremedical:imagerie_reception_historique" %}',
+                data: function (d) { d.draw = d.draw || 1; }
+            },
+            columns: [
+                {data: 'reference'},
+                {data: 'date'},
+                {data: 'patient'},
+                {data: 'patient_categorie', defaultContent: '—',
+                 render: function (v) { return v || 'Non renseignée'; }},
+                {data: 'demandeur', defaultContent: '—'},
+                {data: 'nombre', className: 'text-center'},
+                {data: 'examens_resume', defaultContent: '—'},
+                {data: 'statut_suivi', defaultContent: '—',
+                 render: function (v, type, ligne) {
+                     var h = '<strong>' + (v || '—') + '</strong>';
+                     (ligne.statuts_examens || []).forEach(function (e) {
+                         h += '<div class="small text-muted">' + (e.examen || '') +
+                              ' : ' + (e.statut || '') + '</div>';
+                     });
+                     return h;
+                 }},
+                {data: 'id', orderable: false, searchable: false,
+                 render: function (id) {
+                     return '<button type="button" class="btn btn-sm btn-outline-info imr-histoire-detail mr-1"'
+                          + ' data-id="' + id + '"><i class="fa fa-eye"></i> Voir</button>'
+                          + '<button type="button" class="btn btn-sm btn-outline-primary imr-histoire-modifier"'
+                          + ' data-id="' + id + '"><i class="fa fa-edit"></i> Modifier</button>';
+                 }}
+            ],
+            language: {
+                emptyTable: 'Aucune demande externe enregistrée.',
+                processing: 'Chargement…',
+                search: 'Rechercher :',
+                lengthMenu: 'Afficher _MENU_ lignes',
+                info: 'Affichage _START_ à _END_ sur _TOTAL_ demandes',
+                infoEmpty: 'Aucune demande',
+                paginate: {previous: 'Précédent', next: 'Suivant'}
+            }
+        });
+    }
+    function chargerDetailDemande(code, cb) {
+        fetch('{% url "centremedical:imagerie_reception_demande_detail" %}?code=' +
+              encodeURIComponent(code), {credentials: 'same-origin'})
+            .then(function (r) { return r.json().then(function (d) { return [r, d]; }); })
+            .then(function (res) {
+                if (!res[0].ok || res[1].error) { message(res[1].error || 'Demande introuvable.', false); return; }
+                cb(res[1]);
+            })
+            .catch(function () { message('Chargement impossible.', false); });
+    }
+    $(document).on('click', '.imr-histoire-detail', function () {
+        var code = String($(this).data('id'));
+        chargerDetailDemande(code, function (d) {
+            var h = '<div class="row">'
+                + '<div class="col-md-6"><strong>Référence :</strong> ' + esc(d.reference) + '</div>'
+                + '<div class="col-md-6"><strong>Date :</strong> ' + esc(d.date) + '</div>'
+                + '<div class="col-md-6 mt-2"><strong>Patient :</strong> ' + esc(d.patient.nom) + '</div>'
+                + '<div class="col-md-6 mt-2"><strong>Âge :</strong> ' + esc(d.patient.age || 'Non renseigné') + '</div>'
+                + '<div class="col-md-6 mt-2"><strong>Groupe sanguin :</strong> ' + esc(d.patient.groupe_sanguin || 'Non renseigné') + '</div>'
+                + '<div class="col-md-6 mt-2"><strong>Catégorie :</strong> ' + esc(d.patient.categorie || 'Non renseignée') + '</div>'
+                + '<div class="col-md-6 mt-2"><strong>Médecin demandeur :</strong> ' + esc(d.demandeur || '—') + '</div>'
+                + '<div class="col-md-6 mt-2"><strong>Enregistré par :</strong> ' + esc(d.enregistre_par || '—') + '</div>'
+                + '<div class="col-md-6 mt-2"><strong>Statut :</strong> ' + esc(d.statut) + '</div>'
+                + '</div><hr><strong>Examens demandés</strong>'
+                + '<div class="table-responsive mt-2"><table class="table table-sm table-bordered">'
+                + '<thead><tr><th>Examen</th><th>Motif clinique</th><th>But</th><th>Affectation</th><th>Statut</th></tr></thead><tbody>';
+            (d.examens || []).forEach(function (e) {
+                h += '<tr><td>' + esc(e.examen) + '</td><td style="white-space:pre-wrap">'
+                   + esc(e.commentaire_clinique || '—') + '</td><td style="white-space:pre-wrap">'
+                   + esc(e.but || '—') + '</td><td>' + esc(e.affectation) + '</td><td>'
+                   + esc(e.statut_suivi || e.statut_libelle) + '</td></tr>';
+            });
+            h += '</tbody></table></div>';
+            $('#imrHistoriqueDetailBody').html(h);
+            $('#imrHistoriqueDetailModal').modal('show');
+        });
+    });
+    function remplirCategoriesModification(selectedId) {
+        var $sel = $('#imrModCategorie').empty();
+        $sel.append('<option value="">— Aucune —</option>');
+        $('#imrCategorie option').each(function () {
+            if (!this.value) { return; }
+            $sel.append($('<option>').attr('value', this.value).text($(this).text()));
+        });
+        $sel.val(String(selectedId || ''));
+    }
+    function chargerCatalogueAjout(cb) {
+        if (catalogue) {
+            var $s = $('#imrModAjoutExamen').empty().append('<option value="">— Choisir un examen —</option>');
+            catalogue.forEach(function (e) {
+                $s.append($('<option>').attr('value', e.id).text(e.nom || ''));
+            });
+            if (cb) { cb(); }
+            return;
+        }
+        $.getJSON('{% url "centremedical:examens_catalogue" %}', function (d) {
+            catalogue = (d.examens || []).filter(function (e) { return e.famille === 'IMAGERIE'; });
+            parId = {};
+            catalogue.forEach(function (e) { parId[String(e.id)] = e; });
+            chargerCatalogueAjout(cb);
+        });
+    }
+    $(document).on('click', '.imr-histoire-modifier', function () {
+        var code = String($(this).data('id'));
+        chargerDetailDemande(code, function (d) {
+            $('#imrModCode').val(code);
+            $('#imrModReference').text(d.reference || '—');
+            $('#imrModPatient').text(d.patient.nom || '—');
+            $('#imrModMedecinDemandeur').val(d.demandeur || '');
+            var h = '';
+            (d.examens || []).forEach(function (e) {
+                var bloque = !e.modifiable;
+                h += '<tr data-id="' + e.id + '"' + (bloque ? ' data-locked="1"' : '') + '>'
+                   + '<td>' + esc(e.examen) + '<div class="small text-muted">'
+                   + esc(e.statut_suivi || '') + '</div></td>'
+                   + '<td><textarea class="form-control form-control-sm imr-mod-comment" rows="2" maxlength="100"'
+                   + (bloque ? ' readonly' : '') + '>' + esc(e.commentaire_clinique || '') + '</textarea></td>'
+                   + '<td><textarea class="form-control form-control-sm imr-mod-but" rows="2" maxlength="250"'
+                   + (bloque ? ' readonly' : '') + '>' + esc(e.but || '') + '</textarea></td>'
+                   + '<td class="text-center">' + (bloque ? '<span class="text-muted">Verrouillé</span>'
+                        : '<button type="button" class="btn btn-sm btn-outline-danger imr-mod-remove"'
+                          + ' data-id="' + e.id + '" title="Retirer"><i class="fa fa-trash"></i></button>')
+                   + '</td></tr>';
+            });
+            $('#imrModExamens').html(h);
+            window.__imrModRetirer = [];
+            $('#imrModAjoutZone').toggleClass('d-none', !d.ajout_possible);
+            $('#imrModMsg').removeClass('text-success text-danger').text('');
+            if (!d.ajout_possible) {
+                $('#imrModMsg').addClass('text-danger')
+                    .text('Tous les examens sont réalisés et validés : ajout impossible.');
+            }
+            chargerCatalogueAjout(function () { $('#imrDemandeModifierModal').modal('show'); });
+        });
+    });
+    window.__imrModRetirer = [];
+    $(document).on('click', '#imrModAjouter', function () {
+        var id = $('#imrModAjoutExamen').val();
+        if (!id) { $('#imrModMsg').removeClass('text-success').addClass('text-danger')
+                    .text('Choisissez un examen.'); return; }
+        var nom = $('#imrModAjoutExamen option:selected').text();
+        var comment = $('#imrModAjoutComment').val() || '';
+        var but = $('#imrModAjoutBut').val() || '';
+        var $tr = $('<tr>').attr({'data-new': '1', 'data-examen-id': id}).append(
+            $('<td>').text(nom),
+            $('<td>').append($('<textarea>').addClass('form-control form-control-sm imr-mod-comment')
+                .attr({rows: 2, maxlength: 100}).val(comment)),
+            $('<td>').append($('<textarea>').addClass('form-control form-control-sm imr-mod-but')
+                .attr({rows: 2, maxlength: 250}).val(but)),
+            $('<td>').addClass('text-center').append(
+                $('<button>').attr({type: 'button'}).addClass('btn btn-sm btn-outline-danger imr-mod-remove')
+                    .html('<i class="fa fa-trash"></i>')));
+        $('#imrModExamens').append($tr);
+        $('#imrModAjoutExamen').val('');
+        $('#imrModAjoutComment').val('');
+        $('#imrModAjoutBut').val('');
+        $('#imrModMsg').removeClass('text-danger').addClass('text-success')
+            .text('Examen ajouté à la demande, en attente d’enregistrement.');
+    });
+    $(document).on('click', '.imr-mod-remove', function () {
+        var $tr = $(this).closest('tr');
+        if ($tr.data('id')) { window.__imrModRetirer.push(Number($tr.data('id'))); }
+        $tr.remove();
+    });
+    $(document).on('click', '#imrModSave', function () {
+        var $btn = $(this); $btn.prop('disabled', true);
+        var retirer = (window.__imrModRetirer || []).slice();
+        var modifier = [];
+        $('#imrModExamens tr[data-id]').each(function () {
+            if ($(this).data('locked')) { return; }
+            modifier.push({
+                id: $(this).data('id'),
+                comment: $(this).find('.imr-mod-comment').val() || '',
+                but: $(this).find('.imr-mod-but').val() || ''
+            });
+        });
+        var ajouter = [];
+        $('#imrModExamens tr[data-new]').each(function () {
+            ajouter.push({
+                examen_id: $(this).data('examen-id'),
+                comment: $(this).find('.imr-mod-comment').val() || '',
+                but: $(this).find('.imr-mod-but').val() || ''
+            });
+        });
+        $.ajax({
+            url: '{% url "centremedical:imagerie_reception_demande_modifier" %}',
+            type: 'POST', contentType: 'application/json',
+            headers: {'X-CSRFToken': csrf},
+            data: JSON.stringify({
+                code: $('#imrModCode').val(),
+                medecin_demandeur: ($('#imrModMedecinDemandeur').val() || '').trim(),
+                retirer_ids: retirer, modifier: modifier, ajouter: ajouter
+            })
+        }).done(function (d) {
+            if (d && d.error) { $('#imrModMsg').removeClass('text-success').addClass('text-danger').text(d.error); return; }
+            $('#imrDemandeModifierModal').modal('hide');
+            if (historiqueTable) { historiqueTable.ajax.reload(null, false); }
+            message(d.message || 'Demande mise à jour.', true);
+        }).fail(function (xhr) {
+            $('#imrModMsg').removeClass('text-success').addClass('text-danger')
+                .text((xhr.responseJSON && xhr.responseJSON.error) || 'Modification impossible.');
+        }).always(function () { $btn.prop('disabled', false); });
+    });
+
+    el('imrRechercher').addEventListener('click', rechercher);    el('imrRechercher').addEventListener('click', rechercher);
+    el('imrDateNaissance').addEventListener('change', calculerAge);
+    el('imrDateNaissance').addEventListener('input', calculerAge);
+    el('imrActualiser').addEventListener('click', function () { window.location.reload(); });
+    el('imrRecherche').addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') { ev.preventDefault(); rechercher(); }
+    });
+    el('imrNouveauToggle').addEventListener('click', function () {
+        el('imrNouveau').classList.toggle('d-none');
+        // Select2 d'un bloc initialement masqué : le réinitialiser à
+        // l'ouverture lui donne sa vraie largeur.
+        if (!el('imrNouveau').classList.contains('d-none')
+                && typeof window.initSelect2 === 'function') {
+            window.initSelect2(el('imrNouveau'));
+        }
+    });
+    el('imrCreerPatient').addEventListener('click', creerPatient);
+    el('imrFiltreExamens').addEventListener('input', function () {
+        afficherExamens(this.value);
+    });
+    el('imrValider').addEventListener('click', validerReception);
+})();
+</script>
+{% endblock %}

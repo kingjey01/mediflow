@@ -1,0 +1,1141 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+ <head>
+  <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="">
+    <meta name="author" content="">
+    <link rel="icon" href="">
+
+    <title>Zola Médical Centre</title>
+
+	<!-- Bootstrap 4.0-->
+	{% comment %} <link rel="stylesheet" href="{% static 'assets/vendor_components/bootstrap/dist/css/bootstrap.min.css' %}"> {% endcomment %}
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
+	<!-- theme style -->
+	 {% comment %} <link rel="stylesheet" href="{% static 'css/style.css' %}">  {% endcomment %}
+  <link href="{% static "dist/vendor/fontawesome-free/css/all.min.css" %}" rel="stylesheet" type="text/css">
+  <link href="{% static "dist/vendor/datatables/dataTables.bootstrap4.min.css" %}" rel="stylesheet" type="text/css">
+  <link href="https://fonts.googleapis.com/css?family=Nunito:200,200i,300,300i,400,400i,600,600i,700,700i,800,800i,900,900i"
+        rel="stylesheet">
+
+    <!-- Custom styles for this template-->
+    <link href="{% static "dist/css/sb-admin-2.min.css" %}" rel="stylesheet">
+	<!-- Admin skins -->
+	{% comment %} <link rel="stylesheet" href="{% static 'css/skin_color.css' %}"> {% endcomment %}
+  <link href="{% static 'assets/vendor_components/jquery-toast-plugin-master/src/jquery.toast.css' %}" rel="stylesheet">
+  <link href="{% static 'assets/vendor_components/sweetalert/sweetalert.css' %}" rel="stylesheet">
+  <link href="{% static 'css/smart_cart.min.css' %}" rel="stylesheet">
+  {% block style %}
+   <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" /> 
+    {% comment %} <link href="{% static 'assets/vendor_components/select2/dist/css/select2.min.css' %}" rel="stylesheet"> {% endcomment %}
+   {% comment %}  <link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet"> {% endcomment %}
+  {% endblock %}
+
+
+<style>
+  
+  .cursor-pointer{
+    cursor: pointer;
+  }
+</style>
+</head>
+ {% if request.user.username %}
+
+
+
+<body id="page-top">
+
+  <!-- Page Wrapper -->
+  <div id="wrapper">
+
+      <!-- Sidebar -->
+      <ul class="navbar-nav bg-gradient-primary sidebar sidebar-dark accordion" id="accordionSidebar">
+
+          <!-- Sidebar - Brand -->
+          <a class="sidebar-brand d-flex align-items-center justify-content-center" href="#">
+              <div class="sidebar-brand-icon rotate-n-15">
+                  <i class="fas fa-h-square"></i>
+              </div>
+              <div class="sidebar-brand-text mx-1">Zola Médical Centre</div>
+          </a>
+
+          <!-- Divider -->
+          <hr class="sidebar-divider my-0">
+
+          <!-- Nav Item - Dashboard -->
+          <li class="nav-item active">
+              <a class="nav-link" href="#">
+                  <i class="fas fa-fw fa-tachometer-alt"></i>
+                  <span>{{ request.session.locationuser }}</span></a>
+                  
+                  
+          </li>
+
+          <!-- Divider -->
+          <hr class="sidebar-divider">
+
+       {% comment %}    <!-- Heading -->
+          <div class="sidebar-heading">
+              Interface
+          </div>
+
+          <!-- Nav Item - Pages Collapse Menu -->
+          <li class="nav-item">
+              <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#collapseTwo"
+                  aria-expanded="true" aria-controls="collapseTwo">
+                  <i class="fas fa-fw fa-cog"></i>
+                  <span>Components</span>
+              </a>
+              <div id="collapseTwo" class="collapse" aria-labelledby="headingTwo" data-parent="#accordionSidebar">
+                  <div class="bg-white py-2 collapse-inner rounded">
+                      <h6 class="collapse-header">Custom Components:</h6>
+                      <a class="collapse-item" href="buttons.html">Buttons</a>
+                      <a class="collapse-item" href="cards.html">Cards</a>
+                  </div>
+              </div>
+          </li>
+
+          <!-- Nav Item - Utilities Collapse Menu -->
+          <li class="nav-item">
+              <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#collapseUtilities"
+                  aria-expanded="true" aria-controls="collapseUtilities">
+                  <i class="fas fa-fw fa-wrench"></i>
+                  <span>Utilities</span>
+              </a>
+              <div id="collapseUtilities" class="collapse" aria-labelledby="headingUtilities"
+                  data-parent="#accordionSidebar">
+                  <div class="bg-white py-2 collapse-inner rounded">
+                      <h6 class="collapse-header">Custom Utilities:</h6>
+                      <a class="collapse-item" href="utilities-color.html">Colors</a>
+                      <a class="collapse-item" href="utilities-border.html">Borders</a>
+                      <a class="collapse-item" href="utilities-animation.html">Animations</a>
+                      <a class="collapse-item" href="utilities-other.html">Other</a>
+                  </div>
+              </div>
+          </li>
+
+          <!-- Divider -->
+          <hr class="sidebar-divider">
+
+          <!-- Heading -->
+          <div class="sidebar-heading">
+              Addons
+          </div>
+
+          <!-- Nav Item - Pages Collapse Menu -->
+          <li class="nav-item">
+              <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#collapsePages"
+                  aria-expanded="true" aria-controls="collapsePages">
+                  <i class="fas fa-fw fa-folder"></i>
+                  <span>Pages</span>
+              </a>
+              <div id="collapsePages" class="collapse" aria-labelledby="headingPages" data-parent="#accordionSidebar">
+                  <div class="bg-white py-2 collapse-inner rounded">
+                      <h6 class="collapse-header">Login Screens:</h6>
+                      <a class="collapse-item" href="login.html">Login</a>
+                      <a class="collapse-item" href="register.html">Register</a>
+                      <a class="collapse-item" href="forgot-password.html">Forgot Password</a>
+                      <div class="collapse-divider"></div>
+                      <h6 class="collapse-header">Other Pages:</h6>
+                      <a class="collapse-item" href="404.html">404 Page</a>
+                      <a class="collapse-item" href="blank.html">Blank Page</a>
+                  </div>
+              </div>
+          </li>
+ {% endcomment %}
+          <!-- Nav Item - Charts -->
+          {% if request.session.locationuser == "PHARMACIE" or request.session.locationuser == "MEDECIN" or request.session.locationuser == "RECEPTION" or request.session.locationuser == "LABORATOIRE" %}
+          <li class="nav-item">
+              <a class="nav-link" href="{% url "gestionstock:home" %}">
+                  <i class="fas fa-fw fa-home"></i>
+                  <span>Accueil</span></a>
+          </li> 
+          <li class="nav-item">
+            {% if request.session.locationuser == "PHARMACIE" %}
+            <div>
+                <div class="dropdown show">
+                    <a class=" nav-link dropdown-toggle" style="text-decoration:none;" href="#" role="button" id="dropdownMenuLink" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                        <i class="fa fa-book " ></i><span style="margin-left: 5px" >Produit</span></a>
+                      </a>
+                    <ul class="dropdown-menu" aria-labelledby="dropdownMenuButton">
+                        <a class="dropdown-item" href="{% url 'centremedical:createproduit' %}"><i class="fas fa-fw fa-plus-circle mx-2"></i><span>Création Produit</span></a>
+                        <a class="dropdown-item" href="{% url 'centremedical:commande' %}"><i class="fa fa-book mx-2"></i><span>Commande Produit</span></a>
+                        <a class="dropdown-item" href="{% url 'centremedical:entrestock' %}"><i class="fa fa-pen mx-2"></i><span>Entrer Stock Par Commande</span></a>
+                    </ul>
+                </div>
+            </div>
+                <a class="nav-link" href="{% url 'centremedical:pharmatie' %}"><i class="fas fa-fw fa-medkit" ></i><span>Pharmacie</span></a>
+                
+                
+                <div>
+                    <div class="dropdown show">
+                        <a class=" nav-link dropdown-toggle" style="text-decoration:none;" href="#" role="button" id="dropdownMenuLink" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                            <i class="fa fa-book " ></i><span style="margin-left: 5px" >Rapport</span></a>
+                          </a>
+                        <ul class="dropdown-menu" aria-labelledby="dropdownMenuButton">
+                            <li><a class="dropdown-item" href="{% url 'centremedical:liste_produit' %}">Liste Produit</a></li>
+                            <li><a class="dropdown-item" href="{% url 'gestionstock:rapinventairethéorique' %}">Inventaire Théorique</a></li>
+                            <li><a class="dropdown-item" href="{% url 'gestionstock:rapinventairethéoriqueval' %}">Inventaire Théorique Valoriser</a></li>
+                        </ul>
+                    </div>
+                </div>
+              {% endif %}
+          </li>
+         
+          <li class="nav-item">
+            {% if request.session.locationuser == "MEDECIN" %}
+                <a class="nav-link" href="{% url 'centremedical:consultation' %}"><i class="fas fa-fw fa-thermometer-three-quarters"></i><span>Consultation</span></a>
+                <a class="nav-link" href="{% url 'centremedical:transfert_' %}"><i class="fa fa-stethoscope" aria-hidden="true" ></i><span>Consultation Transférer</span></a>
+                 <a class="nav-link" href="{% url 'centremedical:Transfert_Externe' %}"><i class="fa fa-list"></i><span>Transfert Externe</span></a>
+                <a class="nav-link" href="{% url 'centremedical:examenEff' %}"><i class="fa fa-user-md"></i><span>Examens</span></a>
+                 <a class="nav-link" href="{% url 'centremedical:resultat' %}"><i class="fa fa-bed"></i><span>Resultat Examens</span></a>
+                <a class="nav-link" href="{% url 'centremedical:ordonance' %}"><i class="fa fa-list"></i><span>Ordonance</span></a>
+                
+                <div>
+                    <div class="dropdown show">
+                        <a class=" nav-link dropdown-toggle" style="text-decoration:none;" href="#" role="button" id="dropdownMenuLink" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                            <i class="fa fa-book " ></i><span style="margin-left: 5px" >Rapport</span></a>
+                          </a>
+                        <ul class="dropdown-menu" aria-labelledby="dropdownMenuButton">
+                            <li><a class="dropdown-item" href="{% url 'centremedical:liste_produit' %}">Liste Produit</a></li>
+                            <li><a class="dropdown-item" href="#examen">Liste Examen</a></li>
+                            <li><a class="dropdown-item" href="#malade">Liste Malade</a></li>
+                            <li><a class="dropdown-item" href="#patient">Liste Patient</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                          
+                            <li><a class="dropdown-item" href="{% url 'centremedical:rapportpatient' %}">Impression Dossier Patient</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                           
+                        </ul>
+                    </div>
+                </div>
+                
+                {% endif %}
+                
+                {% if request.session.locationuser == "LABORATOIRE"%}
+                <a class="nav-link" href="{% url 'centremedical:labo' %}"><i class="fa fa-search"></i><span>Laboratoir</span></a>
+                <a class="nav-link" href="{% url 'centremedical:examen-create' %}"><i class="fas fa-fw fa-plus-circle"></i><span>Création Examen</span></a>
+
+                {% endif %}
+          </li>
+          <li class="nav-item">
+            {% if request.session.locationuser == "RECEPTION" %}
+                <a class="nav-link" href="{% url 'centremedical:createpatient' %}"><i class="fas fa-fw fa-male"></i><span>Enregistrement Malade</span></a>
+                <a class="nav-link" href="{% url 'centremedical:listePatient' %}"><i class="fas fa-fw fa-male"></i><span>Liste Patient</span></a>
+              {% endif %}
+          </li>
+          
+         {% endif %}
+          <!-- Nav Item - Tables -->
+          {% comment %} <li class="nav-item">
+              <a class="nav-link" href="tables.html">
+                  <i class="fas fa-fw fa-table"></i>
+                  <span>Tables</span></a>
+          </li>
+ {% endcomment %}
+          <!-- Divider -->
+          <hr class="sidebar-divider d-none d-md-block">
+
+          <!-- Sidebar Toggler (Sidebar) -->
+          <div class="text-center d-none d-md-inline">
+              <button class="rounded-circle border-0" id="sidebarToggle"></button>
+          </div>
+
+          <!-- Sidebar Message -->
+          <div class="sidebar-card d-none d-lg-flex">
+              <img class="sidebar-card-illustration mb-2" src="{% static "dist/img/undraw_rocket.svg" %}" alt="...">
+              <p class="text-center mb-2"><strong>SB Admin Pro</strong> is packed with premium features, components, and more!</p>
+              <a class="btn btn-success btn-sm" href="https://startbootstrap.com/theme/sb-admin-pro">Upgrade to Pro!</a>
+          </div>
+
+      </ul>
+      <!-- End of Sidebar -->
+
+      <!-- Content Wrapper -->
+      <div id="content-wrapper" class="d-flex flex-column">
+
+          <!-- Main Content -->
+          <div id="content">
+
+              <!-- Topbar -->
+              <nav class="navbar navbar-expand navbar-light bg-white topbar mb-4 static-top shadow">
+
+                  <!-- Sidebar Toggle (Topbar) -->
+                  <button id="sidebarToggleTop" class="btn btn-link d-md-none rounded-circle mr-3">
+                      <i class="fa fa-bars"></i>
+                  </button>
+
+                  <!-- Topbar Search -->
+                  <span style="text-transform: uppercase;">{{ request.session.succurssaluser }}<span class="bg-primary p-1 mx-2 rounded"><i class="  text-white  fas fa-fw fa-medkit"></i></span></span>
+                 
+
+                  <!-- Topbar Navbar -->
+                  <ul class="navbar-nav ml-auto">
+
+                      <!-- Nav Item - Search Dropdown (Visible Only XS) -->
+                      <li class="nav-item dropdown no-arrow d-sm-none">
+                          <a class="nav-link dropdown-toggle" href="#" id="searchDropdown" role="button"
+                              data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                              <i class="fas fa-search fa-fw"></i>
+                          </a>
+                          <!-- Dropdown - Messages -->
+                          <div class="dropdown-menu dropdown-menu-right p-3 shadow animated--grow-in"
+                              aria-labelledby="searchDropdown">
+                              
+                              <form class="form-inline mr-auto w-100 navbar-search">
+                               
+                                  <div class="input-group">
+                                      <input type="text" class="form-control bg-light border-0 small"
+                                          placeholder="Search for..." aria-label="Search"
+                                          aria-describedby="basic-addon2">
+                                      <div class="input-group-append">
+                                          <button class="btn btn-primary" type="button">
+                                              <i class="fas fa-search fa-sm"></i>
+                                          </button>
+                                      </div>
+                                  </div>
+                              </form>
+                          </div>
+                      </li>
+
+                      <!-- Nav Item - Alerts -->
+                      <li class="nav-item dropdown no-arrow mx-1">
+                          <a class="nav-link dropdown-toggle" href="#" id="alertsDropdown" role="button"
+                              data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                              <i class="fas fa-bell fa-fw"></i>
+                              <!-- Counter - Alerts -->
+                              <span class="badge badge-danger badge-counter">3+</span>
+                          </a>
+                          <!-- Dropdown - Alerts -->
+                          <div class="dropdown-list dropdown-menu dropdown-menu-right shadow animated--grow-in"
+                              aria-labelledby="alertsDropdown">
+                              <h6 class="dropdown-header">
+                                  Alerts Center
+                              </h6>
+                              <a class="dropdown-item d-flex align-items-center" href="#">
+                                  <div class="mr-3">
+                                      <div class="icon-circle bg-primary">
+                                          <i class="fas fa-file-alt text-white"></i>
+                                      </div>
+                                  </div>
+                                  <div>
+                                      <div class="small text-gray-500">December 12, 2019</div>
+                                      <span class="font-weight-bold">A new monthly report is ready to download!</span>
+                                  </div>
+                              </a>
+                              <a class="dropdown-item d-flex align-items-center" href="#">
+                                  <div class="mr-3">
+                                      <div class="icon-circle bg-success">
+                                          <i class="fas fa-donate text-white"></i>
+                                      </div>
+                                  </div>
+                                  <div>
+                                      <div class="small text-gray-500">December 7, 2019</div>
+                                      $290.29 has been deposited into your account!
+                                  </div>
+                              </a>
+                              <a class="dropdown-item d-flex align-items-center" href="#">
+                                  <div class="mr-3">
+                                      <div class="icon-circle bg-warning">
+                                          <i class="fas fa-exclamation-triangle text-white"></i>
+                                      </div>
+                                  </div>
+                                  <div>
+                                      <div class="small text-gray-500">December 2, 2019</div>
+                                      Spending Alert: We've noticed unusually high spending for your account.
+                                  </div>
+                              </a>
+                              <a class="dropdown-item text-center small text-gray-500" href="#">Show All Alerts</a>
+                          </div>
+                      </li>
+
+                      <!-- Nav Item - Messages -->
+                      <li class="nav-item dropdown no-arrow mx-1">
+                          <a class="nav-link dropdown-toggle" href="#" id="messagesDropdown" role="button"
+                              data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                              <i class="fas fa-envelope fa-fw"></i>
+                              <!-- Counter - Messages -->
+                              <span class="badge badge-danger badge-counter">7</span>
+                          </a>
+                          <!-- Dropdown - Messages -->
+                          <div class="dropdown-list dropdown-menu dropdown-menu-right shadow animated--grow-in"
+                              aria-labelledby="messagesDropdown">
+                              <h6 class="dropdown-header">
+                                  Message Center
+                              </h6>
+                              <a class="dropdown-item d-flex align-items-center" href="#">
+                                  <div class="dropdown-list-image mr-3">
+                                      <img class="rounded-circle" src="img/undraw_profile_1.svg"
+                                          alt="...">
+                                      <div class="status-indicator bg-success"></div>
+                                  </div>
+                                  <div class="font-weight-bold">
+                                      <div class="text-truncate">Hi there! I am wondering if you can help me with a
+                                          problem I've been having.</div>
+                                      <div class="small text-gray-500">Emily Fowler · 58m</div>
+                                  </div>
+                              </a>
+                              <a class="dropdown-item d-flex align-items-center" href="#">
+                                  <div class="dropdown-list-image mr-3">
+                                      <img class="rounded-circle" src="img/undraw_profile_2.svg"
+                                          alt="...">
+                                      <div class="status-indicator"></div>
+                                  </div>
+                                  <div>
+                                      <div class="text-truncate">I have the photos that you ordered last month, how
+                                          would you like them sent to you?</div>
+                                      <div class="small text-gray-500">Jae Chun · 1d</div>
+                                  </div>
+                              </a>
+                              <a class="dropdown-item d-flex align-items-center" href="#">
+                                  <div class="dropdown-list-image mr-3">
+                                      <img class="rounded-circle" src="img/undraw_profile_3.svg"
+                                          alt="...">
+                                      <div class="status-indicator bg-warning"></div>
+                                  </div>
+                                  <div>
+                                      <div class="text-truncate">Last month's report looks great, I am very happy with
+                                          the progress so far, keep up the good work!</div>
+                                      <div class="small text-gray-500">Morgan Alvarez · 2d</div>
+                                  </div>
+                              </a>
+                              <a class="dropdown-item d-flex align-items-center" href="#">
+                                  <div class="dropdown-list-image mr-3">
+                                      <img class="rounded-circle" src="https://source.unsplash.com/Mv9hjnEUHR4/60x60"
+                                          alt="...">
+                                      <div class="status-indicator bg-success"></div>
+                                  </div>
+                                  <div>
+                                      <div class="text-truncate">Am I a good boy? The reason I ask is because someone
+                                          told me that people say this to all dogs, even if they aren't good...</div>
+                                      <div class="small text-gray-500">Chicken the Dog · 2w</div>
+                                  </div>
+                              </a>
+                              <a class="dropdown-item text-center small text-gray-500" href="#">Read More Messages</a>
+                          </div>
+                      </li>
+
+                      <div class="topbar-divider d-none d-sm-block"></div>
+
+                      <!-- Nav Item - User Information -->
+                      <li class="nav-item dropdown no-arrow">
+                          <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button"
+                              data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                              <span class="mr-2 d-none d-lg-inline text-gray-600 small">{{request.user.username}}</span>
+                              <img class="img-profile rounded-circle"
+                                  src="{% static "dist/img/undraw_profile.svg" %}">
+                          </a>
+                          <!-- Dropdown - User Information -->
+                          <div class="dropdown-menu dropdown-menu-right shadow animated--grow-in"
+                              aria-labelledby="userDropdown">
+                              <a class="dropdown-item" href="#">
+                                  <i class="fas fa-user fa-sm fa-fw mr-2 text-gray-400"></i>
+                                  Profile
+                              </a>
+                              <a class="dropdown-item" href="#">
+                                  <i class="fas fa-cogs fa-sm fa-fw mr-2 text-gray-400"></i>
+                                  Settings
+                              </a>
+                              <a class="dropdown-item" href="#">
+                                  <i class="fas fa-list fa-sm fa-fw mr-2 text-gray-400"></i>
+                                  Activity Log
+                              </a>
+                              <div class="dropdown-divider"></div>
+                              <a class="dropdown-item" href="#" data-toggle="modal" data-target="#logoutModal">
+                                  <i class="fas fa-sign-out-alt fa-sm fa-fw mr-2 text-gray-400"></i>
+                                  Logout
+                              </a>
+                          </div>
+                      </li>
+
+                  </ul>
+
+              </nav>
+              <!-- End of Topbar -->
+
+
+{% block content %}
+              <!-- Begin Page Content -->
+              <div class="container-fluid">
+
+                  <!-- Page Heading -->
+                  <div class="d-sm-flex align-items-center justify-content-between mb-4">
+                      {% block page %}
+                      <h1 class="h3 mb-0 text-gray-800">Dashboard</h1>
+                      
+                      {% endblock %}
+                      <!-- <a href="#" class="d-none d-sm-inline-block btn btn-sm btn-primary shadow-sm"><i
+                              class="fas fa-download fa-sm text-white-50"></i> Generate Report</a> -->
+                  </div>
+
+                  <!-- Content Row -->
+                  <div class="row">
+
+                      <!-- Earnings (Monthly) Card Example -->
+                      <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-info shadow h-100 py-2 stats-card"
+                               data-stat-type="patients_par_mois"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Nombre des malades reçus
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{malade}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-info" role="progressbar"
+                                                          style="width: {{ malade|default:0 }}%" aria-valuenow="{{ malade|default:0 }}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                          <i class="fas fa-user-md fa-2x text-success"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Earnings (Monthly) Card Example -->
+                     <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-info shadow h-100 py-2 stats-card"
+                               data-stat-type="consultations_par_medecin"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Nombre des cas hospitalisé
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{diagnostique|default:0}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-info" role="progressbar"
+                                                          style="width: {{diagnostique|default:0}}%" aria-valuenow="50" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                        <i class="fas fa-user-md fa-2x text-success"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Earnings (Monthly) Card Example -->
+                      <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-info shadow h-100 py-2 stats-card"
+                               data-stat-type="patients_par_succursale"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Nombre de cas transférés
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{transfer|default:0}}</div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-info" role="progressbar"
+                                                          style="width: {{ transfer|default:0 }}%" aria-valuenow="{{ transfer|default:0 }}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                        <i class="fas fa-user-md fa-2x text-success"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      <!-- Pending Requests Card Example -->
+                     <div class="col-xl-6 col-md-6 mb-4">
+                          <div class="card border-left-info shadow h-100 py-2 stats-card"
+                               data-stat-type="consultations_par_jour"
+                               style="cursor: pointer; transition: transform 0.2s ease;">
+                              <div class="card-body">
+                                  <div class="row no-gutters align-items-center">
+                                      <div class="col mr-2">
+                                          <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Hospitalisation en cours
+                                          </div>
+                                          <div class="row no-gutters align-items-center">
+                                              <div class="col-auto">
+                                                  <div class="h5 mb-0 mr-3 font-weight-bold text-gray-800">{{consultation|default:0}} </div>
+                                              </div>
+                                              <div class="col">
+                                                  <div class="progress progress-sm mr-2">
+                                                      <div class="progress-bar bg-info" role="progressbar"
+                                                          style="width: {{consultation|default:0}}%" aria-valuenow="{{consultation|default:0}}" aria-valuemin="0"
+                                                          aria-valuemax="100"></div>
+                                                  </div>
+                                              </div>
+                                          </div>
+                                      </div>
+                                      <div class="col-auto">
+                                        <i class="fas fa-user-md fa-2x text-success"></i>
+                                      </div>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                   <!--
+                      <div class="col-xl-8 col-lg-7">
+                          <div class="card shadow mb-4">
+                             
+                              <div
+                                  class="card-header py-3 d-flex flex-row align-items-center justify-content-between">
+                                  <h6 class="m-0 font-weight-bold text-primary">Earnings Overview</h6>
+                                  <div class="dropdown no-arrow">
+                                      <a class="dropdown-toggle" href="#" role="button" id="dropdownMenuLink"
+                                          data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                                          <i class="fas fa-ellipsis-v fa-sm fa-fw text-gray-400"></i>
+                                      </a>
+                                      <div class="dropdown-menu dropdown-menu-right shadow animated--fade-in"
+                                          aria-labelledby="dropdownMenuLink">
+                                          <div class="dropdown-header">Dropdown Header:</div>
+                                          <a class="dropdown-item" href="#">Action</a>
+                                          <a class="dropdown-item" href="#">Another action</a>
+                                          <div class="dropdown-divider"></div>
+                                          <a class="dropdown-item" href="#">Something else here</a>
+                                      </div>
+                                  </div>
+                              </div>
+                             
+                              <div class="card-body">
+                                  <div class="chart-area">
+                                      <canvas id="myAreaChart"></canvas>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      
+                      <div class="col-xl-4 col-lg-5">
+                          <div class="card shadow mb-4">
+                              
+                              <div
+                                  class="card-header py-3 d-flex flex-row align-items-center justify-content-between">
+                                  <h6 class="m-0 font-weight-bold text-primary">Revenue Sources</h6>
+                                  <div class="dropdown no-arrow">
+                                      <a class="dropdown-toggle" href="#" role="button" id="dropdownMenuLink"
+                                          data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                                          <i class="fas fa-ellipsis-v fa-sm fa-fw text-gray-400"></i>
+                                      </a>
+                                      <div class="dropdown-menu dropdown-menu-right shadow animated--fade-in"
+                                          aria-labelledby="dropdownMenuLink">
+                                          <div class="dropdown-header">Dropdown Header:</div>
+                                          <a class="dropdown-item" href="#">Action</a>
+                                          <a class="dropdown-item" href="#">Another action</a>
+                                          <div class="dropdown-divider"></div>
+                                          <a class="dropdown-item" href="#">Something else here</a>
+                                      </div>
+                                  </div>
+                              </div>
+                             
+                              <div class="card-body">
+                                  <div class="chart-pie pt-4 pb-2">
+                                      <canvas id="myPieChart"></canvas>
+                                  </div>
+                                  <div class="mt-4 text-center small">
+                                      <span class="mr-2">
+                                          <i class="fas fa-circle text-primary"></i> Direct
+                                      </span>
+                                      <span class="mr-2">
+                                          <i class="fas fa-circle text-success"></i> Social
+                                      </span>
+                                      <span class="mr-2">
+                                          <i class="fas fa-circle text-info"></i> Referral
+                                      </span>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+                  </div>
+ -->
+                  <!-- Content Row -->
+                 
+
+              </div>
+              <!-- /.container-fluid -->
+{% endblock %}
+          </div>
+          <!-- End of Main Content -->
+
+          <!-- Footer -->
+         <!--  <footer class="sticky-footer bg-white ">
+              <div class="container my-auto">
+                  <div class="copyright text-center my-auto">
+                      <span>Copyright &copy; Your Website 2021</span>
+                  </div>
+              </div>
+          </footer> -->
+          <!-- End of Footer -->
+
+      </div>
+      <!-- End of Content Wrapper -->
+
+  </div>
+  <!-- End of Page Wrapper -->
+
+  <!-- Scroll to Top Button-->
+  <a class="scroll-to-top rounded" href="#page-top">
+      <i class="fas fa-angle-up"></i>
+  </a>
+
+  <!-- Logout Modal-->
+  <div class="modal fade" id="logoutModal" tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel"
+      aria-hidden="true">
+      <div class="modal-dialog" role="document">
+          <div class="modal-content">
+              <div class="modal-header">
+                  <h5 class="modal-title" id="exampleModalLabel">Ready to Leave?</h5>
+                  <button class="close" type="button" data-dismiss="modal" aria-label="Close">
+                      <span aria-hidden="true">×</span>
+                  </button>
+              </div>
+              <div class="modal-body">Select "Logout" below if you are ready to end your current session.</div>
+              <div class="modal-footer">
+                  <button class="btn btn-success" type="button" data-dismiss="modal">Cancel</button>
+                  <a  class="btn btn-danger" href="{% url 'gestionstock:uncheck' %}" class="link" data-toggle="tooltip" title="" data-original-title="Logout">Logout</a>
+                  {% comment %} <a class="btn btn-primary" href="login.html">Logout</a> {% endcomment %}
+              </div>
+          </div>
+      </div>
+  </div>
+
+  <!-- Modal pour la génération de rapport -->
+  <div class="modal fade" id="reportModal" tabindex="-1" role="dialog" aria-labelledby="reportModalLabel" aria-hidden="true">
+      <div class="modal-dialog" role="document">
+          <div class="modal-content">
+              <div class="modal-header">
+                  <h5 class="modal-title" id="reportModalLabel">Générer un Rapport</h5>
+                  <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                      <span aria-hidden="true">&times;</span>
+                  </button>
+              </div>
+              <div class="modal-body">
+                  <form id="reportForm">
+                      {% csrf_token %}
+                      <div class="form-group">
+                          <label for="dateDebut">Date de début:</label>
+                          <input type="date" class="form-control" id="dateDebut" name="date_debut" required>
+                      </div>
+                      <div class="form-group">
+                          <label for="dateFin">Date de fin:</label>
+                          <input type="date" class="form-control" id="dateFin" name="date_fin" required>
+                      </div>
+                      <input type="hidden" id="statType" name="stat_type">
+                  </form>
+              </div>
+              <div class="modal-footer">
+                  <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
+                  <button type="button" class="btn btn-primary" id="generateReportBtn">Générer le Rapport</button>
+              </div>
+          </div>
+      </div>
+  </div>
+
+  <!-- Modal pour afficher le PDF -->
+  <div class="modal fade" id="pdfModal" tabindex="-1" role="dialog" aria-labelledby="pdfModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-lg" role="document">
+          <div class="modal-content">
+              <div class="modal-header">
+                  <h5 class="modal-title" id="pdfModalLabel">Rapport PDF</h5>
+                  <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                      <span aria-hidden="true">&times;</span>
+                  </button>
+              </div>
+              <div class="modal-body">
+                  <iframe id="pdfFrame" width="100%" height="500px" style="border: none;"></iframe>
+              </div>
+              <div class="modal-footer">
+                  <button type="button" class="btn btn-secondary" data-dismiss="modal">Fermer</button>
+                  <a id="downloadPdfBtn" href="" download class="btn btn-primary">Télécharger</a>
+              </div>
+          </div>
+      </div>
+  </div>
+
+  <!-- Bootstrap core JavaScript-->
+  <script src="{% static "dist/vendor/jquery/jquery.min.js" %}"></script>
+  <script src="{% static "dist/vendor/bootstrap/js/bootstrap.bundle.min.js" %}"></script>
+
+  <!-- Core plugin JavaScript-->
+  <script src="{% static "dist/vendor/jquery-easing/jquery.easing.min.js" %}"></script>
+
+  <!-- Custom scripts for all pages-->
+  <script src="{% static "dist/js/sb-admin-2.min.js" %}"></script>
+
+  <!-- Page level plugins -->
+  <script src="{% static "dist/vendor/chart.js/Chart.min.js" %}"></script>
+
+  <!-- Page level custom scripts -->
+  <script src="{% static "dist/js/demo/chart-area-demo.js" %}"></script>
+  <script src="{% static "dist/js/demo/chart-pie-demo.js" %}"></script>
+
+
+ {% else %}
+ <body class=" d-flex flex-column container " style="max-width: 550px; margin: auto; width: 100% ;">
+  <script src="dist/js/demo-theme.min159a.js?1726507346"></script>
+  <div class="page page-center">
+    <div class="container container-tight py-4">
+      <div class="text-center mb-4">
+        <a class="sidebar-brand d-flex align-items-center justify-content-center" href="#">
+          <div class="sidebar-brand-icon rotate-n-15" style="font-size: 60px;">
+              <i class="fas fa-h-square"></i>
+          </div>
+          <div class="sidebar-brand-text mx-1 " style="font-size: 20px; font-weight: bold">Zola Médical Centre</div>
+      </a>
+
+      </div>
+      <div class="card card-md shadow-lg">
+        <div class="card-body">
+          <h2 class="h2 text-center mb-4">Connexion</h2>
+          <form action="{% url 'gestionstock:check' %}" method="post" class="form-element">
+            {% csrf_token %}
+            <div class="mb-3">
+              <label class="form-label">Username</label>
+              <input required  type="text" class="form-control" id="username" name="username" placeholder="Nom d'utilisateur">
+            </div>
+            <div class="mb-2">
+               <label class="form-label">
+                Password
+                {% comment %} <span class="form-label-description">
+                  <a href="forgot-password.html">I forgot password</a>
+                </span> {% endcomment %}
+              </label>
+              <div class="input-group input-group-flat">
+                <input required   type="password" class="form-control"  id="pass" name="pass" placeholder="Mot de passe">
+                {% comment %} <span class="input-group-text">
+                  <a href="#" class="link-secondary" data-bs-toggle="tooltip" aria-label="Show password" data-bs-original-title="Show password"><!-- Download SVG icon from http://tabler-icons.io/i/eye -->
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon"><path stroke="none" d="M0 0h24v24H0z" fill="none"></path><path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"></path><path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"></path></svg>
+                  </a>
+                </span> {% endcomment %}
+              </div>
+            </div>
+            <div class="form-group has-feedback">
+       
+                <label class="form-label">Succurssal</label>
+               <select name="surcu" required id="surcu" style="font-size: 20px;" class="js-example-basic-single col-sm-12 select2">
+        
+                 {% for foo in surcu %}
+                  
+                               <option value="{{ foo.id }}">{{ foo.designation }}</option>
+        
+                
+                  {% endfor %}
+              </select>   
+            <div class="form-group has-feedback">
+       
+              <label class="form-label">Service</label>
+             <select name="location" required id="location" style="font-size: 20px;" class="js-example-basic-single col-sm-12 select2">
+      
+               {% for foo in location %}
+                
+                             <option value="{{ foo.location }}">{{ foo.designation }}</option>
+      
+              
+                {% endfor %}
+            </select>
+                                                                        
+              </div>
+              <div class="row">
+              <div class="col-12 text-center">
+                <button type="submit" class=" my-20  btn btn-primary w-50">Valider</button>
+              </div>
+              <!-- /.col -->
+              </div>
+           
+      
+            </div>
+          </div>
+      
+        </div>
+            {% comment %} <div class="mb-2">
+              <label class="form-check">
+                <input type="checkbox" class="form-check-input">
+                <span class="form-check-label">Remember me on this device</span>
+              </label>
+            </div>
+            <div class="form-footer">
+              <button type="submit" class="btn btn-primary w-100">Sign in</button>
+            </div> {% endcomment %}
+          </form>
+        </div>
+        {% comment %} <div class="hr-text">or</div>
+        <div class="card-body">
+          <div class="row">
+            <div class="col"><a href="#" class="btn w-100">
+                <!-- Download SVG icon from http://tabler-icons.io/i/brand-github -->
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon text-github"><path stroke="none" d="M0 0h24v24H0z" fill="none"></path><path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5"></path></svg>
+                Login with Github
+              </a></div>
+            <div class="col"><a href="#" class="btn w-100">
+                <!-- Download SVG icon from http://tabler-icons.io/i/brand-x -->
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon text-x"><path stroke="none" d="M0 0h24v24H0z" fill="none"></path><path d="M4 4l11.733 16h4.267l-11.733 -16z"></path><path d="M4 20l6.768 -6.768m2.46 -2.46l6.772 -6.772"></path></svg>
+                Login with X
+              </a></div>
+          </div>
+        </div> {% endcomment %}
+      </div>
+      {% comment %} <div class="text-center text-secondary mt-3">
+        Don't have account yet? <a href="sign-up.html" tabindex="-1">Sign up</a>
+      </div> {% endcomment %}
+    </div>
+  </div>
+  <!-- Libs JS -->
+  <!-- Tabler Core -->
+  <script src="dist/js/tabler.min159a.js?1726507346" defer=""></script>
+  <script src="dist/js/demo.min159a.js?1726507346" defer=""></script>
+
+
+{% comment %} 
+
+<body class="hold-transition theme-mix bg-img" style="background-image: url({% static 'images/bg-e.jpg' %})" data-overlay="3">
+<!--     <body class="hold-transition theme-mix bg-img" style="background-image: url({% static 'images/bg-123.jpg' %})" data-overlay="3">-->
+
+
+	<div class="auth-2-outer row align-items-center h-p100 m-0">
+		<div class="auth-2" style="background: transparent">
+		  <div class="auth-logo font-size-30">
+			<a href="#" class="text-dark" ><b style="color:white;">Centre Medical</b></a>
+		  </div>
+		  <!-- /.login-logo -->
+		  <div class="auth-body" >
+			<p class="auth-msg text-black-50"><b style="color:grey;">Identification</b></p>
+
+			<form action="{% url 'gestionstock:check' %}" method="post" class="form-element">
+                {% csrf_token %}
+                {% if messages %}
+    <div class="container mt-3">
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        {% endfor %}
+    </div>
+{% endif %}
+			  <div class="form-group has-feedback">
+				<input required style="color:white;" type="text" class="form-control" id="username" name="username" placeholder="Nom d'utilisateur">
+				<span class="ion ion-email form-control-feedback text-danger"></span>
+			  </div>
+			  <div class="form-group has-feedback">
+				<input required style="color:white;"  type="password" class="form-control"  id="pass" name="pass" placeholder="Mot de passe">
+				<span class="ion ion-locked form-control-feedback text-danger"></span>
+			  </div>
+  <div class="form-group has-feedback">
+       
+        <label class=" form-control-label" style="color:wheat;font-size: 20px;">Location</label>
+       <select name="location" required id="location" style="font-size: 20px;background: transparent;color: lightskyblue" class="js-example-basic-single col-sm-12 select2">
+
+         {% for foo in location %}
+          
+                       <option value="{{ foo.location }}">{{ foo.designation }}</option>
+
+        
+          {% endfor %}
+      </select>
+                                                                             
+        </div>
+			  <div class="row">
+				<div class="col-12 text-center">
+				  <button type="submit" class="btn btn-rounded my-20 btn-success">Valider</button>
+				</div>
+				<!-- /.col -->
+			  </div>
+			</form>
+
+		  </div>
+		</div>
+
+	</div>
+ {% endcomment %}
+
+ {% endif %}
+
+	<!-- jQuery 3 -->
+	<script src="{% static 'assets/vendor_components/jquery-3.3.1/jquery-3.3.1.js' %}"></script>
+
+	<!-- fullscreen -->
+	<script src="{% static 'assets/vendor_components/screenfull/screenfull.js' %}"></script>
+
+	<!-- popper -->
+ <script src="{% static 'assets/vendor_components/popper/dist/popper.min.js' %}"></script>
+
+	<!-- Bootstrap 4.0-->
+	 {% comment %} <script src="{% static 'assets/vendor_components/bootstrap/dist/js/bootstrap.min.js' %}"></script>  {% endcomment %}
+   <script src="{% static 'assets/vendor_components/jquery-toast-plugin-master/src/jquery.toast.js' %}"></script>
+   <script src="{% static 'js/jssmart.js' %}"></script>
+   <script src="{% static "dist/vendor/datatables/jquery.dataTables.min.js" %}"></script>
+   <script src="{% static "dist/vendor/datatables/dataTables.bootstrap4.min.js" %}"></script>
+
+   <!-- Page level custom scripts -->
+   <script src="{% static "dist/js/demo/datatables-demo.js" %}"></script>
+   {% block cdnfoot %}
+   <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
+   {% endblock %}
+{% block script %}
+{% comment %} <script src="{% static 'assets/vendor_components/select2/dist/js/select2.full.js' %}"></script> {% endcomment %}
+{% comment %} <script src="{% static 'assets/vendor_components/bootstrap-select/dist/js/bootstrap-select.js' %}"></script> {% endcomment %}
+ {% comment %} <script src="{% static 'assets/vendor_components/datatable/datatables.min.js' %}"></script>  {% endcomment %}
+<script>
+            $(document).ready(function() {
+              $('#example2stock').DataTable();
+              $('#example2stock1').DataTable();
+              $('#example1bonlivraison').DataTable();
+              $('.select2').select2();
+
+               afficherStock()
+               afficherStock2()
+
+
+              });
+
+             </script>
+
+    {% endblock %}
+
+ {% block scriptone %}
+     <script>
+       $(document).ready(function() {
+
+//Charger()
+
+
+
+     });
+       function ChargerAppro() {
+             $('#btnprint').attr('class','fa fa-spinner fa-spin');
+
+              $.ajax({
+            url: '{% url "gestionstock:chargerappro" %}',
+            type: 'get',
+            async:true,
+            success: function(d){
+                  $('#btnprint').attr('class','ti-more');
+                if(d.id=="1"){
+                    window.location.href='{% url "gestionstock:boncommandemodi"%}'
+                }else {
+                    alert("Ce local n'est pas autorisé à établir la commande pour achats.");
+                }
+            },
+            error: function(request, status, err) {
+                $('#btnprint').attr('class','ti-more');
+                alert((status == "timeout") ? "Timeout" : "error: " + request + status + err);
+            }
+        });
+
+         }
+       function Charger() {
+             $('#btnprint').attr('class','fa fa-spinner fa-spin');
+             //$('#totartapro').html('');
+
+              $.ajax({
+            url: '{% url "gestionstock:chargerappro" %}?id=1',
+            type: 'get',
+            async:true,
+            success: function(d){
+                  //$('#totartapro').html(d.data);
+                  $('#btnprint').attr('class','ti-more');
+
+            },
+            error: function(request, status, err) {
+                $('#btnprint').attr('class','ti-more');
+                alert((status == "timeout") ? "Timeout" : "error: " + request + status + err);
+            }
+        });
+
+         }
+       function afficherStock() {
+
+              try{
+    var oTABLE=$('#example2stock').DataTable({
+    "bProcessing":true,
+    "sAjaxSource":'{% url "gestionstock:chargerappro" %}?id=1',
+    "columns":[
+
+    {"data":'id'},
+    {"data":'produit'},
+    {"data":'emb'},
+    {"data":'dt'}
+
+    ],
+
+    "bDestroy":true
+    });
+    //alert(data);
+    }catch(e){
+alert(e)
+              }
+         }
+
+         // Gestionnaire de clic pour ouvrir la modal de rapport
+         $('.stats-card').click(function() {
+             var statType = $(this).data('stat-type');
+             $('#statType').val(statType);
+             $('#reportModal').modal('show');
+         });
+
+         // Gestionnaire pour générer le rapport
+         $('#generateReportBtn').click(function() {
+             var form = $('#reportForm');
+             var formData = form.serialize();
+
+             $.ajax({
+                 url: '/rapport/statistique/' + $('#statType').val() + '/',
+                 type: 'POST',
+                 data: formData,
+                 xhrFields: {
+                     responseType: 'blob'
+                 },
+                 success: function(response, status, xhr) {
+                     // Fermer la modal de formulaire
+                     $('#reportModal').modal('hide');
+
+                     // Créer un blob et afficher dans l'iframe
+                     var blob = new Blob([response], {type: 'application/pdf'});
+                     var url = window.URL.createObjectURL(blob);
+                     $('#pdfFrame').attr('src', url);
+                     $('#downloadPdfBtn').attr('href', url);
+
+                     // Ouvrir la modal PDF
+                     $('#pdfModal').modal('show');
+                 },
+                 error: function(xhr, status, error) {
+                     alert('Erreur lors de la génération du rapport: ' + error);
+                 }
+             });
+         });
+
+         // Configuration des valeurs par défaut des dates
+         var today = new Date();
+         var firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+         $('#dateDebut').val(firstDay.toISOString().split('T')[0]);
+         $('#dateFin').val(today.toISOString().split('T')[0]);
+      </script>
+
+ {% endblock %}

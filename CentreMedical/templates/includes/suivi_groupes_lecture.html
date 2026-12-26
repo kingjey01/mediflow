@@ -1,0 +1,36 @@
+{% comment %}LES PRESCRIPTIONS À PLAT, EN LECTURE SEULE — « Vue globale
+historique » (tâche 55). Une carte par prescription, sans regroupement par
+patient, dans l'ordre où le serveur les donne : `-date_prescription`, du plus
+récent au plus ancien.
+
+C'est le pendant de `includes/suivi_groupe_cards.html` côté infirmier : mêmes
+classes (`groupe-card`) et même `data-search`, pour que la recherche globale de la
+page s'y applique aussi — mais AUCUN bouton d'action, et une en-tête qui nomme le
+patient puisque les cartes ne sont plus regroupées par lui.
+
+Paramètres attendus :
+  * `groupes` : les entrées de `_groupes_suivi` ;
+  * `vide`    : le message affiché quand il n'y a rien.{% endcomment %}
+{% for g in groupes %}
+<div class="card border mb-3 groupe-card"
+     data-search="{{ g.patient|lower }} {{ g.prescription.id }} {{ g.type_traitement|lower }} {% for l in g.lignes %}{{ l.medicament|lower }} {% endfor %}">
+    <div class="card-header py-2" style="background:#eef2f7;">
+        <strong><i class="fa fa-user"></i> {{ g.patient }}</strong> &nbsp;·&nbsp;
+        <small class="text-muted">Service : {{ g.service }} &nbsp;|&nbsp; Médecin : {{ g.medecin }}</small>
+        {% if g.type_traitement %}
+        <span class="badge {% if g.type_traitement_exige_emplacement %}badge-warning{% else %}badge-info{% endif %} ml-2">{{ g.type_traitement }}</span>
+        {% endif %}
+        <span class="small text-muted ml-2">
+            Prescription n° {{ g.prescription.id }}
+            {% if g.prescription.date_prescription %}
+                — du {{ g.prescription.date_prescription|date:'d/m/Y à H:i' }}
+            {% endif %}
+        </span>
+    </div>
+    <div class="card-body py-2">
+        {% for l in g.lignes %}
+            {% include 'includes/suivi_ligne_lecture.html' with l=l %}
+        {% empty %}<div class="text-muted small">(prescription sans ligne)</div>{% endfor %}
+    </div>
+</div>
+{% empty %}<div class="alert alert-light">{{ vide|default:"Aucun traitement dans l'historique." }}</div>{% endfor %}

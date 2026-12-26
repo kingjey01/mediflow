@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Récapitulatif consultation {{ consultation.id }}</title>
+<style>
+  @page { size: A4 portrait; margin: 14mm; }
+  body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #111; margin: 0; background: #fff; }
+  .wrap { max-width: 190mm; margin: 0 auto; padding: 8mm 0; }
+  h1 { font-size: 17px; text-align: center; margin: 0 0 2px; }
+  h2 { font-size: 13px; margin: 14px 0 4px; border-bottom: 1px solid #444; padding-bottom: 2px; }
+  .meta { font-size: 10px; line-height: 1.5; margin-bottom: 8px; }
+  .right { text-align: right; }
+  .center { text-align: center; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 8px; page-break-inside: avoid; font-size: 9.5px; }
+  th, td { border: 1px solid #888; padding: 3px 4px; vertical-align: top; }
+  th { background: #e8eaf3; font-weight: bold; text-align: left; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .total-row td { font-weight: bold; background: #f3f4fa; }
+  .venue { border: 1px solid #bbb; padding: 6px; margin-bottom: 8px; page-break-inside: avoid; }
+  .venue-title { font-weight: bold; font-size: 11px; margin-bottom: 3px; }
+  .badge { display:inline-block; padding:1px 5px; border:1px solid #555; border-radius:4px; font-size:9px; }
+  .no-print { margin-bottom: 10px; }
+  @media print { .no-print { display: none !important; } body { font-size: 10px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="no-print center">
+    <button type="button" onclick="window.print()">Imprimer le récapitulatif</button>
+  </div>
+  <h1>{{ societe.libelle|default:succursale.designation|default:'Établissement' }}</h1>
+  {% if succursale %}<div class="center">{{ succursale.designation|default:'' }}</div>{% endif %}
+  <div class="center"><strong>RÉCAPITULATIF FINANCIER — CONSULTATION #{{ consultation.id }}</strong></div>
+  <div class="meta">
+    <div><strong>Patient :</strong> {{ consultation.patient.nom|default:'—' }} — <strong>Service :</strong> {{ consultation.service_soin.designation|default:'—' }}</div>
+    <div><strong>Créée le :</strong> {{ consultation.created_at|date:'d/m/Y H:i'|default:'—' }} — <strong>Statut financier :</strong> {% if recap.financierement_soldee %}Soldée{% else %}Non soldée{% endif %}</div>
+  </div>
+  <h2>Synthèse</h2>
+  <table>
+    <tr><th>Total facturé</th><td class="num">{{ recap.total_usd|floatformat:2 }} USD / {{ recap.total_cdf|floatformat:2 }} CDF</td></tr>
+    <tr><th>Total payé confirmé</th><td class="num">{{ recap.paye_usd|floatformat:2 }} USD / {{ recap.paye_cdf|floatformat:2 }} CDF</td></tr>
+    <tr class="total-row"><th>Reste à payer</th><td class="num">{{ recap.reste_usd|floatformat:2 }} USD / {{ recap.reste_cdf|floatformat:2 }} CDF</td></tr>
+  </table>
+  <h2>Détail par venue</h2>
+  {% for v in recap.venues %}
+  <div class="venue">
+    <div class="venue-title">{{ v.numero_venue }} — {{ v.date|date:'d/m/Y' }} — {{ v.service }} <span class="badge">{{ v.statut }}</span></div>
+    {% for f in v.factures %}
+    <div><strong>Facture {{ f.reference|default:f.id }}</strong> — {{ f.get_statut_display }}</div>
+    <table>
+      <thead><tr><th>Désignation</th><th class="num">Qté</th><th class="num">P.U. USD</th><th class="num">Montant USD</th><th class="num">Montant CDF</th></tr></thead>
+      <tbody>
+      {% for l in f.lignes.all %}
+      <tr><td>{{ l.designation }}{% if l.incluse_forfait %} <em>({{ l.forfait_libelle|default:'Incluse dans le forfait' }})</em>{% endif %}</td><td class="num">{{ l.quantite|floatformat:2 }}</td><td class="num">{{ l.prix_unitaire_usd|floatformat:2 }}</td><td class="num">{{ l.montant_usd|floatformat:2 }}</td><td class="num">{{ l.montant_cdf|floatformat:2 }}</td></tr>
+      {% empty %}<tr><td colspan="5">Aucune ligne.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% for p in f.paiements.all %}{% if p.statut == 'CONFIRME' %}
+    <div class="meta">Paiement confirmé : {{ p.montant_usd|floatformat:2 }} USD / {{ p.montant_cdf|floatformat:2 }} CDF — {{ p.get_mode_display }} — {{ p.date_confirmation|date:'d/m/Y H:i'|default:'—' }}</div>
+    {% endif %}{% endfor %}
+    {% endfor %}
+    <div class="meta">Sous-total venue : {{ v.total_usd|floatformat:2 }} USD / {{ v.total_cdf|floatformat:2 }} CDF — Payé : {{ v.paye_usd|floatformat:2 }} USD / {{ v.paye_cdf|floatformat:2 }} CDF — Reste : {{ v.reste_usd|floatformat:2 }} USD / {{ v.reste_cdf|floatformat:2 }} CDF</div>
+  </div>
+  {% empty %}
+  <p>Aucune facture pour cette consultation.</p>
+  {% endfor %}
+  {% if recap.non_facturees %}
+  <h2>Prestations non encore facturées</h2>
+  <table><thead><tr><th>Désignation</th><th class="num">Qté</th><th class="num">Montant USD</th><th class="num">Montant CDF</th></tr></thead><tbody>
+  {% for p in recap.non_facturees %}<tr><td>{{ p.designation }}</td><td class="num">{{ p.quantite }}</td><td class="num">{{ p.montant_usd|floatformat:2 }}</td><td class="num">{{ p.montant_cdf|floatformat:2 }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+  <div class="center meta">Document récapitulatif — ne génère aucune nouvelle créance.</div>
+</div>
+</body>
+</html>

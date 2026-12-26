@@ -1,0 +1,610 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block style %}
+<style>
+    .moment-chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 20px;
+                   padding: 4px 12px; margin: 3px 6px 3px 0; font-weight: 600; flex-wrap: wrap; }
+    .st-attente { background: #e2e3e5; color: #41464b; }
+    .st-effectue { background: #d1e7dd; color: #0f5132; }
+    .st-noneffectue { background: #f8d7da; color: #842029; }
+    .st-cours { background: #fff3cd; color: #664d03; }
+    .st-btn { border: 1px solid #ced4da; border-radius: 14px; padding: 2px 10px;
+              font-size: .85rem; cursor: pointer; background:#fff; }
+    .progress { height: 14px; }
+    .motif-box { display: none; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% url 'gestionstock:home' as retour_parent %}
+<div class="mb-2">{% include 'includes/bouton_retour.html' with retour_url=retour_parent %}</div>
+
+<div class="col-12">
+    <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 d-flex flex-wrap justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-check-circle"></i> Suivi des traitements — infirmière
+            </h6>
+            <form method="get" class="form-inline">
+                <label class="mr-2 mb-0"><strong>Date :</strong></label>
+                <input type="date" name="date" value="{{ date }}" class="form-control form-control-sm mr-2">
+                <button class="btn btn-sm btn-primary">Afficher</button>
+            </form>
+        </div>
+        <div class="card-body">
+            <div class="input-group mb-3" style="max-width:500px;">
+                <span class="input-group-text"><i class="fa fa-search"></i></span>
+                <input type="text" id="rechercheInf" class="form-control"
+                       placeholder="Rechercher un patient ou une prescription… (traitements du jour, historique et relève)">
+            </div>
+            <div id="globalEmptyInf" class="alert alert-warning d-none">Aucun résultat pour cette recherche.</div>
+            <ul class="nav nav-tabs mb-3" role="tablist">
+                {% comment %}TÂCHE 55 — DEUX VUES, DEUX RÉGIMES, ET LA RELÈVE.
+
+                L'onglet du jour ne garde que les traitements ACTIFS : ceux dont
+                la prescription n'est pas allée à son terme. Un traitement terminé
+                n'attend plus aucun acte, et sa présence noyait la tournée réelle
+                (33 lignes sur 38 sur les données de production).
+
+                L'onglet « historique » les garde TOUS, terminés compris, du plus
+                récent au plus ancien : c'est là que vivent les statuts déjà
+                enregistrés. Rien n'est perdu — ce qui quitte la vue active est
+                ici, et les soins non faits restent dans la relève.
+
+                ATTENTION : quand l'échéance d'un moment passe, le soldage écrit
+                « non effectué », la journée se finalise et la ligne devient
+                terminée — elle quitte donc l'onglet du jour AVEC ses boutons de
+                reprise. Reprendre un soin du jour se fait depuis « Relève », qui
+                n'est pas filtrée.{% endcomment %}
+                <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#tab-jour" role="tab">
+                    <i class="fa fa-calendar-day"></i> Mes traitements du jour ({{ total_lignes_jour }} lignes)</a></li>
+                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-mes" role="tab">
+                    <i class="fa fa-history"></i> Historique des traitements ({{ total_lignes }} lignes)</a></li>
+                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-releve" role="tab">
+                    <span class="text-danger"><i class="fa fa-exchange"></i> Relève — non effectués, toutes dates ({{ relances|length }})</span></a></li>
+            </ul>
+
+            <div class="tab-content">
+                <!-- ===== Onglet 1 : la tournée, RANGÉE PAR ACTIVITÉ ===== -->
+                {% comment %}MES TRAITEMENTS DU JOUR — la tournée ACTIVE de
+                l'infirmière, la plus récente activité en tête.
+
+                Ce n'est PAS un filtre SUR LA JOURNÉE : un traitement en cours,
+                inchangé depuis cinq jours, a toujours ses prises à donner et
+                doit rester là. Ce qui a bougé aujourd'hui passe simplement en
+                premier, puis les journées précédentes sous leur en-tête —
+                « les anciennes lignes doivent suivre ensuite ».
+
+                C'EST un filtre SUR L'ÉTAT (tâche 55) : une prescription allée à
+                son terme n'y figure plus. Le classement par activité, lui, est
+                conservé tel quel — les deux règles répondent à deux questions
+                différentes, et la tâche 48 avait déjà tranché la première.
+
+                Le carrousel « Précédent / Suivant » a été retiré : il affichait
+                UNE carte à la fois, ce qui n'a plus de sens dans une liste
+                chronologique à sections. La page défile, et la recherche
+                (Ctrl+F) y trouve ce qu'elle cherche.{% endcomment %}
+                <div class="tab-pane fade show active" id="tab-jour">
+                    {% for s in sections_jour %}
+                    <h6 class="text-muted border-bottom pb-1 mt-3 section-jour">
+                        <i class="fa fa-calendar-day"></i> {{ s.libelle }}
+                        <span class="badge badge-light">{{ s.groupes|length }} prescription{{ s.groupes|length|pluralize }}</span>
+                    </h6>
+                    {% include 'includes/suivi_groupe_cards.html' with groupes=s.groupes car_id='carJour' vide="" %}
+                    {% empty %}
+                    {% comment %}Une tournée vide n'est pas une anomalie : elle
+                    veut dire qu'aucune prescription n'est encore en cours. Le
+                    message le DIT, et rappelle où retrouver les traitements
+                    terminés — sans quoi « mes traitements ont disparu » serait
+                    la première réaction.{% endcomment %}
+                    <div class="alert alert-light text-center">
+                        <i class="fa fa-check-circle"></i>
+                        Aucun traitement en cours dans votre tournée pour le moment.
+                        <br>
+                        <small class="text-muted">
+                            Les traitements terminés restent consultables dans
+                            l'onglet « Historique des traitements », et les soins
+                            non faits dans « Relève ».
+                        </small>
+                    </div>
+                    {% endfor %}
+                </div>
+
+                <!-- ===== Onglet 2 : mes traitements (historique) ===== -->
+                <div class="tab-pane fade" id="tab-mes">
+                    {% if groupes|length > 1 %}
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="text-muted small" data-role="count"></span>
+                        <div>
+                            <button type="button" class="btn btn-outline-secondary btn-sm car-prev" data-car="carMes">‹ Précédent</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm car-next" data-car="carMes">Suivant ›</button>
+                        </div>
+                    </div>
+                    {% endif %}
+                    <div id="carMes">
+                        {% include 'includes/suivi_groupe_cards.html' with groupes=groupes car_id='carMes' %}
+                    </div>
+                </div>
+
+                <!-- ===== Onglet 2 : relève (non effectués à reprendre) ===== -->
+                <div class="tab-pane fade" id="tab-releve">
+                    {% if relances %}
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-striped" id="releveTable">
+                            <thead class="bg-danger text-white">
+                                <tr>
+                                    {% comment %}La DATE en tête : la relève couvre
+                                    désormais tout le passé, donc chaque ligne doit
+                                    dire de quel jour elle parle. Les plus récentes
+                                    viennent en premier.{% endcomment %}
+                                    <th>Date</th><th>Moment</th><th>Patient</th><th>Traitement</th>
+                                    <th>Déclaré par</th><th>Motif</th><th>Heure</th><th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for r in relances %}
+                                <tr data-search="{{ r.patient|lower }} {{ r.medicament|lower }} {{ r.date_texte }}">
+                                    <td class="text-nowrap">
+                                        {{ r.date_texte }}
+                                        {% if not r.aujourdhui %}
+                                            <span class="badge badge-secondary" title="Jour passé — à reprendre sur sa propre date">
+                                                retard
+                                            </span>
+                                        {% endif %}
+                                    </td>
+                                    <td><span class="badge badge-danger">{{ r.moment }}</span></td>
+                                    <td><strong>{{ r.patient }}</strong></td>
+                                    <td>{{ r.medicament }}</td>
+                                    {% comment %}Un constat AUTOMATIQUE n'a pas
+                                    d'auteur : afficher une cellule vide ferait
+                                    croire à une donnée manquante, alors que
+                                    c'est le système qui a soldé l'occurrence
+                                    faute d'acte avant l'échéance.{% endcomment %}
+                                    <td>{% if r.automatique %}
+                                            <span class="text-muted"><i class="fa fa-clock-o"></i> Automatique</span>
+                                        {% else %}{{ r.effectue_par }}{% endif %}</td>
+                                    <td>{{ r.motif }}{% if r.hors_delai %}
+                                            <span class="badge badge-warning">Hors délai</span>
+                                        {% endif %}</td>
+                                    <td>{{ r.heure }}</td>
+                                    <td class="text-nowrap">
+                                        <button class="btn btn-success btn-sm btn-act" data-ligne="{{ r.ligne_id }}"
+                                                data-date="{{ r.date }}" data-moment="{{ r.moment_code }}" data-statut="EFFECTUE">
+                                            <i class="fa fa-check"></i> Effectué (reprise)
+                                        </button>
+                                        <button class="btn btn-warning btn-sm btn-act" data-ligne="{{ r.ligne_id }}"
+                                                data-date="{{ r.date }}" data-moment="{{ r.moment_code }}" data-statut="NON_EFFECTUE">
+                                            Non effectué
+                                        </button>
+                                        <span class="motif-box d-inline-block align-middle"><input type="text"
+                                            class="form-control form-control-sm motif-input" placeholder="Motif obligatoire" style="width:140px;"></span>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="alert alert-light text-center">Aucun soin non effectué à reprendre — toutes dates confondues. 🎉</div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% comment %}Modale « origine du traitement » (tâche 35, étape 12). LECTURE
+SEULE : elle explique d'où vient le traitement et ce qui a déjà été fait. Les
+actions d'administration restent sur la carte, jamais ici.{% endcomment %}
+<div class="modal fade" id="ligneDetailModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title"><i class="fa fa-info-circle"></i> Détail du traitement</h5>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body" id="ligneDetailBody"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+$(function(){
+    var csrf = $('input[name="csrfmiddlewaretoken"]').first().val();
+
+    // ---- ON RESTE SUR L'ONGLET OÙ L'ON TRAVAILLE -------------------------
+    //
+    // Un acte recharge la page pour montrer le nouvel état du soin. Sans rien
+    // de plus, ce rechargement repartait sur le PREMIER onglet : une reprise
+    // faite depuis « Historique des traitements » ou depuis « Relève » ramenait
+    // dans « Mes traitements du jour », et il fallait recliquer l'onglet à
+    // chaque soin — un aller-retour par acte, au milieu d'une relève.
+    //
+    // L'onglet est donc NOMMÉ dans le fragment d'URL (#tab-mes, #tab-releve) :
+    // il survit au rechargement, qui le restaure. Un onglet ouvert depuis le
+    // menu, sans fragment, continue de s'ouvrir sur la tournée du jour.
+    function ongletCourant(){
+        var $lien = $('.nav-link.active[href^="#tab-"]').first();
+        return $lien.length ? ($lien.attr('href') || '') : '';
+    }
+    function rechargerSurOngletCourant(){
+        var cible = ongletCourant();
+        if (cible) { location.hash = cible; }
+        location.reload();
+    }
+    // Restauration : seul un onglet de CETTE page est accepté — un fragment
+    // d'URL venu d'ailleurs est ignoré, jamais « cliqué » à l'aveugle.
+    (function(){
+        if (!/^#tab-/.test(location.hash)) { return; }
+        var lien = document.querySelector('.nav-link[href="' + location.hash + '"]');
+        if (!lien) { return; }
+        if (window.bootstrap && window.bootstrap.Tab) {
+            window.bootstrap.Tab.getOrCreateInstance(lien).show();
+        } else if ($.fn.tab) {
+            $(lien).tab('show');
+        }
+    })();
+
+    function send(ligne, date, moment, statut, motif, $btn, rattrapage){
+        // Anti double-clic : sans cela, deux clics rapides partaient avant que la
+        // page ne se recharge, créant deux événements pour le même moment. Le
+        // backend refuse désormais le second, mais autant ne pas l'envoyer.
+        if ($btn) { $btn.prop('disabled', true); }
+        return $.ajax({
+            url: '{% url "centremedical:suivi_administration_enregistrer" %}',
+            type: 'POST',
+            data: { ligne_id: ligne, date: date, moment: moment, statut: statut,
+                    motif: motif || '', rattrapage: rattrapage ? 1 : 0 },
+            headers: { 'X-CSRFToken': csrf },
+            success: function(d){
+                // ACTE TARDIF : enregistré, mais après l'échéance du moment. On
+                // le SIGNALE avant de recharger — sans cela, l'infirmière ne
+                // saurait pas que son acte porte désormais la mention « hors
+                // délai », et croirait avoir administré à l'heure.
+                //
+                // C'est une INFORMATION, jamais un refus : la règle veut que
+                // l'acte reste possible, et que la trace dise simplement la
+                // vérité sur le moment où il a eu lieu.
+                if (d && d.hors_delai) {
+                    swal({
+                        title: 'Enregistré hors délai',
+                        text: "L'acte est bien enregistré, mais après l'échéance du moment"
+                            + (d.echeance ? ' (' + d.echeance + ')' : '') + '.'
+                            + " Il restera identifié comme tel dans le suivi.",
+                        type: 'warning',
+                        confirmButtonText: 'Compris'
+                    }, function () { rechargerSurOngletCourant(); });
+                    return;
+                }
+                // L'observation infirmière n'est plus EXIGÉE avant d'administrer :
+                // elle est PROPOSÉE. Le serveur signale les décisions qui appellent
+                // une surveillance (`observation_conseillee`) sans avoir empêché
+                // l'administration — l'observation est complémentaire, jamais une
+                // condition d'accès au soin.
+                if (d && d.observation_conseillee) {
+                    swal({
+                        title: 'Administration enregistrée',
+                        text: 'Ce moment est enregistré. Souhaitez-vous enregistrer la fiche '
+                            + "d'observation infirmière correspondante ? Elle est "
+                            + "complémentaire — l'administration, elle, est déjà faite.",
+                        type: 'info',
+                        showCancelButton: true,
+                        confirmButtonText: 'Ouvrir les prescriptions',
+                        cancelButtonText: 'Plus tard'
+                    }, function (ok) {
+                        if (ok) { window.open('{% url "centremedical:mes_prescriptions" %}', '_blank'); }
+                        rechargerSurOngletCourant();
+                    });
+                    return;
+                }
+                rechargerSurOngletCourant();
+            }
+        }).fail(function(){
+            // Pas de rechargement : le bouton doit redevenir utilisable pour
+            // que l'infirmière puisse corriger (motif manquant, autre moment...).
+            if ($btn) { $btn.prop('disabled', false); }
+        });
+    }
+    function fail(x){
+        // Le message du SERVEUR est affiché tel quel. La branche qui ajoutait le
+        // mode d'emploi « enregistrez d'abord l'observation » a disparu avec la
+        // règle qu'elle expliquait : ce refus n'existe plus.
+        //
+        // Le refus est marqué comme DÉJÀ annoncé (tâche 58, §4) : le gestionnaire
+        // global des 403 se tait, sinon la même fenêtre s'ouvrirait deux fois.
+        if (x) { x.refusAffiche = true; }
+        swal('Echec', (x.responseJSON && x.responseJSON.error) || 'Erreur', 'error');
+    }
+
+    // ---- « Voir les détails » : origine du traitement (lecture seule) ------
+    function ldEsc(txt){
+        return String(txt == null ? '' : txt)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+    function ldLigne(cle, valeur){
+        return '<tr><th width="35%">' + cle + '</th><td>' + valeur + '</td></tr>';
+    }
+    // Le backend renvoie les dates au format ISO (« 2026-09-30 »), comme
+    // `JsonResponse` les sérialise. La modale les affiche en jj/mm/aaaa, comme
+    // tous les autres écrans de suivi — la date est convertie à UN seul endroit.
+    function ldDateFr(iso){
+        var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso == null ? '' : iso));
+        return m ? (m[3] + '/' + m[2] + '/' + m[1]) : '';
+    }
+    // SIGNES VITAUX DE LA VENUE, LES DIX — même liste et mêmes libellés que le
+    // détail d'épisode de « Progression consultation ». L'infirmière qui
+    // administre un traitement doit lire l'état du patient tel qu'il était quand
+    // le médecin a prescrit : c'est ce qui donne son sens à l'ordonnance.
+    var LD_CONSTANTES = [
+        ['temperature', 'Température', '°C'],
+        ['tention', 'Tension', 'mmHg'],
+        ['pouls', 'Pouls', 'bpm'],
+        ['saturation', 'SpO₂', '%'],
+        ['frequence_respiratoire', 'Fréq. respiratoire', '/min'],
+        ['poids', 'Poids', 'kg'],
+        ['taille', 'Taille', 'cm'],
+        ['niveau_douleur', 'Douleur', '/10'],
+        ['niveau_urgence', 'Urgence', ''],
+        ['etat_general', 'État général', '']
+    ];
+    // L'urgence est stockée en CODE (FAIBLE/MOYEN/ELEVE) : afficher « ELEVE » en
+    // capitales ne se lit pas. Mêmes libellés que les autres écrans.
+    var LD_URGENCES = { 'FAIBLE': 'Faible', 'MOYEN': 'Moyen', 'ELEVE': 'Élevé' };
+
+    // Une constante vide n'est PAS affichée : « non mesurée » et « mesurée à 0 »
+    // sont deux choses différentes, et une cellule vide laisserait croire à une
+    // saisie perdue.
+    function ldConstantes(c){
+        var cellules = [];
+        $.each(LD_CONSTANTES, function(i, x){
+            var v = (c || {})[x[0]];
+            if(v === null || v === undefined || String(v).trim() === ''){ return; }
+            v = String(v);
+            if(x[0] === 'niveau_urgence'){ v = LD_URGENCES[v] || v; }
+            cellules.push('<div class="col-6 col-md-4 mb-1">' +
+                '<small class="text-muted">' + ldEsc(x[1]) + '</small><br>' +
+                '<strong>' + ldEsc(v) + (x[2] ? ' ' + ldEsc(x[2]) : '') + '</strong></div>');
+        });
+        if(!cellules.length){
+            return '<small class="text-muted">Aucune constante ressaisie à cette venue.</small>';
+        }
+        return '<div class="row">' + cellules.join('') + '</div>';
+    }
+
+    $(document).on('click', '.ligne-detail', function(){
+        var id = $(this).data('ligne');
+        $('#ligneDetailBody').html('<div class="text-center py-4"><i class="fa fa-spinner fa-spin fa-2x"></i></div>');
+        $('#ligneDetailModal').modal('show');
+        $.getJSON('{% url "centremedical:ligne_traitement_detail" %}', {ligne_id: id}, function(d){
+            if(d.error){
+                $('#ligneDetailBody').html('<div class="alert alert-danger mb-0">' + ldEsc(d.error) + '</div>');
+                return;
+            }
+            var l = d.ligne || {}, c = d.consultation || {}, p = d.prescription || {};
+            // ORIGINE : c'est la réponse à « pourquoi ce traitement existe ».
+            var h = '<table class="table table-sm table-bordered mb-3">' +
+                ldLigne('Patient', ldEsc((d.patient || {}).nom) +
+                    ((d.patient || {}).age ? ' <small class="text-muted">(' + ldEsc(d.patient.age) + ')</small>' : '')) +
+                // Profession et GROUPE SANGUIN : l'infirmière les lit avant
+                // d'administrer. Le groupe sanguin est présenté comme un badge,
+                // pour être trouvé d'un coup d'œil en situation d'urgence.
+                ldLigne('Profession', ldEsc((d.patient || {}).profession) || '<span class="text-muted">—</span>') +
+                ldLigne('Groupe sanguin', (d.patient || {}).groupe_sanguin
+                    ? '<span class="badge badge-danger">' + ldEsc(d.patient.groupe_sanguin) + '</span>'
+                    : '<span class="text-muted">—</span>') +
+                ldLigne('N° fiche', ldEsc(c.fiche) || '—') +
+                ldLigne('Consultation', 'n° ' + ldEsc(c.id) +
+                    (c.debut ? ' — ouverte le ' + ldEsc(c.debut) : '') +
+                    (c.statut ? ' <span class="badge badge-secondary">' + ldEsc(c.statut) + '</span>' : '')) +
+                ldLigne('Motif initial', ldEsc(c.motif_initial) || '—') +
+                ldLigne('Médecin', ldEsc(c.medecin) || '—') +
+                ldLigne('Venue concernée', d.passage
+                    ? 'Venue ' + (d.passage.numero || '?') + ' — ' + ldEsc(d.passage.date) +
+                      (d.passage.heure ? ' à ' + ldEsc(d.passage.heure) : '') +
+                      (d.passage.motif ? ' <span class="badge badge-info">' + ldEsc(d.passage.motif) + '</span>' : '')
+                    : '<span class="text-muted">antérieure au suivi des venues</span>') +
+                // SIGNES VITAUX de cette venue. La ligne reste AFFICHÉE même
+                // sans venue : la masquer laisserait croire que la donnée se
+                // trouve ailleurs, alors qu'elle n'existe pas — même règle que
+                // la ligne « Venue concernée » juste au-dessus.
+                ldLigne('Signes vitaux de la venue', d.passage
+                    ? ldConstantes(d.passage.constantes)
+                    : '<span class="text-muted">non disponibles : prescription antérieure au suivi des venues</span>') +
+                ldLigne('Étape de consultation', d.etape
+                    ? '<span class="badge badge-info">' + ldEsc(d.etape) + '</span>' +
+                      (d.etape_date ? ' <small class="text-muted">terminée le ' + ldEsc(d.etape_date) + '</small>' : '')
+                    : '<span class="text-muted">—</span>') +
+                ldLigne('Prescription', (p.id ? 'n° ' + ldEsc(p.id) + ' — ' + ldEsc(p.date) : '—') +
+                    (p.type_traitement ? ' <span class="badge badge-light">' + ldEsc(p.type_traitement) + '</span>' : '') +
+                    (p.emplacement ? ' <span class="badge badge-secondary">' + ldEsc(p.emplacement) + '</span>' : '')) +
+            '</table>';
+
+            // LE TRAITEMENT visé, et ce qui a déjà été administré.
+            var suivi = l.suivi || {};
+            h += '<h6>Traitement</h6><table class="table table-sm table-bordered mb-3">' +
+                ldLigne('Médicament / article', '<strong>' + ldEsc(l.medicament) + '</strong>') +
+                ldLigne('Posologie / dose', ldEsc(l.posologie) || '—') +
+                ldLigne('Quantité', ldEsc(l.quantite) || '—') +
+                ldLigne('Moments d\'administration', (l.moments || []).length
+                    ? ldEsc(l.moments.join(', ')) : '—') +
+                ldLigne('Durée', ldEsc(l.duree_jours) + ' jour(s)') +
+                // DÉBUT ET FIN DE LA FENÊTRE, à côté de la durée : « 1 jour »
+                // ne dit PAS quand. Sur une prescription dont le début est
+                // différé (« commencer dans deux jours »), ces deux dates sont
+                // la seule explication de l'écart entre la date de prescription
+                // et les jours réellement attendus. Elles viennent du backend
+                // (`suivi_jours`), jamais d'un calcul de l'écran.
+                ldLigne('Début du traitement',
+                    ldEsc(ldDateFr(suivi.date_debut)) || '<span class="text-muted">—</span>') +
+                ldLigne('Fin du traitement',
+                    ldEsc(ldDateFr(suivi.date_fin)) || '<span class="text-muted">—</span>') +
+                // COMMENTAIRE du médecin (colonne `remarques` en base) : toujours
+                // affiché, même vide, pour que l'infirmière sache où le lire —
+                // tâche 38. Même libellé que dans le formulaire de prescription.
+                ldLigne('Commentaire', ldEsc(l.remarques) || '<span class="text-muted">—</span>') +
+                ldLigne('Statut du traitement',
+                    ldEsc(suivi.libelle) + ' — ' + ldEsc(suivi.geres) + '/' + ldEsc(suivi.total) +
+                    ' jour(s) géré(s), reste ' + ldEsc(suivi.restants)) +
+            '</table>';
+
+            var prog = l.progression || {};
+            h += '<h6>Administrations déjà réalisées (' + ((l.administrations || []).length) + ')</h6>';
+            if((l.administrations || []).length){
+                h += '<table class="table table-sm table-bordered mb-3"><thead class="thead-light"><tr>' +
+                     '<th>Date</th><th>Moment</th><th>Statut</th><th>Par</th><th>Motif / observation</th>' +
+                     '</tr></thead><tbody>' +
+                     l.administrations.map(function(a){
+                         var note = [a.motif, a.observation].filter(function(s){ return !!s; }).join(' — ');
+                         return '<tr><td>' + ldEsc(a.date) + '</td><td>' + ldEsc(a.moment_libelle) + '</td>' +
+                                '<td>' + ldEsc(a.statut) + (a.le ? '<br><small class="text-muted">' + ldEsc(a.le) + '</small>' : '') + '</td>' +
+                                '<td>' + (ldEsc(a.par) || '—') + '</td>' +
+                                '<td>' + (ldEsc(note) || '—') + '</td></tr>';
+                     }).join('') + '</tbody></table>' +
+                     '<p class="small text-muted">Effectué : ' + (prog.effectue || 0) + ' / attendu : ' + (prog.attendu || 0) +
+                     ' — reste ' + (prog.restant || 0) + '.</p>';
+            } else {
+                h += '<div class="alert alert-light mb-3">Aucun acte enregistré pour ce traitement à ce jour.</div>';
+            }
+
+            // Les AUTRES lignes de la même prescription : l'ordonnance entière.
+            if((p.autres_lignes || []).length){
+                h += '<h6>Autres traitements de la même prescription</h6><table class="table table-sm table-bordered">' +
+                     '<thead class="thead-light"><tr><th>Traitement</th><th>Moments</th><th>Durée</th></tr></thead><tbody>' +
+                     p.autres_lignes.map(function(x){
+                         return '<tr><td>' + ldEsc(x.medicament) + '</td><td>' +
+                                ((x.moments || []).length ? ldEsc(x.moments.join(', ')) : '—') +
+                                '</td><td>' + ldEsc(x.duree_jours) + ' j</td></tr>';
+                     }).join('') + '</tbody></table>';
+            }
+            $('#ligneDetailBody').html(h);
+        }).fail(function(){
+            $('#ligneDetailBody').html('<div class="alert alert-danger mb-0">' +
+                'Impossible de charger le détail du traitement.</div>');
+        });
+    });
+    $(document).on('click', '.btn-act', function(){
+        var $btn = $(this);
+        var $chip = $btn.closest('.moment-chip, tr');
+        var ligne = $btn.data('ligne'), date = $btn.data('date'), moment = $btn.data('moment');
+        var statut = $btn.data('statut');
+        // RATTRAPAGE : acte posé hors du planning prescrit. Le motif est
+        // obligatoire MÊME pour un « effectué » — le serveur le refuse sans, et
+        // c'est lui qui expliquera plus tard pourquoi une dose a été donnée
+        // alors que la prescription ne la prévoyait plus.
+        var rattrapage = $btn.data('rattrapage') ? 1 : 0;
+        if (rattrapage) {
+            var $boxR = $chip.find('.motif-box');
+            var $inpR = $boxR.find('.motif-input');
+            if ($boxR.is(':visible')) {
+                if(!$inpR.val().trim()){
+                    swal('Motif requis', "Le motif est obligatoire pour un rattrapage : précisez pourquoi cette administration a lieu hors du planning prescrit.", 'warning');
+                    return;
+                }
+                send(ligne, date, moment, statut, $inpR.val().trim(), $btn, rattrapage).fail(fail);
+            } else {
+                $boxR.show(); $inpR.focus();
+            }
+            return;
+        }
+        if (statut === 'NON_EFFECTUE') {
+            var $box = $chip.find('.motif-box');
+            var $inp = $box.find('.motif-input');
+            if ($box.is(':visible')) {
+                if(!$inp.val().trim()){ swal('Motif requis','Le motif est obligatoire pour un soin non effectué.','warning'); return; }
+                send(ligne, date, moment, statut, $inp.val().trim(), $btn).fail(fail);
+            } else {
+                $box.show(); $inp.focus();
+            }
+        } else {
+            send(ligne, date, moment, statut, '', $btn).fail(fail);
+        }
+    });
+    // ---- Carrousel de l'HISTORIQUE --------------------------------------
+    // Il ne reste que `carMes` : l'onglet du jour est désormais découpé en
+    // SECTIONS datées, où un affichage « une carte à la fois » n'aurait plus de
+    // sens — la tournée se lit comme une liste chronologique.
+    var CARROUSELS = ['carMes'];
+    function initCarrousel(id){
+        var $c = $('#' + id);
+        var $items = $c.children('.groupe-card');
+        var n = $items.length, idx = 0;
+        // Le périmètre des commandes est l'ONGLET, pas la page : « Précédent »
+        // de l'historique ne doit pas faire défiler la liste du jour.
+        var $pane = $c.closest('.tab-pane');
+        var $count = $pane.find('[data-role="count"]');
+        function show(){ $items.hide().eq(idx).show(); if($count.length) $count.text('Élément ' + (idx + 1) + ' / ' + n); }
+        $pane.find('.car-prev[data-car="' + id + '"]').off('click').on('click', function(e){ e.preventDefault(); if(n > 1){ idx = (idx - 1 + n) % n; show(); } });
+        $pane.find('.car-next[data-car="' + id + '"]').off('click').on('click', function(e){ e.preventDefault(); if(n > 1){ idx = (idx + 1) % n; show(); } });
+        if(n <= 1){ $items.show(); if($count.length) $count.text(''); } else { show(); }
+    }
+    function initCarInf(){ CARROUSELS.forEach(initCarrousel); }
+
+    // ---- Recherche globale (patient / prescription) synchronisée ----
+    // Elle porte sur LES DEUX listes de cartes et sur la relève : une recherche
+    // qui ne fouillerait que l'historique laisserait croire qu'un patient n'a
+    // aucun traitement du jour.
+    //
+    // ELLE CIBLE LES ONGLETS, ET NON UN CONTENEUR DE CARROUSEL. Elle
+    // interrogeait `#carJour` et `#carMes` ; depuis que l'onglet du jour est
+    // découpé en SECTIONS datées, ses cartes ne sont plus dans un `#carJour` —
+    // la recherche ne les filtrait donc PLUS, et pouvait annoncer « aucun
+    // résultat » alors que la carte était bien là.
+    var PANNEAUX_CARTES = ['#tab-jour', '#tab-mes'];
+
+    function applyInf(){
+        var q = ($('#rechercheInf').val() || '').toLowerCase().trim();
+        var any = false;
+        PANNEAUX_CARTES.forEach(function(sel){
+            $(sel).find('.groupe-card').each(function(){
+                var ok = !q || ($(this).data('search') || '').indexOf(q) > -1;
+                $(this).toggle(ok); if(ok) any = true;
+            });
+            // Les EN-TÊTES DE SECTION suivent leurs cartes : une journée dont
+            // toutes les cartes sont masquées doit disparaître, sinon la
+            // tournée affiche des titres de date sans rien dessous. Ils
+            // réapparaissent dès que la recherche est effacée.
+            $(sel).find('.section-jour').each(function(){
+                var $s = $(this);
+                var restantes = $s.nextUntil('.section-jour').filter('.groupe-card:visible').length;
+                $s.toggle(!q || restantes > 0);
+            });
+        });
+        var dt = ($.fn.DataTable && $.fn.DataTable.isDataTable('#releveTable')) ? $('#releveTable').DataTable() : null;
+        if (dt) { dt.search(q).draw(); }
+        else {
+            $('#releveTable tbody tr').each(function(){
+                var ok = !q || ($(this).data('search') || '').indexOf(q) > -1;
+                $(this).toggle(ok); if(ok) any = true;
+            });
+        }
+        $('.tab-pane .car-prev, .tab-pane .car-next, .tab-pane [data-role="count"]').toggle(!q);
+        if (q) { $('.groupe-card:visible').show(); } else { initCarInf(); }
+        if (q) {
+            var relOK = false;
+            if (dt) { relOK = $('#releveTable tbody tr:visible').filter(function(){ return !$(this).hasClass('dataTables_empty'); }).length > 0; }
+            var empty = !any && !relOK && ($('.groupe-card').length > 0 || $('#releveTable tbody tr').length > 0);
+            $('#globalEmptyInf').toggleClass('d-none', !empty);
+        } else {
+            $('#globalEmptyInf').addClass('d-none');
+        }
+    }
+    initCarInf();
+    $('#rechercheInf').on('input', applyInf);
+
+    if ($.fn.DataTable && $('#releveTable').length) {
+        $('#releveTable').DataTable({ pageLength: 10, language: { search: "Rechercher:", info: "Affichage _START_ à _END_ sur _TOTAL_", paginate: { previous: "Précédent", next: "Suivant" } } });
+    }
+    applyInf();
+});
+</script>
+{% endblock %}

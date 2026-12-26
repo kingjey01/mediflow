@@ -1,0 +1,201 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block title %}
+<h3><i class="fas fa-clipboard-list text-primary"></i> Inventaire {{ inventaire.reference }}</h3>
+<ol class="breadcrumb" style="background: transparent">
+    <li class="breadcrumb-item"><a href="{% url 'gestionstock:home' %}"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+    <li class="breadcrumb-item"><a href="{% url 'centremedical:inventaire_physique' %}">Inventaire physique</a></li>
+    <li class="breadcrumb-item active">{{ inventaire.reference }}</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+<div class="col-12">
+    <div class="card shadow mb-3">
+        <div class="card-body py-2">
+            <div class="row small">
+                <div class="col-md-3"><strong>Référence :</strong> {{ inventaire.reference }}</div>
+                <div class="col-md-3"><strong>Date :</strong> {{ inventaire.date_inventaire|date:'d/m/Y' }}</div>
+                <div class="col-md-3"><strong>Statut :</strong>
+                    <span class="badge {% if inventaire.statut == 'VALIDE' %}badge-success{% else %}badge-warning{% endif %}">
+                        {{ inventaire.get_statut_display }}
+                    </span>
+                </div>
+                <div class="col-md-3"><strong>Responsable :</strong>
+                    {% if inventaire.responsable %}{{ inventaire.responsable.get_full_name|default:inventaire.responsable.username }}{% else %}—{% endif %}</div>
+                {% if inventaire.date_validation %}
+                <div class="col-md-3 mt-1"><strong>Validé le :</strong> {{ inventaire.date_validation|date:'d/m/Y H:i' }}</div>
+                <div class="col-md-3 mt-1"><strong>Validé par :</strong>
+                    {% if inventaire.valide_par %}{{ inventaire.valide_par.get_full_name|default:inventaire.valide_par.username }}{% else %}—{% endif %}</div>
+                {% endif %}
+            </div>
+            {% if inventaire.notes %}<div class="small mt-2"><strong>Observations :</strong> {{ inventaire.notes }}</div>{% endif %}
+        </div>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap">
+        <div class="small text-muted mb-2">
+            {% if est_brouillon %}
+            Saisissez la quantité réellement comptée, puis enregistrez ou validez.
+            {% else %}
+            Inventaire validé : les quantités ne sont plus modifiables.
+            {% endif %}
+        </div>
+        <div class="mb-2">
+            <a href="{% url 'centremedical:inventaire_physique' %}"
+               class="btn btn-outline-secondary">
+                <i class="fa fa-arrow-left"></i> Retour
+            </a>
+            <a href="{% url 'centremedical:inventaire_physique_pdf' inventaire.pk %}"
+               target="_blank" class="btn btn-outline-danger">
+                <i class="fa fa-print"></i> Imprimer
+            </a>
+            {% if est_brouillon %}
+            <button type="button" class="btn btn-primary" id="invSave">
+                <i class="fa fa-save"></i> Enregistrer les comptages
+            </button>
+            <button type="button" class="btn btn-success" id="invValidate">
+                <i class="fa fa-check"></i> Valider l'inventaire
+            </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-body">
+            {% csrf_token %}
+            <div class="table-responsive">
+                <table class="table table-bordered table-sm table-hover" id="invLignesTable" style="width:100%">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Produit</th>
+                            <th>Conditionnement</th>
+                            <th class="text-right">Stock théorique</th>
+                            <th class="text-right" style="width:150px">Stock physique</th>
+                            <th class="text-right">Écart</th>
+                            <th>Type d'écart</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for l in lignes %}
+                        <tr data-line="{{ l.pk }}" data-theorique="{{ l.quantite_theorique|floatformat:'-3' }}">
+                            <td><strong>{{ l.article.designation|default:'—' }}</strong>
+                                <div class="small text-muted">{{ l.article.article|default:'' }}</div></td>
+                            <td>{{ l.emballage.designation|default:'—' }}</td>
+                            <td class="text-right">{{ l.quantite_theorique|floatformat:'-3' }}</td>
+                            <td class="text-right">
+                                {% if est_brouillon %}
+                                <input type="number" min="0" step="any" class="form-control form-control-sm text-right inv-physique"
+                                       data-line="{{ l.pk }}" value="{{ l.quantite_physique|default_if_none:'' }}">
+                                {% else %}
+                                {{ l.quantite_physique|floatformat:'-3'|default:'—' }}
+                                {% endif %}
+                            </td>
+                            <td class="text-right inv-ecart" data-line="{{ l.pk }}">
+                                {{ l.ecart|floatformat:'-3'|default:'—' }}
+                            </td>
+                            <td class="inv-type" data-line="{{ l.pk }}">
+                                {{ l.type_ecart }}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="text-center text-muted">Aucun produit.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+{{ block.super }}
+<script>
+var INVENTAIRE_ID = {{ inventaire.id }};
+var INV_BROUILLON = {{ est_brouillon|yesno:"true,false" }};
+
+function invCsrf() {
+    return $('input[name=csrfmiddlewaretoken]').first().val();
+}
+
+if ($.fn.DataTable && $('#invLignesTable').length) {
+    $('#invLignesTable').DataTable({
+        pageLength: 50,
+        lengthMenu: [[25, 50, 100, -1], [25, 50, 100, 'Tous']],
+        language: {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'},
+        autoWidth: false,
+        order: [],
+        columnDefs: [{targets: [3, 4, 5], orderable: false}]
+    });
+}
+
+$(document).on('input', '.inv-physique', function () {
+    var $input = $(this);
+    var $tr = $input.closest('tr');
+    var theorique = parseFloat($tr.data('theorique')) || 0;
+    var brut = $.trim($input.val());
+    if (brut === '') {
+        $tr.find('.inv-ecart').text('—');
+        $tr.find('.inv-type').text('Non compté');
+        return;
+    }
+    var valeur = parseFloat(brut.replace(',', '.'));
+    if (isNaN(valeur)) { return; }
+    var ecart = valeur - theorique;
+    $tr.find('.inv-ecart').text((ecart > 0 ? '+' : '') + ecart);
+    $tr.find('.inv-type').text(ecart > 0 ? 'Excédent' : (ecart < 0 ? 'Déficit' : 'Stock conforme'));
+});
+
+function invCollecter() {
+    var lignes = [];
+    $('.inv-physique').each(function () {
+        lignes.push({
+            id: $(this).data('line'),
+            quantite_physique: $.trim($(this).val())
+        });
+    });
+    return lignes;
+}
+
+function invPoster(url, donnees, apres) {
+    $.ajax({
+        url: url,
+        type: 'POST',
+        headers: {'X-CSRFToken': invCsrf(), 'X-Requested-With': 'XMLHttpRequest'},
+        contentType: 'application/json',
+        data: JSON.stringify(donnees),
+        success: function (d) {
+            if (!d || !d.ok) { swal('Opération refusée', (d && d.error) || 'Échec.', 'error'); return; }
+            apres(d);
+        },
+        error: function (xhr) {
+            swal('Opération refusée',
+                 (xhr.responseJSON && xhr.responseJSON.error) || "L'opération a échoué.",
+                 'error');
+        }
+    });
+}
+
+$('#invSave').on('click', function () {
+    invPoster('{% url "centremedical:inventaire_physique_enregistrer" %}',
+              {id: INVENTAIRE_ID, lignes: invCollecter()},
+              function (d) {
+                  swal('Comptages enregistrés', d.message, 'success');
+              });
+});
+
+$('#invValidate').on('click', function () {
+    if (!confirm("Valider cet inventaire ? Le stock sera ajusté et l'inventaire ne sera plus modifiable.")) {
+        return;
+    }
+    invPoster('{% url "centremedical:inventaire_physique_valider" %}',
+              {id: INVENTAIRE_ID},
+              function (d) {
+                  swal('Inventaire validé', d.message, 'success');
+                  setTimeout(function () { window.location.reload(); }, 700);
+              });
+});
+</script>
+{% endblock %}

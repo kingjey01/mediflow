@@ -1,0 +1,78 @@
+{% comment %}TABLEAU DES RAPPORTS DE SURVEILLANCE — bloc PARTAGÉ.
+
+Deux écrans l'affichent : la page « Rapports infirmiers » et l'onglet
+« Rapport des prises en charge » de l'écran médecin. Le second en donnait une
+version à neuf colonnes, avec ses propres classes et sa propre troncature : les
+colonnes étaient décalées, le texte long n'était pas coupé, et la présentation
+ne ressemblait plus à celle de la page d'origine.
+
+Recopier ce tableau aurait garanti que les deux divergent — c'est exactement le
+défaut qu'on vient de corriger. Le bloc est donc extrait ici, et les deux écrans
+le rendent à l'identique.
+
+Paramètre attendu : `liste` — les rapports à afficher.
+
+TRONCATURE : `-webkit-line-clamp` ne s'applique PAS à une cellule de tableau
+(le navigateur lui impose `display: table-cell`, qui écrase le `-webkit-box`
+demandé). Le texte est donc enveloppé dans un `<div class="rp-text">`, sur
+lequel la limite à deux lignes fonctionne réellement — l'attribut `title`
+donnant le texte entier au survol.
+
+La feuille de style voyage AVEC le bloc : c'est ce qui garantit que les deux
+écrans appliquent la même règle, sans pouvoir en oublier une.
+
+
+TABLEAU SANS LIGNE DE REPLI `colspan` : DataTables indexe chaque ligne par
+position de cellule, et une cellule unique déclenche « Requested unknown
+parameter ». Le message d'absence vient de `language.zeroRecords`.{% endcomment %}
+<style>
+    .rp-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+               overflow: hidden; max-width: 320px; word-break: break-word; }
+</style>
+<div class="table-responsive">
+    <table class="table table-bordered table-striped" id="rpTable">
+        <thead class="bg-primary text-white">
+            <tr>
+                <th>Date / Heure</th>
+                <th>Patient</th>
+                <th>Données / risque</th>
+                <th>Infirmière</th>
+                <th>Prescription n°</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in liste %}
+            <tr>
+                <td class="text-nowrap">{{ r.date|date:'d/m/Y H:i' }}</td>
+                <td><strong>{{ r.patient.nom|default:'—' }}</strong></td>
+                <td>
+                    {% comment %}Deux lignes au plus, le texte entier au survol.{% endcomment %}
+                    <div class="rp-text" title="{{ r.donnees|default:'' }}">{{ r.donnees|default:'—' }}</div>
+                </td>
+                <td>
+                    {% comment %}L'INFIRMIÈRE PEUT ÊTRE NULLE (rapport saisi avant
+                    le lien ou compte supprimé). Le `default:` ne protège PAS :
+                    Django résout son argument AVANT le filtre, et
+                    `r.infirmiere.username` lève VariableDoesNotExist quand
+                    l'infirmière est None — c'était l'erreur 500 en production.
+                    On teste donc la relation d'abord.{% endcomment %}
+                    {% if r.infirmiere %}
+                        {{ r.infirmiere.get_full_name|default:r.infirmiere.username }}
+                    {% else %}—{% endif %}
+                </td>
+                <td>{{ r.prescription_id|default:'—' }}</td>
+                <td class="text-nowrap">
+                    <button type="button" class="btn btn-info btn-sm" onclick="rpOpenDetail({{ r.id }})">
+                        <i class="fa fa-eye"></i> Voir
+                    </button>
+                    <a class="btn btn-success btn-sm" target="_blank"
+                       href="{% url 'centremedical:imprimer_rapport_infirmier' r.id %}">
+                        <i class="fa fa-print"></i> Imprimer
+                    </a>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>

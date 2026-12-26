@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Centre Médical - SIRCCUSSAL{% endblock %}</title>
+
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@4.6.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" rel="stylesheet">
+    <!-- jQuery -->
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@4.6.0/dist/js/bootstrap.bundle.min.js"></script>
+
+    {% block extra_css %}{% endblock %}
+
+<!-- MEDIFLOW — modèle graphique de référence (interfaces internes) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+if (window.tailwind) { tailwind.config = { corePlugins: { preflight: false }, theme: { extend: { fontFamily: { sans: ['Plus Jakarta Sans','sans-serif'] }, colors: { mfIndigo:'#5553E8', mfViolet:'#6C63FF', mfLavender:'#F4F5FF' } } } }; }
+</script>
+<style id="mediflow-theme">
+
+        body {
+            font-family: "Plus Jakarta Sans", sans-serif;
+            background-color: #F4F5FF;
+            color: #1E202C;
+            overflow-x: hidden;
+            margin: 0;
+            padding: 0;
+        }
+
+        .sidebar-pill {
+            background: linear-gradient(180deg, #5553E8 0%, #6C63FF 55%, #4A48D8 100%);
+            box-shadow: 0 18px 40px -12px rgba(85, 83, 232, 0.35);
+        }
+
+        .nav-item {
+            transition: all 0.2s ease;
+            border-radius: 16px;
+            color: rgba(255, 255, 255, 0.78);
+            cursor: pointer;
+        }
+
+        .nav-item:hover {
+            color: #FFFFFF;
+            background: rgba(255, 255, 255, 0.14);
+        }
+
+        .nav-item.active {
+            background: #FFFFFF;
+            color: #5553E8;
+            font-weight: 700;
+            box-shadow: 0 8px 20px -4px rgba(30, 32, 44, 0.18);
+        }
+
+        .sub-nav-item {
+            transition: all 0.18s ease;
+            border-radius: 12px;
+            color: rgba(255, 255, 255, 0.78);
+            cursor: pointer;
+        }
+
+        .sub-nav-item:hover {
+            color: #FFFFFF;
+            background: rgba(255, 255, 255, 0.14);
+        }
+
+        .sub-nav-item.active {
+            background: #FFFFFF;
+            color: #5553E8;
+            font-weight: 700;
+        }
+
+        .report-card {
+            background: #FFFFFF;
+            border-radius: 22px;
+            box-shadow: 0 10px 30px -10px rgba(85, 83, 232, 0.08);
+            border: 1px solid rgba(235, 238, 252, 0.95);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .report-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 16px 34px -12px rgba(85, 83, 232, 0.15);
+        }
+
+        .add-report-card {
+            background: #F9FAFF;
+            border: 1.5px dashed #7D7BFA;
+            border-radius: 22px;
+            transition: all 0.2s ease;
+        }
+
+        .add-report-card:hover {
+            background: #EEF0FF;
+            border-color: #5553E8;
+        }
+
+        .calendar-card {
+            background: #FFFFFF;
+            border-radius: 24px;
+            box-shadow: 0 10px 30px -10px rgba(85, 83, 232, 0.08);
+            border: 1px solid rgba(235, 238, 252, 0.95);
+        }
+
+        .event-pill {
+            border-radius: 14px;
+            padding: 8px 12px;
+            color: #FFFFFF;
+            box-shadow: 0 8px 18px -6px rgba(30, 32, 44, 0.2);
+            transition: transform 0.18s ease, filter 0.18s ease;
+            cursor: pointer;
+        }
+
+        .event-pill:hover {
+            transform: translateY(-2px);
+            filter: brightness(1.04);
+        }
+
+        .toggle-track {
+            transition: background-color 0.2s ease;
+        }
+
+        .toggle-thumb {
+            transition: transform 0.2s ease;
+        }
+
+        input:checked + .toggle-track {
+            background-color: #5553E8;
+        }
+
+        input:checked + .toggle-track .toggle-thumb {
+            transform: translateX(20px);
+        }
+
+        @keyframes fadeSlideIn {
+            from {
+                opacity: 0;
+                transform: translateY(8px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .view-enter {
+            animation: fadeSlideIn 0.25s ease forwards;
+        }
+    
+/* Adaptation du shell interne Apex aux composants Mediflow */
+body { font-family: "Plus Jakarta Sans", sans-serif !important; background: #F4F5FF !important; color: #1E202C; }
+#wrapper { background: #F4F5FF; }
+.sidebar { background: linear-gradient(180deg, #5553E8 0%, #6C63FF 55%, #4A48D8 100%) !important; box-shadow: 0 18px 40px -12px rgba(85,83,232,.35); }
+.sidebar .nav-link { color: rgba(255,255,255,.82) !important; border-radius: 14px; margin: 2px 8px; }
+.sidebar .nav-link:hover, .sidebar .nav-link:focus { color:#fff !important; background: rgba(255,255,255,.14) !important; }
+.sidebar .nav-link.active { background:#fff !important; color:#5553E8 !important; font-weight:700; box-shadow:0 8px 20px -4px rgba(30,32,44,.18); }
+.sidebar-brand { color:#fff !important; padding: 1rem .75rem; }
+#content-wrapper { background:#F4F5FF !important; }
+.topbar { background: rgba(255,255,255,.95) !important; backdrop-filter: blur(8px); border-bottom:1px solid #E6E9FA; box-shadow:0 8px 24px -18px rgba(85,83,232,.35) !important; }
+.card { border-radius: 22px !important; border:1px solid #E6E9FA !important; box-shadow: 0 10px 30px -10px rgba(85,83,232,.10) !important; }
+.card-header { background:#fff !important; border-bottom:1px solid #EEF0FF !important; border-radius:22px 22px 0 0 !important; }
+.btn-primary { background:#5553E8 !important; border-color:#5553E8 !important; border-radius:12px; }
+.btn-primary:hover { background:#4543D6 !important; border-color:#4543D6 !important; }
+.btn-success { border-radius:12px; } .btn-danger, .btn-warning, .btn-info, .btn-secondary, .btn-outline-primary, .btn-outline-secondary { border-radius:12px; }
+.form-control, .custom-select, .select2-container .select2-selection--single { border-radius:12px !important; border-color:#E0E4FA !important; background:#F9FAFF; font-family:"Plus Jakarta Sans",sans-serif; }
+.form-control:focus { border-color:#5553E8 !important; box-shadow:0 0 0 .15rem rgba(85,83,232,.15) !important; background:#fff; }
+.table thead th { background:#F4F5FF; color:#3C4056; border-bottom:1px solid #E0E4FA; font-weight:700; }
+.table td, .table th { vertical-align: middle; }
+.modal-content { border-radius:22px !important; border:1px solid #E6E9FA; }
+.modal-header { border-radius:22px 22px 0 0; }
+.dropdown-menu { border-radius:14px; border:1px solid #E6E9FA; box-shadow:0 12px 30px -12px rgba(85,83,232,.25); }
+a { color:#5553E8; }
+</style>
+
+</head>
+<body>
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container">
+            <a class="navbar-brand" href="{% url 'centremedical:dashboard' %}">
+                <i class="fas fa-hospital"></i> Centre Médical SIRCCUSSAL
+            </a>
+
+            <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarNav">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+
+            <div class="collapse navbar-collapse" id="navbarNav">
+                <ul class="navbar-nav ml-auto">
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'centremedical:dashboard' %}">
+                            <i class="fas fa-tachometer-alt"></i> Dashboard
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'centremedical:createpatient' %}">
+                            <i class="fas fa-user-plus"></i> Nouveau Patient
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'centremedical:consultation' %}">
+                            <i class="fas fa-stethoscope"></i> Consultations
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'centremedical:liste_medecins' %}">
+                            <i class="fas fa-user-md"></i> Médecins Disponibles
+                        </a>
+                    </li>
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-toggle="dropdown">
+                            <i class="fas fa-cog"></i> Paramètres
+                        </a>
+                        <div class="dropdown-menu">
+                            <a class="dropdown-item" href="#">Profil</a>
+                            <div class="dropdown-divider"></div>
+                            <a class="dropdown-item" href="#">Déconnexion</a>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="py-4">
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-light py-4 mt-5">
+        <div class="container text-center">
+            <p class="mb-0">&copy; {% now "Y" %} Centre Médical SIRCCUSSAL. Tous droits réservés.</p>
+        </div>
+    </footer>
+
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

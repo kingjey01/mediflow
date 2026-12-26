@@ -1,0 +1,232 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% comment %}TÂCHE 100, §4 et §5 — « ÉVOLUTION D'AFFECTATION ».
+
+Réservée au poste actif `AFFECTATION_IMAGERIE` ; la vue refait la garde, ce
+gabarit n'est pas la protection.
+
+UNE CARTE = UN GROUPE DE DEMANDES (patient + code), pas un patient et pas un
+examen. Chaque carte garde :
+  * le patient, la référence de la demande et son état d'AVANCEMENT global ;
+  * le médecin DEMANDEUR (prescripteur) et le ou les SPÉCIALISTES AFFECTÉS —
+    deux personnes distinctes ;
+  * les dates de demande et d'affectation ;
+  * l'avancement du groupe (réalisés / total) et l'état de CHAQUE examen.
+
+Le regroupement, les filtres et la pagination sont faits par le serveur.{% endcomment %}
+
+{% block style %}
+    {{ block.super }}{% comment %}TÂCHE 134 — conserve `select2.min.css` du parent.{% endcomment %}
+    <style>
+        .evo-carte { border-left: 4px solid #4A6FA5; }
+        .evo-carte.evo-termine { border-left-color: #28a745; }
+        .evo-carte.evo-partiel, .evo-carte.evo-en_cours { border-left-color: #ffc107; }
+        .evo-carte.evo-en_attente { border-left-color: #6c757d; }
+        .evo-examen { border-top: 1px solid #e9ecef; padding-top: .4rem; margin-top: .4rem; }
+        .evo-examen:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+    </style>
+{% endblock %}
+
+{% block title %}
+    <h3><i class="fas fa-chart-line text-primary"></i> Évolution d'affectation</h3>
+    <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="{% url 'gestionstock:home' %}"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'centremedical:affectation_imagerie' %}">Affectation imagerie</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Évolution d'affectation</li>
+    </ol>
+{% endblock %}
+
+{% block content %}
+<div class="col-12">
+    <div class="alert alert-info d-flex align-items-center" role="alert">
+        <i class="fas fa-chart-line fa-2x mr-3"></i>
+        <div>
+            <strong>Suivi des demandes d'imagerie confiées aux spécialistes.</strong><br>
+            <small>Un groupe de demandes rassemble les examens d'une même prescription
+            (même code, même patient). Son état global avance au fil des examens
+            réalisés ; l'état de chaque examen reste visible.</small>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 d-flex flex-wrap justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-list"></i> Demandes suivies
+            </h6>
+            <span class="badge badge-primary">{{ total }} groupe(s) de demandes</span>
+        </div>
+        <div class="card-body">
+
+            <ul class="nav nav-tabs mb-3" role="tablist">
+                <li class="nav-item">
+                    <a class="nav-link {% if onglet == 'jour' %}active{% endif %}"
+                       href="?{{ query_filtres }}{% if query_filtres %}&{% endif %}onglet=jour">
+                        <i class="fas fa-calendar-day"></i> Affectations du jour
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if onglet == 'historique' %}active{% endif %}"
+                       href="?{{ query_filtres }}{% if query_filtres %}&{% endif %}onglet=historique">
+                        <i class="fas fa-history"></i> Historique
+                    </a>
+                </li>
+            </ul>
+
+            <form method="get" class="mb-3">
+                <input type="hidden" name="onglet" value="{{ onglet }}">
+                <div class="d-flex flex-wrap align-items-end">
+                    <div class="mr-3 mb-2" style="flex: 0 1 150px; min-width: 0;">
+                        <label class="mb-1">Demandé du</label>
+                        <input type="date" class="form-control form-control-sm" name="du"
+                               value="{{ request.GET.du|default:'' }}">
+                    </div>
+                    <div class="mr-3 mb-2" style="flex: 0 1 150px; min-width: 0;">
+                        <label class="mb-1">au</label>
+                        <input type="date" class="form-control form-control-sm" name="au"
+                               value="{{ request.GET.au|default:'' }}">
+                    </div>
+                    <div class="mr-3 mb-2" style="flex: 0 1 150px; min-width: 0;">
+                        <label class="mb-1">Affecté du</label>
+                        <input type="date" class="form-control form-control-sm" name="affecte_du"
+                               value="{{ request.GET.affecte_du|default:'' }}">
+                    </div>
+                    <div class="mr-3 mb-2" style="flex: 0 1 150px; min-width: 0;">
+                        <label class="mb-1">au</label>
+                        <input type="date" class="form-control form-control-sm" name="affecte_au"
+                               value="{{ request.GET.affecte_au|default:'' }}">
+                    </div>
+                    <div class="mr-3 mb-2" style="flex: 1 1 180px; min-width: 0;">
+                        <label class="mb-1">Patient</label>
+                        <input type="text" class="form-control form-control-sm" name="patient"
+                               value="{{ request.GET.patient|default:'' }}" placeholder="Nom du patient…">
+                    </div>
+                    <div class="mr-3 mb-2" style="flex: 1 1 180px; min-width: 0;">
+                        <label class="mb-1">Médecin demandeur</label>
+                        <input type="text" class="form-control form-control-sm" name="demandeur"
+                               value="{{ request.GET.demandeur|default:'' }}" placeholder="Nom du prescripteur…">
+                    </div>
+                    <div class="mr-3 mb-2" style="flex: 0 1 200px; min-width: 0;">
+                        <label class="mb-1">Spécialiste affecté</label>
+                        <select class="form-control form-control-sm" name="specialiste" data-select2="no">
+                            <option value="">Tous</option>
+                            {% for m in specialistes %}
+                            <option value="{{ m.id }}" {% if request.GET.specialiste == m.id|stringformat:"s" %}selected{% endif %}>Dr {{ m.nom }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mr-3 mb-2" style="flex: 0 1 200px; min-width: 0;">
+                        <label class="mb-1">État d'avancement</label>
+                        <select class="form-control form-control-sm" name="etat" data-select2="no">
+                            <option value="">Tous</option>
+                            {% for code, libelle in etats %}
+                            <option value="{{ code }}" {% if request.GET.etat == code %}selected{% endif %}>{{ libelle }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-2 ml-auto">
+                        <button type="submit" class="btn btn-primary btn-sm">
+                            <i class="fa fa-search"></i> Filtrer
+                        </button>
+                        <a href="{% url 'centremedical:evolution_affectation' %}?onglet={{ onglet }}"
+                           class="btn btn-outline-secondary btn-sm">
+                            <i class="fa fa-times"></i> Réinitialiser
+                        </a>
+                    </div>
+                </div>
+            </form>
+
+            {% for c in cartes %}
+            <div class="card mb-2 evo-carte evo-{{ c.etat_code }}">
+                <div class="card-body p-3">
+                    <div class="d-flex justify-content-between align-items-start flex-wrap">
+                        <div>
+                            <strong><i class="fa fa-user mr-1"></i>{{ c.patient }}</strong>
+                            <span class="badge badge-light ml-2">{{ c.reference }}</span>
+                            <span class="badge {{ c.badge_classe }} ml-1">{{ c.etat }}</span>
+                        </div>
+                        <div class="small text-muted">
+                            Demandé le {{ c.demande_le|default:"—" }}
+                            {% if c.affecte_le %}<span class="ml-2">· Affecté le {{ c.affecte_le }}</span>{% endif %}
+                        </div>
+                    </div>
+
+                    <div class="small mt-1">
+                        <span class="mr-3">
+                            <i class="fa fa-user-md mr-1"></i><strong>Demandeur :</strong>
+                            {{ c.demandeur|default:"—" }}
+                        </span>
+                        <span class="mr-3">
+                            <i class="fa fa-user-check mr-1"></i><strong>Spécialiste(s) :</strong>
+                            {% if c.specialistes %}
+                                {% for s in c.specialistes %}Dr {{ s }}{% if not forloop.last %}, {% endif %}{% endfor %}
+                            {% else %}—{% endif %}
+                        </span>
+                    </div>
+
+                    <div class="progress mt-2" style="height: 8px;">
+                        <div class="progress-bar bg-success" role="progressbar"
+                             style="width: {{ c.pourcentage }}%"
+                             aria-valuenow="{{ c.pourcentage }}" aria-valuemin="0" aria-valuemax="100"></div>
+                    </div>
+                    <div class="small text-muted">
+                        {{ c.nb_realises }}/{{ c.nb }} examen(s) réalisé(s)
+                        — {{ c.nb_affectes }}/{{ c.nb }} affecté(s)
+                    </div>
+
+                    <div class="mt-2">
+                        {% for d in c.demandes %}
+                        <div class="evo-examen d-flex justify-content-between flex-wrap">
+                            <span>
+                                <i class="fas fa-x-ray text-muted mr-1"></i>
+                                {{ d.examen|default:"—" }}
+                                {% if d.etablissement_libelle %}<span class="text-muted small">({{ d.etablissement_libelle }})</span>{% endif %}
+                            </span>
+                            <span>
+                                <span class="badge {{ d.badge_classe }}">{{ d.badge }}</span>
+                                {% if d.specialiste %}
+                                <span class="badge badge-light ml-1">Dr {{ d.specialiste }}</span>
+                                {% else %}
+                                <span class="badge badge-light ml-1">Non affecté</span>
+                                {% endif %}
+                                <span class="text-muted small ml-2">{{ d.demande_le }}</span>
+                            </span>
+                        </div>
+                        {% empty %}
+                        <div class="text-muted small">Aucun examen rattaché à ce groupe.</div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            {% empty %}
+            <div class="alert alert-light border mb-0">
+                Aucune demande pour ces critères.
+            </div>
+            {% endfor %}
+
+            <div class="d-flex justify-content-between align-items-center mt-3">
+                <div class="text-muted small">
+                    {% if total %}
+                    Groupes {{ offset|add:1 }} à {{ fin }} sur {{ total }}
+                    {% else %}Aucun groupe{% endif %}
+                </div>
+                <div>
+                    {% if precedent or offset > 0 %}
+                    <a class="btn btn-outline-secondary btn-sm {% if offset == 0 %}disabled{% endif %}"
+                       href="?{{ query_base }}{% if query_base %}&{% endif %}offset={{ precedent }}">
+                        <i class="fa fa-chevron-left"></i> Précédent
+                    </a>
+                    {% endif %}
+                    {% if suivant %}
+                    <a class="btn btn-outline-primary btn-sm"
+                       href="?{{ query_base }}{% if query_base %}&{% endif %}offset={{ offset|add:limit }}">
+                        Suivant <i class="fa fa-chevron-right"></i>
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,406 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block title %}
+<h3>Consommation</h3>
+<ol class="breadcrumb" style="background: transparent">
+    <li class="breadcrumb-item"><a href="{% url 'gestionstock:home' %}"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+    <li class="breadcrumb-item">Prise en charge</li>
+    <li class="breadcrumb-item active">Consommation</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+{% url 'gestionstock:home' as retour_parent %}
+<div class="mb-2">{% include 'includes/bouton_retour.html' with retour_url=retour_parent %}</div>
+
+{% comment %}TÂCHE 146 — INTERFACE AUTONOME DE LA PRISE EN CHARGE.
+Le personnel déclare les produits RÉELLEMENT utilisés. Cette déclaration ne
+déduit PAS le stock : la sortie physique est validée ensuite par la pharmacie.{% endcomment %}
+<div class="container-fluid">
+    <input type="hidden" id="pecCsrf" value="{{ csrf_token }}">
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-medkit"></i> Déclarer une consommation
+            </h6>
+        </div>
+        <div class="card-body">
+            <div id="consoPecMsg" class="d-none"></div>
+            <div class="form-row align-items-end">
+                <div class="col-md-4 mb-2">
+                    <label class="small mb-1" for="pecConsultation">Consultation ouverte</label>
+                    <select id="pecConsultation" class="form-control select2">
+                        <option value="">— Aucune consultation —</option>
+                        {% for c in consultations %}
+                        <option value="{{ c.id }}">
+                            {{ c.patient.nom|default:'Patient' }} — {{ c.numero_fiche_affiche|default:c.id }}
+                            — {{ c.created_at|date:'d/m/Y' }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4 mb-2">
+                    <label class="small mb-1" for="pecPatient">ou Patient</label>
+                    <select id="pecPatient" class="form-control select2">
+                        <option value="">— Aucun patient —</option>
+                        {% for p in patients %}
+                        <option value="{{ p.id }}">{{ p.nom|default:'Patient' }} — {{ p.email|default:p.id }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4 mb-2">
+                    <label class="small mb-1" for="pecMedecin">Médecin prescripteur</label>
+                    <select id="pecMedecin" class="form-control select2">
+                        <option value="">— Non précisé —</option>
+                        {% for m in medecins %}
+                        <option value="{{ m.id }}">Dr {{ m.Nom }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-row align-items-end">
+                <div class="col-md-4 mb-2">
+                    <label class="small mb-1" for="pecSite">ou Site / succursale</label>
+                    <select id="pecSite" class="form-control select2">
+                        <option value="">— Aucun site —</option>
+                        {% for s in sites %}
+                        <option value="{{ s.id }}">{{ s.designation }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-4 mb-2">
+                    <label class="small mb-1" for="pecProduit">Produit / accessoire</label>
+                    <select id="pecProduit" class="form-control select2">
+                        <option value="">— Choisir —</option>
+                        {% for p in produits_consommables %}
+                        <option value="{{ p.code }}"
+                                data-emballage="{{ p.emballage_designation|default:'' }}"
+                                data-designation="{{ p.designation }}"
+                                data-transfere="{{ p.transfere }}"
+                                data-consommee="{{ p.consommee }}"
+                                data-restante="{{ p.restante }}"
+                                data-prix="{% if p.prix_unitaire is not None %}{{ p.prix_unitaire }}{% endif %}"
+                                data-devise="{{ p.devise|default:'' }}"
+                                data-prix-usd="{{ p.prix_vente_usd|default:0 }}"
+                                data-prix-cdf="{{ p.prix_vente_cdf|default:0 }}">
+                            {{ p.designation }} — {{ p.emballage_designation|default:'sans conditionnement' }}
+                            (restant : {{ p.restante|floatformat:"-3" }})
+                        </option>
+                        {% endfor %}
+                    </select>
+                    <small id="pecPrixProduit" class="d-block mt-1 font-weight-bold text-primary"></small>
+                    <small id="pecEtatProduit" class="text-muted d-block mt-1"></small>
+                    <small id="pecStockPharmacie" class="d-block mt-1"></small>
+                    {% if not produits_consommables %}
+                    <div class="alert alert-info mt-2 mb-0 py-2">
+                        Aucun produit ne vous a encore été transféré. Faites une
+                        demande dans <a href="{% url 'centremedical:transferts_service_page' %}">Transferts de produits</a>.
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="col-md-4 mb-2">
+                    <label class="small mb-1" for="pecQuantite">Quantité utilisée</label>
+                    <input type="text" id="pecQuantite" class="form-control" placeholder="Ex. : 2">
+                </div>
+            </div>
+
+            <div class="form-row align-items-end">
+                <div class="col-md-4 mb-2">
+                    <label class="small mb-1" for="pecEmballage">Conditionnement</label>
+                    <input type="text" id="pecEmballage" class="form-control" readonly>
+                </div>
+                <div class="col-md-4 mb-2">
+                    <label class="small mb-1" for="pecMotif">Motif / observation</label>
+                    <input type="text" id="pecMotif" class="form-control" maxlength="250"
+                           placeholder="Ex. : pose de cathéter, pansement…">
+                </div>
+                <div class="col-md-4 mb-2">
+                    <button type="button" id="pecAjouter" class="btn btn-success btn-block">
+                        <i class="fas fa-plus"></i> Ajouter
+                    </button>
+                </div>
+            </div>
+
+            <div class="table-responsive mb-2">
+                <table class="table table-sm table-bordered" style="width:100%">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Produit</th>
+                            <th>Conditionnement</th>
+                            <th class="text-right">Quantité</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody id="pecLignes"></tbody>
+                </table>
+            </div>
+            <button type="button" id="pecEnregistrer" class="btn btn-primary">
+                <i class="fas fa-check"></i> Enregistrer la consommation
+            </button>
+            <small class="text-muted ml-2">
+                La sortie de stock sera validée par la pharmacie. Une rupture
+                n'empêche pas la déclaration.
+            </small>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 d-flex justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-list"></i> Consommations enregistrées
+            </h6>
+            <button type="button" id="pecRafraichir" class="btn btn-sm btn-outline-secondary">
+                <i class="fas fa-sync"></i> Rafraîchir
+            </button>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table id="pecConsoTable" class="table table-bordered table-striped"
+                       style="width:100%">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                            <th>Date</th>
+                            <th>Produit</th>
+                            <th>Conditionnement</th>
+                            <th class="text-right">Déclarée</th>
+                            <th class="text-right">Sortie</th>
+                            <th>Patient / Consultation-Local</th>
+                            <th>Catégorie du patient</th>
+                            <th>Médecin prescripteur</th>
+                            <th>Déclaré par</th>
+                            <th>Statut</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+$(function () {
+    if (typeof initSelect2 === 'function') { initSelect2(); }
+    var lignes = [];
+
+    function pecMsg(texte, erreur) {
+        var $m = $('#consoPecMsg').removeClass('d-none alert alert-success alert-danger');
+        if (!texte) { $m.addClass('d-none').text(''); return; }
+        $m.addClass('alert alert-' + (erreur ? 'danger' : 'success')).text(texte);
+    }
+
+    $('#pecSite').on('change', function () {
+        if ($(this).val()) { $('#pecConsultation').val(''); $('#pecPatient').val(''); }
+    });
+    $('#pecConsultation, #pecPatient').on('change', function () {
+        if ($('#pecConsultation').val() || $('#pecPatient').val()) { $('#pecSite').val(''); }
+    });
+
+    $('#pecProduit').on('change', function () {
+        var $opt = $(this).find('option:selected');
+        $('#pecEmballage').val($opt.data('emballage') || '—');
+        if (!$(this).val()) {
+            $('#pecEtatProduit').text('');
+            $('#pecPrixProduit').text('');
+            $('#pecStockPharmacie').removeClass('text-danger text-success text-muted').text('');
+            return;
+        }
+        function mfNombre(v) {
+            var n = Number(String(v === undefined || v === null ? '' : v)
+                            .replace(',', '.'));
+            return isNaN(n) ? 0 : n;
+        }
+        var prixBrut = $opt.attr('data-prix') || '';
+        var prix = mfNombre(prixBrut);
+        var devise = ($opt.attr('data-devise') || '').toUpperCase();
+        var prixTxt = '';
+        if (String(prixBrut).trim() !== '') {
+            prixTxt = 'Prix de vente pharmacie : ' + prix.toFixed(2) + ' '
+                    + (devise === 'FC' ? 'CDF' : (devise || 'USD'));
+        }
+        var usd = mfNombre($opt.attr('data-prix-usd'));
+        var cdf = mfNombre($opt.attr('data-prix-cdf'));
+        if (usd > 0 || cdf > 0) {
+            var tarifs = [];
+            if (usd > 0) { tarifs.push(usd.toFixed(2) + ' USD'); }
+            if (cdf > 0) { tarifs.push(cdf.toFixed(2) + ' CDF'); }
+            if (prixTxt) { prixTxt += ' — '; }
+            prixTxt += 'Grille de vente pharmacie : ' + tarifs.join(' / ');
+        }
+        $('#pecPrixProduit').text(prixTxt);
+        $('#pecEtatProduit').text(
+            'Reçu : ' + $opt.data('transfere')
+            + ' — Déjà consommé : ' + $opt.data('consommee')
+            + ' — Restant : ' + $opt.data('restante'));
+        var $stock = $('#pecStockPharmacie');
+        $stock.removeClass('text-danger text-success text-muted')
+              .addClass('text-muted').text('Vérification du stock pharmacie…');
+        $.getJSON('{% url "centremedical:stock_produit_pharmacie" %}',
+                  {article_id: $(this).val()}, function (d) {
+            if (d.error) {
+                $stock.addClass('text-danger').text(d.error);
+                return;
+            }
+            $stock.removeClass('text-muted')
+                  .addClass(d.rupture ? 'text-danger' : 'text-success')
+                  .text(d.message);
+        }).fail(function () {
+            $stock.addClass('text-danger').text('Stock momentanément indisponible.');
+        });
+    });
+
+    function rendreLignes() {
+        var h = '';
+        $.each(lignes, function (i, l) {
+            h += '<tr><td>' + $('<div>').text(l.designation).html() + '</td>'
+               + '<td>' + $('<div>').text(l.emballage).html() + '</td>'
+               + '<td class="text-right">' + l.quantite + '</td>'
+               + '<td class="text-center"><button type="button" class="btn btn-sm btn-link text-danger pec-retirer" data-index="' + i + '">'
+               + '<i class="fas fa-times"></i></button></td></tr>';
+        });
+        $('#pecLignes').html(h || '<tr><td colspan="4" class="text-muted">Aucun produit ajouté.</td></tr>');
+    }
+
+    $('#pecAjouter').on('click', function () {
+        var $opt = $('#pecProduit option:selected');
+        var produit = $opt.val();
+        var quantite = $('#pecQuantite').val();
+        if (!produit) { pecMsg('Choisissez un produit.', true); return; }
+        if (!quantite) { pecMsg('Saisissez la quantité utilisée.', true); return; }
+        // CONTRÔLE AVANT L'AJOUT : la quantité déclarée ne peut pas dépasser
+        // le restant réel du service pour ce produit.
+        var restante = parseFloat($opt.data('restante'));
+        var demandee = parseFloat(String(quantite).replace(',', '.'));
+        if (!isNaN(demandee) && !isNaN(restante) && demandee > restante) {
+            pecMsg('La quantité utilisée (' + demandee + ') dépasse le restant '
+                   + 'du service (' + restante + ').', true);
+            return;
+        }
+        lignes.push({
+            produit: produit,
+            designation: $opt.data('designation') || $opt.text().trim(),
+            emballage: $opt.data('emballage') || '',
+            quantite: quantite
+        });
+        $('#pecProduit').val('').trigger('change');
+        $('#pecQuantite').val('');
+        pecMsg('');
+        rendreLignes();
+    });
+    $(document).on('click', '.pec-retirer', function () {
+        lignes.splice(parseInt($(this).data('index'), 10), 1);
+        rendreLignes();
+    });
+
+    $('#pecConsultation').on('change', function () {
+        if ($(this).val()) { $('#pecPatient').val(''); }
+    });
+    $('#pecPatient').on('change', function () {
+        if ($(this).val()) { $('#pecConsultation').val(''); }
+    });
+
+    $('#pecEnregistrer').on('click', function () {
+        var consultation = $('#pecConsultation').val();
+        var patient = $('#pecPatient').val();
+        var site = $('#pecSite').val();
+        if (!consultation && !patient && !site) {
+            pecMsg('Sélectionnez une consultation, un patient ou un site.', true);
+            return;
+        }
+        if (site && (consultation || patient)) {
+            pecMsg('Choisissez soit un patient/une consultation, soit un site.', true);
+            return;
+        }
+        if (!lignes.length) { pecMsg('Ajoutez au moins un produit.', true); return; }
+        var $btn = $(this);
+        if ($btn.prop('disabled')) { return; }
+        $btn.prop('disabled', true);
+        $.ajax({
+            url: '{% url "centremedical:consommation_accessoire_enregistrer" %}',
+            type: 'POST',
+            contentType: 'application/json',
+            headers: {'X-CSRFToken': $('#pecCsrf').val()},
+            data: JSON.stringify({
+                consultation_id: consultation,
+                patient_id: patient,
+                site_id: site,
+                medecin_id: $('#pecMedecin').val(),
+                lignes: lignes,
+                motif: $('#pecMotif').val()
+            })
+        }).done(function (d) {
+            if (d && d.error) { pecMsg(d.error, true); return; }
+            var avertissement = '';
+            $.each(d.lignes || [], function (_, l) {
+                if (l.insuffisant) {
+                    avertissement = ' Attention : stock insuffisant pour « '
+                        + l.designation + ' » (' + l.stock
+                        + ' disponible). La pharmacie vérifiera la sortie.';
+                }
+                // MISE À JOUR IMMÉDIATE du restant affiché dans le sélecteur :
+                // la consommation vient de diminuer le restant du service.
+                var $opt = $('#pecProduit option[value="' + l.produit + '"]');
+                if ($opt.length) {
+                    var restant = parseFloat(l.restant);
+                    var transfere = parseFloat($opt.data('transfere') || 0);
+                    var consomme = Math.max(0, transfere - restant);
+                    $opt.attr('data-restante', restant).data('restante', restant);
+                    $opt.attr('data-consommee', consomme).data('consommee', consomme);
+                    $opt.text(($opt.data('designation') || l.designation || '')
+                              + ' — ' + ($opt.data('emballage') || 'sans conditionnement')
+                              + ' (restant : ' + restant + ')');
+                }
+            });
+            pecMsg(d.message + avertissement, false);
+            lignes = [];
+            rendreLignes();
+            $('#pecMotif').val('');
+            if (pecTable) { pecTable.ajax.reload(null, false); }
+        }).fail(function (xhr) {
+            var m = (xhr.responseJSON && xhr.responseJSON.error)
+                  || "L'enregistrement a échoué.";
+            pecMsg(m, true);
+        }).always(function () {
+            $btn.prop('disabled', false);
+        });
+    });
+
+    var pecTable = null;
+    if ($.fn.DataTable && $('#pecConsoTable').length) {
+        pecTable = $('#pecConsoTable').DataTable({
+            ajax: {url: '{% url "centremedical:consommations_accessoires" %}',
+                   dataSrc: 'data'},
+            columns: [
+                {data: 'date'},
+                {data: 'produit'},
+                {data: 'emballage'},
+                {data: 'quantite', className: 'text-right'},
+                {data: 'quantite_sortie', className: 'text-right',
+                 render: function (d) { return d == null ? '—' : d; }},
+                {data: 'patient_ou_consultation_local'},
+                {data: 'patient_categorie'},
+                {data: 'medecin_prescripteur'},
+                {data: 'agent'},
+                {data: 'statut', render: function (d, t, r) {
+                    var classe = d === 'VALIDEE' ? 'badge-success'
+                               : d === 'REFUSEE' ? 'badge-danger'
+                               : 'badge-warning';
+                    return '<span class="badge ' + classe + '">'
+                         + $('<div>').text(r.statut_libelle).html() + '</span>';
+                }}
+            ],
+            order: [[0, 'desc']],
+            pageLength: 25,
+            language: {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'}
+        });
+    }
+    $('#pecRafraichir').on('click', function () {
+        if (pecTable) { pecTable.ajax.reload(null, false); }
+    });
+});
+</script>
+{% endblock %}

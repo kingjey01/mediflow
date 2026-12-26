@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Facture {{ facture.reference|default:facture.id }}</title>
+<style>
+  @page { size: 80mm auto; margin: 2.5mm; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 0; font-family: Arial, Helvetica, sans-serif; font-size: 9px; color: #000; background: #fff; width: 75mm; }
+  .thermique { width: 75mm; padding: 1mm 0; }
+  h1 { font-size: 11px; text-align: center; margin: 0 0 2px; }
+  h2 { font-size: 9.5px; text-align: center; margin: 0 0 3px; }
+  .center { text-align: center; }
+  .bold { font-weight: bold; }
+  .right { text-align: right; }
+  .line { border-top: 1px dashed #000; margin: 4px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 8px; }
+  th, td { padding: 1px 0; vertical-align: top; word-break: break-word; }
+  th { border-bottom: 1px solid #000; text-align: left; }
+  td.num, th.num { text-align: right; white-space: nowrap; }
+  .totaux td { padding: 1px 0; }
+  .totaux tr.grand td { font-weight: bold; font-size: 9px; border-top: 1px dashed #000; padding-top: 2px; }
+  .small { font-size: 7.5px; }
+  @media print { body { width: 75mm; } .no-print { display: none !important; } }
+</style>
+</head>
+<body>
+<div class="thermique">
+  <h1>{{ societe.libelle|default:succursale.designation|default:'Établissement' }}</h1>
+  {% if societe %}<div class="center small">{{ societe.adresse|default:'' }}{% if societe.ville %} — {{ societe.ville }}{% endif %}</div>
+  {% if societe.telephone %}<div class="center small">Tél : {{ societe.telephone }}</div>{% endif %}{% endif %}
+  {% if succursale %}<h2>{{ succursale.designation|default:'' }}</h2>{% endif %}
+  <div class="line"></div>
+  <div class="bold center">FACTURE {{ facture.reference|default:facture.id }}</div>
+  <div class="small">Date : {{ facture.created_at|date:'d/m/Y H:i' }}</div>
+  <div class="small">Patient : {{ facture.patient.nom|default:'—' }}</div>
+  {% if facture.passage %}<div class="small">Venue : {{ facture.passage.numero_venue|default:facture.passage_id }}</div>{% endif %}
+  <div class="line"></div>
+  <table>
+    <thead><tr><th>Désignation</th><th class="num">Qté</th><th class="num">P.U. USD</th><th class="num">Montant USD</th></tr></thead>
+    <tbody>
+      {% for l in lignes %}
+      <tr>
+        <td>{{ l.designation }}</td>
+        <td class="num">{{ l.quantite|floatformat:2 }}</td>
+        <td class="num">{{ l.prix_unitaire_usd|floatformat:2 }}</td>
+        <td class="num">{{ l.montant_usd|floatformat:2 }}</td>
+      </tr>
+      {% if l.montant_cdf and l.montant_cdf != l.montant_usd %}
+      <tr><td colspan="4" class="small right">Équivalent CDF : {{ l.montant_cdf|floatformat:2 }} CDF</td></tr>
+      {% endif %}
+      {% empty %}<tr><td colspan="4">Aucune ligne.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  <div class="line"></div>
+  <table class="totaux">
+    <tr><td>Total USD</td><td class="num">{{ facture.total_usd|floatformat:2 }} USD</td></tr>
+    <tr><td>Total CDF</td><td class="num">{{ facture.total_cdf|floatformat:2 }} CDF</td></tr>
+    <tr><td>Montant payé USD</td><td class="num">{{ paye_usd|floatformat:2 }} USD</td></tr>
+    <tr><td>Montant payé CDF</td><td class="num">{{ paye_cdf|floatformat:2 }} CDF</td></tr>
+    <tr><td>Payé / reste</td><td class="num">{{ facture.reste_usd|floatformat:2 }} USD restant</td></tr>
+    <tr><td>Reste CDF</td><td class="num">{{ facture.reste_cdf|floatformat:2 }} CDF</td></tr>
+    <tr class="grand"><td>STATUT</td><td class="num">{{ facture.get_statut_display }}</td></tr>
+  </table>
+  <div class="line"></div>
+  {% if dernier_paiement %}
+  <div class="small">Mode de paiement : <span class="bold">{{ dernier_paiement.get_mode_display }}</span></div>
+  <div class="small">Agent : {{ dernier_paiement.confirme_par.nom_affiche|default:dernier_paiement.caissier.nom_affiche|default:'—' }}</div>
+  {% endif %}
+  {% if prise_en_charge %}
+  <div class="small">Prise en charge : {{ prise_en_charge.tiers }} — {{ prise_en_charge.montant_couvert_usd|floatformat:2 }} USD</div>
+  {% endif %}
+  {% if not facture.payee and facture.statut != 'PAYEE' %}
+  <div class="center small bold" style="margin-top:4px;">Document non soldé — à régler</div>
+  {% else %}
+  <div class="center small" style="margin-top:4px;">Merci de votre confiance</div>
+  {% endif %}
+  <div class="line"></div>
+  <div class="center small">Édité le {% now 'd/m/Y H:i' %}</div>
+</div>
+<script>window.addEventListener('load', function(){ setTimeout(function(){ window.print(); }, 250); });</script>
+</body>
+</html>

@@ -1,0 +1,2887 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+ <head>
+<script id="mediflow-theme-init">(function(){try{var t=localStorage.getItem('mediflow-theme')||'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','dark');}})();</script>
+  <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="">
+    <meta name="author" content="">
+    <link rel="icon" href="">
+
+    {% comment %}TITRE DE L'ONGLET (tâche 62) : le nom de la société, lu en base
+    par `identite_societe`. « Zola » était écrit en dur ici — l'onglet d'une
+    autre société aurait porté la marque de celle-ci.{% endcomment %}
+    <title>Mediflow — {{ societe_nom|default:'Centre Médical' }}</title>
+
+	<!-- Bootstrap 4.0-->
+	{% comment %} <link rel="stylesheet" href="{% static 'assets/vendor_components/bootstrap/dist/css/bootstrap.min.css' %}"> {% endcomment %}
+  <!-- <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script> -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css" rel="stylesheet">
+	<!-- theme style -->
+	 {% comment %} <link rel="stylesheet" href="{% static 'css/style.css' %}">  {% endcomment %}
+  <link href="{% static "dist/vendor/fontawesome-free/css/all.min.css" %}" rel="stylesheet" type="text/css">
+  <link href="{% static "dist/vendor/datatables/dataTables.bootstrap4.min.css" %}" rel="stylesheet" type="text/css">
+  <link href="https://fonts.googleapis.com/css?family=Nunito:200,200i,300,300i,400,400i,600,600i,700,700i,800,800i,900,900i"
+        rel="stylesheet">
+
+    <!-- Custom styles for this template-->
+    <link href="{% static "dist/css/sb-admin-2.min.css" %}" rel="stylesheet">
+	<!-- Admin skins -->
+	{% comment %} <link rel="stylesheet" href="{% static 'css/skin_color.css' %}"> {% endcomment %}
+  <link href="{% static 'assets/vendor_components/jquery-toast-plugin-master/src/jquery.toast.css' %}" rel="stylesheet">
+  <link href="{% static 'assets/vendor_components/sweetalert/sweetalert.css' %}" rel="stylesheet">
+  <link href="{% static 'css/smart_cart.min.css' %}" rel="stylesheet">
+  {% block style %}
+    {% comment %}LE CSS SELECT2 VIENT DU FICHIER VENDU AVEC LE PROJET, et non plus
+    d'un CDN. Deux raisons, la seconde étant un défaut constaté :
+
+      * le JAVASCRIPT est déjà local (`select2.full.js`, plus bas). Prendre le
+        CSS ailleurs faisait cohabiter deux versions du même composant ;
+      * le CSS Select2 n'est pas une décoration : c'est lui qui MASQUE le
+        `<select>` d'origine (`.select2-hidden-accessible`). Sans lui, le select
+        natif reste visible et le widget s'affiche EN DESSOUS, décalé — le
+        sélecteur paraît cassé. Un poste sans accès au CDN (réseau fermé,
+        coupure) suffisait donc à le casser, sur tous les écrans.
+    {% endcomment %}
+    <link href="{% static 'assets/vendor_components/select2/dist/css/select2.min.css' %}" rel="stylesheet">
+   {% comment %}  <link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet"> {% endcomment %}
+  {% endblock %}
+
+
+<style>
+  
+  .cursor-pointer{
+    cursor: pointer;
+  }
+  
+  /* Style pour les options du dropdown (quand on déroule) */
+  select.form-select option,
+  select.form-control option {
+    color: #fff !important;
+    background-color: #4e73df !important;
+  }
+  
+  select.form-select option:disabled,
+  select.form-control option:disabled {
+    color: rgba(255, 255, 255, 0.7) !important;
+    font-style: italic;
+  }
+  
+  /* Style pour Select2 - dropdown uniquement */
+  .select2-container--default .select2-results__option {
+    color: #fff !important;
+    background-color: #4e73df !important;
+  }
+  
+  .select2-container--default .select2-results__option--highlighted[aria-selected] {
+    background-color: #2e59d9 !important;
+  }
+  
+  .select2-dropdown {
+    background-color: #4e73df !important;
+    border-color: #4e73df !important;
+  }
+  
+  /* Taille par défaut pour tous les selects */
+  select.form-select,
+  select.form-control {
+    min-width: 180px !important;
+    min-height: 38px !important;
+  }
+  
+  /* Taille pour Select2 */
+  .select2-container {
+    min-width: 180px !important;
+  }
+  
+  .select2-container--default .select2-selection--single {
+    min-height: 38px !important;
+    padding-top: 4px;
+  }
+  
+  .select2-container--default .select2-selection--single .select2-selection__arrow {
+    height: 36px !important;
+  }
+
+  /* --- Contenu texte long des DataTables (voir js/datatables_texte_long.js) ---
+     La cellule reste sur une seule ligne, le texte qui déborde est remplacé
+     par « ... ». La largeur de colonne, elle, n'est pas modifiée : elle est
+     reportée en max-width sur ce conteneur par le script. */
+  table.dataTable tbody td > .dt-clip {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* Bulle de contenu complet : au survol (aperçu) et au double-clic (figée).
+     Jamais de modale. */
+  #dt-texte-complet {
+    position: absolute;
+    /* Volontairement SOUS les modales Bootstrap (backdrop 1040 / modale 1050) :
+       une bulle épinglée ne doit jamais recouvrir une fenêtre et intercepter
+       les clics qui lui sont destinés. */
+    z-index: 1039;
+    display: none;
+    max-width: min(560px, 90vw);
+    max-height: 320px;
+    overflow: auto;
+    padding: 8px 10px;
+    background: #2c3e50;
+    color: #fff;
+    border-radius: 6px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+    font-size: 13px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-word;
+    pointer-events: none;   /* l'aperçu ne doit jamais capturer la souris */
+  }
+
+  #dt-texte-complet.dt-epingle {
+    pointer-events: auto;
+    padding-top: 22px;
+  }
+
+  #dt-texte-complet .dt-fermer {
+    position: absolute;
+    top: 2px;
+    right: 6px;
+    background: none;
+    border: 0;
+    color: #fff;
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    opacity: .75;
+  }
+
+  #dt-texte-complet .dt-fermer:hover {
+    opacity: 1;
+  }
+
+  /* ------------------------------------------------------------------
+     TÂCHE 134 — SAISIE EN MAJUSCULES À L'AFFICHAGE.
+
+     `text-transform` ne change QUE le rendu : la valeur transmise et
+     enregistrée conserve la casse saisie. Aucune donnée n'est réécrite.
+
+     SONT EXCLUS :
+       * les types non textuels (email, url, password, number, date, tel,
+         search, hidden) — ils ne correspondent pas à `input[type="text"]` ;
+       * les champs TECHNIQUES reconnaissables à leur nom (identifiant de
+         connexion, courriel, lien, recherche, mot de passe) ;
+       * le champ de recherche interne de Select2 ;
+       * tout champ portant `.no-uppercase` ou `data-uppercase="non"`.
+
+     Les `textarea` ne sont pas concernés : une conclusion médicale ou une
+     observation en majuscules serait illisible.
+     ---------------------------------------------------------------- */
+  input[type="text"]:not([name*="email"]):not([name*="mail"]):not([name*="url"]):not([name*="lien"]):not([name*="password"]):not([name*="pass"]):not([name*="login"]):not([name*="username"]):not([name*="search"]):not([name*="recherche"]):not(.select2-search__field):not(.no-uppercase):not([data-uppercase="non"]),
+  input:not([type]):not([name*="email"]):not([name*="mail"]):not([name*="url"]):not([name*="lien"]):not([name*="password"]):not([name*="pass"]):not([name*="login"]):not([name*="username"]):not([name*="search"]):not([name*="recherche"]):not(.select2-search__field):not(.no-uppercase):not([data-uppercase="non"]) {
+    text-transform: uppercase;
+  }
+
+  /* --- Menu utilisateur accessible depuis TOUTES les pages ---
+     Les pages qui affichent un masque plein écran (détail, observation,
+     formulaire) le placent à z-index 1040 : au-dessus du contenu, mais
+     au-dessous de la barre supérieure. Le menu utilisateur reste donc
+     cliquable, y compris déconnexion et changement de session, sans devoir
+     revenir à l'accueil. Les fenêtres Bootstrap (1050) restent au premier plan. */
+  /* ------------------------------------------------------------------
+     BOUTONS DE CRÉATION « + » — définis ICI, dans la base commune.
+
+     Ils apparaissent sur plusieurs écrans (prescription, consultation,
+     ordonnance) : une définition par page aurait fini par diverger, et l'un
+     d'eux garderait l'ancien rendu après une correction.
+
+     Le texte et le signe + sont BLANCS sur bleu plein. Les affordances
+     précédentes étaient bleues sur fond clair (texte de lien, ou contour) :
+     elles se lisaient mal et se confondaient avec du texte ordinaire.
+
+     `inline-flex` + `gap` : le + et le libellé restent alignés et
+     régulièrement espacés, quelle que soit la longueur du texte.
+     La teinte est le primaire du thème (`#4e73df`), et elle est écrite en
+     clair plutôt que déléguée à `btn-primary`, dont le rendu dépend de
+     l'ordre de chargement des feuilles (Bootstrap du CDN, puis le thème).
+     ------------------------------------------------------------------ */
+  .btn-creer-plus {
+      display: inline-flex;
+      align-items: center;
+      gap: .35rem;
+      padding: .25rem .55rem;
+      font-size: .8125rem;
+      line-height: 1.25;
+      color: #fff;
+      background-color: #4e73df;
+      border: 1px solid #4e73df;
+      border-radius: .25rem;
+      white-space: nowrap;
+  }
+  .btn-creer-plus:hover,
+  .btn-creer-plus:focus {
+      color: #fff;
+      background-color: #3b5dd0;
+      border-color: #3557c9;
+      text-decoration: none;
+  }
+  .btn-creer-plus .fa { font-size: .9em; }
+
+  /* ------------------------------------------------------------------
+     ESPACES DE TRAVAIL (barre supérieure).
+
+     Le libellé était gris (`--gray`, la couleur de texte par défaut du thème)
+     et se confondait avec le reste de la barre. Il passe au BLEU de
+     l'interface, sur fond blanc ; l'espace ACTIF est mis en évidence, pour
+     qu'on sache d'un coup d'œil dans quelle session on travaille.
+     ------------------------------------------------------------------ */
+  #sessionsDropdown,
+  #sessionsDropdown:hover,
+  #sessionsDropdown:focus {
+      color: #4e73df;
+      background-color: #fff;
+  }
+  #sessionsDropdown .session-actuelle {
+      font-weight: 700;
+      color: #4e73df;
+  }
+  #sessionsDropdown .badge-actif {
+      background-color: #4e73df;
+      color: #fff;
+  }
+  .dropdown-menu .session-item-actif {
+      color: #4e73df;
+      font-weight: 700;
+      background-color: #f1f4fb;
+  }
+
+  .topbar {
+    position: relative;
+    z-index: 1045;
+  }
+
+  .topbar .dropdown-menu {
+    z-index: 2000 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .topbar, .topbar .navbar-nav, .topbar .nav-item {
+    overflow: visible !important;
+  }
+</style>
+    <style>
+        .stat-card-print { position: absolute; top: 5px; right: 6px;
+            border: 0; background: rgba(255,255,255,.85); color: #4e73df;
+            border-radius: 50%; width: 27px; height: 27px; line-height: 1;
+            cursor: pointer; z-index: 3; }
+        .stat-card-print:hover { background: #fff; color: #224abe; }
+    </style>
+
+<!-- MEDIFLOW — modèle graphique de référence (interfaces internes) -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+if (window.tailwind) { tailwind.config = { corePlugins: { preflight: false }, theme: { extend: { fontFamily: { sans: ['Plus Jakarta Sans','sans-serif'] }, colors: { mfIndigo:'#5553E8', mfViolet:'#6C63FF', mfLavender:'#F4F5FF' } } } }; }
+</script>
+<style id="mediflow-theme">
+
+        body {
+            font-family: "Plus Jakarta Sans", sans-serif;
+            background-color: #F4F5FF;
+            color: #1E202C;
+            overflow-x: hidden;
+            margin: 0;
+            padding: 0;
+        }
+
+        .sidebar-pill {
+            background: linear-gradient(180deg, #5553E8 0%, #6C63FF 55%, #4A48D8 100%);
+            box-shadow: 0 18px 40px -12px rgba(85, 83, 232, 0.35);
+        }
+
+        .nav-item {
+            transition: all 0.2s ease;
+            border-radius: 16px;
+            color: rgba(255, 255, 255, 0.78);
+            cursor: pointer;
+        }
+
+        .nav-item:hover {
+            color: #FFFFFF;
+            background: rgba(255, 255, 255, 0.14);
+        }
+
+        .nav-item.active {
+            background: #FFFFFF;
+            color: #5553E8;
+            font-weight: 700;
+            box-shadow: 0 8px 20px -4px rgba(30, 32, 44, 0.18);
+        }
+
+        .sub-nav-item {
+            transition: all 0.18s ease;
+            border-radius: 12px;
+            color: rgba(255, 255, 255, 0.78);
+            cursor: pointer;
+        }
+
+        .sub-nav-item:hover {
+            color: #FFFFFF;
+            background: rgba(255, 255, 255, 0.14);
+        }
+
+        .sub-nav-item.active {
+            background: #FFFFFF;
+            color: #5553E8;
+            font-weight: 700;
+        }
+
+        .report-card {
+            background: #FFFFFF;
+            border-radius: 22px;
+            box-shadow: 0 10px 30px -10px rgba(85, 83, 232, 0.08);
+            border: 1px solid rgba(235, 238, 252, 0.95);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .report-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 16px 34px -12px rgba(85, 83, 232, 0.15);
+        }
+
+        .add-report-card {
+            background: #F9FAFF;
+            border: 1.5px dashed #7D7BFA;
+            border-radius: 22px;
+            transition: all 0.2s ease;
+        }
+
+        .add-report-card:hover {
+            background: #EEF0FF;
+            border-color: #5553E8;
+        }
+
+        .calendar-card {
+            background: #FFFFFF;
+            border-radius: 24px;
+            box-shadow: 0 10px 30px -10px rgba(85, 83, 232, 0.08);
+            border: 1px solid rgba(235, 238, 252, 0.95);
+        }
+
+        .event-pill {
+            border-radius: 14px;
+            padding: 8px 12px;
+            color: #FFFFFF;
+            box-shadow: 0 8px 18px -6px rgba(30, 32, 44, 0.2);
+            transition: transform 0.18s ease, filter 0.18s ease;
+            cursor: pointer;
+        }
+
+        .event-pill:hover {
+            transform: translateY(-2px);
+            filter: brightness(1.04);
+        }
+
+        .toggle-track {
+            transition: background-color 0.2s ease;
+        }
+
+        .toggle-thumb {
+            transition: transform 0.2s ease;
+        }
+
+        input:checked + .toggle-track {
+            background-color: #5553E8;
+        }
+
+        input:checked + .toggle-track .toggle-thumb {
+            transform: translateX(20px);
+        }
+
+        @keyframes fadeSlideIn {
+            from {
+                opacity: 0;
+                transform: translateY(8px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .view-enter {
+            animation: fadeSlideIn 0.25s ease forwards;
+        }
+    
+/* Adaptation du shell interne Apex aux composants Mediflow */
+body { font-family: "Plus Jakarta Sans", sans-serif !important; background: #F4F5FF !important; color: #1E202C; }
+#wrapper { background: #F4F5FF; }
+.sidebar { background: linear-gradient(180deg, #5553E8 0%, #6C63FF 55%, #4A48D8 100%) !important; box-shadow: 0 18px 40px -12px rgba(85,83,232,.35); }
+.sidebar .nav-link { color: rgba(255,255,255,.82) !important; border-radius: 14px; margin: 2px 8px; }
+.sidebar .nav-link:hover, .sidebar .nav-link:focus { color:#fff !important; background: rgba(255,255,255,.14) !important; }
+.sidebar .nav-link.active { background:#fff !important; color:#5553E8 !important; font-weight:700; box-shadow:0 8px 20px -4px rgba(30,32,44,.18); }
+.sidebar-brand { color:#fff !important; padding: 1rem .75rem; }
+/* Shell flottant au modèle Mediflow */
+#wrapper { display:flex; align-items:flex-start; }
+#accordionSidebar { width:258px !important; margin:14px 0 14px 14px; height:auto !important; max-height:none !important; min-height:0 !important; bottom:auto !important; border-radius:28px; position:relative !important; top:auto !important; flex-shrink:0; overflow:visible !important; padding-top:6px; }
+#content-wrapper { margin-left:0 !important; width:auto !important; flex:1; min-width:0; }
+#content { padding: 0 18px 24px 18px; }
+.topbar { border-radius:0 0 22px 22px; margin-bottom:22px !important; }
+.navbar-brand, h1, h2, h3, h4, h5, h6 { font-family:"Plus Jakarta Sans", sans-serif; }
+@media (max-width: 767.98px) { #accordionSidebar { margin:8px; width:220px !important; height:auto !important; } #content { padding:0 10px 18px 10px; } }
+
+#content-wrapper { background:#F4F5FF !important; }
+.topbar { background: rgba(255,255,255,.95) !important; backdrop-filter: blur(8px); border-bottom:1px solid #E6E9FA; box-shadow:0 8px 24px -18px rgba(85,83,232,.35) !important; }
+.card { border-radius: 22px !important; border:1px solid #E6E9FA !important; box-shadow: 0 10px 30px -10px rgba(85,83,232,.10) !important; }
+.card-header { background:#fff !important; border-bottom:1px solid #EEF0FF !important; border-radius:22px 22px 0 0 !important; }
+.btn-primary { background:#5553E8 !important; border-color:#5553E8 !important; border-radius:12px; }
+.btn-primary:hover { background:#4543D6 !important; border-color:#4543D6 !important; }
+.btn-success { border-radius:12px; } .btn-danger, .btn-warning, .btn-info, .btn-secondary, .btn-outline-primary, .btn-outline-secondary { border-radius:12px; }
+.form-control, .custom-select, .select2-container .select2-selection--single { border-radius:12px !important; border-color:#E0E4FA !important; background:#F9FAFF; font-family:"Plus Jakarta Sans",sans-serif; }
+.form-control:focus { border-color:#5553E8 !important; box-shadow:0 0 0 .15rem rgba(85,83,232,.15) !important; background:#fff; }
+.table thead th { background:#F4F5FF; color:#3C4056; border-bottom:1px solid #E0E4FA; font-weight:700; }
+.table td, .table th { vertical-align: middle; }
+.modal-content { border-radius:22px !important; border:1px solid #E6E9FA; }
+.modal-header { border-radius:22px 22px 0 0; }
+.dropdown-menu { border-radius:14px; border:1px solid #E6E9FA; box-shadow:0 12px 30px -12px rgba(85,83,232,.25); }
+a { color:#5553E8; }
+
+/* Poste de travail / sélecteur de session : contraste dans les deux thèmes */
+.topbar #sessionsDropdown, .topbar #sessionsDropdown:hover, .topbar #sessionsDropdown:focus { background:var(--mf-session-bg) !important; color:var(--mf-session-text) !important; border-radius:12px; border:1px solid var(--mf-border); }
+.topbar #sessionsDropdown .session-actuelle, .topbar #sessionsDropdown i { color:var(--mf-session-text) !important; }
+.topbar #sessionsDropdown:hover { border-color:var(--mf-session-active); }
+/* Conteneurs d'icônes statistiques colorés (jamais transparents) */
+.stats-card .card-body > .row > .col-auto { width:46px !important; height:46px !important; min-width:46px; border-radius:14px !important; display:flex !important; align-items:center !important; justify-content:center !important; order:-1; margin-bottom:.7rem; background:#EEF0FF !important; color:#5553E8 !important; box-shadow:0 6px 14px -6px rgba(85,83,232,.35); }
+.stats-card .card-body > .row > .col-auto i, .stats-card .card-body > .row > .col-auto .mf-icon { background:transparent !important; color:inherit !important; width:24px !important; height:24px !important; display:flex; align-items:center; justify-content:center; margin:0 !important; }
+.stats-card.border-left-primary .card-body > .row > .col-auto { background:#EEF0FF !important; color:#5553E8 !important; }
+.stats-card.border-left-success .card-body > .row > .col-auto { background:#E6F9F0 !important; color:#10B981 !important; }
+.stats-card.border-left-info .card-body > .row > .col-auto { background:#E6F9FB !important; color:#20C9C0 !important; }
+.stats-card.border-left-warning .card-body > .row > .col-auto { background:#FFF4DD !important; color:#D97706 !important; }
+.stats-card.border-left-danger .card-body > .row > .col-auto { background:#FFE8ED !important; color:#F15272 !important; }
+.stats-card.border-left-secondary .card-body > .row > .col-auto { background:#F0F1FF !important; color:#6C63FF !important; }
+[data-theme="dark"] .stats-card.border-left-primary .card-body > .row > .col-auto { background:#2A2D63 !important; color:#A5A2FF !important; }
+[data-theme="dark"] .stats-card.border-left-success .card-body > .row > .col-auto { background:#173B32 !important; color:#4ADE9B !important; }
+[data-theme="dark"] .stats-card.border-left-info .card-body > .row > .col-auto { background:#16373E !important; color:#4ED8E0 !important; }
+[data-theme="dark"] .stats-card.border-left-warning .card-body > .row > .col-auto { background:#3D301B !important; color:#FBBF24 !important; }
+[data-theme="dark"] .stats-card.border-left-danger .card-body > .row > .col-auto { background:#3D2029 !important; color:#FB7185 !important; }
+[data-theme="dark"] .stats-card.border-left-secondary .card-body > .row > .col-auto { background:#2A295C !important; color:#A5A2FF !important; }
+/* Chiffres des cartes : contraste fort, taille lisible, centrage */
+.stats-card .card-body .h5, .stats-card .card-body .h4, .stats-card .card-body .h3 { font-size:1.45rem !important; font-weight:800 !important; color:#111827 !important; text-align:center !important; width:100%; line-height:1.15; }
+[data-theme="dark"] .stats-card .card-body .h5, [data-theme="dark"] .stats-card .card-body .h4, [data-theme="dark"] .stats-card .card-body .h3 { color:#FFFFFF !important; }
+.stats-card .card-body .text-xs { color:#8E93AA !important; text-align:center !important; }
+[data-theme="dark"] .stats-card .card-body .text-xs { color:#B4BBD6 !important; }
+
+/* Contraste header et menus du header */
+.topbar .dropdown-menu, .topbar .dropdown-menu a, .topbar .dropdown-menu span, .topbar .dropdown-menu i { color:var(--mf-text) !important; }
+.topbar .dropdown-menu { background:var(--mf-surface) !important; }
+.topbar .dropdown-item:hover { background:var(--mf-surface-2) !important; color:var(--mf-primary) !important; }
+.topbar .navbar-nav > .nav-item > .nav-link, .topbar .navbar-nav > .nav-item > span { color:#fff !important; }
+[data-theme="dark"] .topbar, [data-theme="dark"] .navbar.topbar { background:linear-gradient(135deg,#232850,#30327A) !important; }
+[data-theme="dark"] #mfThemeToggle { background:rgba(255,255,255,.18) !important; border-color:rgba(255,255,255,.55) !important; color:#fff !important; }
+[data-theme="light"] #mfThemeToggle { background:#fff !important; border-color:#fff !important; color:#5553E8 !important; }
+/* Aucun scroll interne dans le dashboard */
+#content, #content-wrapper, #wrapper, .mediflow-profile-stats, .container-fluid { max-height:none !important; height:auto !important; overflow-y:visible !important; }
+
+.stats-card .card-body > .row > .col-auto .mf-icon { width:24px; height:24px; display:flex; align-items:center; justify-content:center; border-radius:0; background:transparent; }
+.stats-card .card-body > .row > .col-auto .mf-icon svg { width:24px; height:24px; }
+
+/* Sous-menus : flux normal dans la sidebar, aucun chevauchement */
+.sidebar .dropdown { position: static !important; }
+.sidebar .dropdown-menu { position: static !important; float:none !important; transform:none !important; top:auto !important; left:auto !important; right:auto !important; width:auto !important; margin:.15rem .55rem .5rem .9rem !important; display:none; }
+.sidebar .dropdown-menu.show { display:block !important; }
+.sidebar .dropdown-menu .dropdown-item { white-space:normal !important; line-height:1.35; }
+/* Centrage réel des cartes statistiques */
+.stats-card .card-body { text-align:center !important; }
+.stats-card .card-body > .row { display:flex !important; flex-direction:column !important; align-items:center !important; justify-content:center !important; text-align:center !important; }
+.stats-card .card-body > .row > .col, .stats-card .card-body > .row > [class*="col-"] { display:flex !important; flex-direction:column !important; align-items:center !important; justify-content:center !important; text-align:center !important; width:auto !important; max-width:100%; }
+.stats-card .card-body .h5, .stats-card .card-body .h4, .stats-card .card-body .font-weight-bold { justify-content:center !important; text-align:center !important; width:100%; }
+/* Profil/session lisibles */
+.sidebar-footer { background:rgba(0,0,0,.16); color:#fff !important; border-radius:16px; margin:.75rem .4rem .5rem; padding:.55rem .35rem; }
+.sidebar-footer a, .sidebar-footer a:hover, .sidebar-footer div, .sidebar-footer span { color:#fff !important; }
+.sidebar-footer a:hover { background:rgba(255,255,255,.14) !important; }
+
+/* ===== Mediflow : thème centralisé clair / sombre ===== */
+:root, [data-theme="light"] {
+  --mf-bg:#F4F5FF; --mf-surface:#FFFFFF; --mf-surface-2:#F9FAFF; --mf-border:#E6E9FA;
+  --mf-text:#1E202C; --mf-muted:#8E93AA; --mf-primary:#5553E8; --mf-primary-2:#6C63FF;
+  --mf-sidebar:linear-gradient(180deg,#5553E8 0%,#6C63FF 55%,#4A48D8 100%);
+  --mf-topbar:linear-gradient(135deg,#5553E8,#6C63FF); --mf-shadow:0 10px 30px -10px rgba(85,83,232,.12); --mf-session-bg:#FFFFFF; --mf-session-text:#3C4056; --mf-session-active:#5553E8;
+}
+[data-theme="dark"] {
+  --mf-bg:#0E1120; --mf-surface:#171B2F; --mf-surface-2:#1E233A; --mf-border:#2B3250;
+  --mf-text:#EDF0FB; --mf-muted:#A0A7C4; --mf-primary:#7C7AF5; --mf-primary-2:#918DFF;
+  --mf-sidebar:linear-gradient(180deg,#1B2040 0%,#222650 55%,#181C36 100%);
+  --mf-topbar:linear-gradient(135deg,#2E3070,#3D3A96); --mf-shadow:0 12px 32px -12px rgba(0,0,0,.55); --mf-session-bg:#1B2040; --mf-session-text:#EDF0FB; --mf-session-active:#A5A2FF;
+}
+body, #wrapper, #content-wrapper, #content { background:var(--mf-bg) !important; color:var(--mf-text) !important; }
+.sidebar, #accordionSidebar { background:var(--mf-sidebar) !important; }
+.topbar, .navbar.topbar { background:var(--mf-topbar) !important; color:#fff !important; }
+.card, .modal-content, .dropdown-menu, .list-group-item, .box, .box[style], .popover, .toast, .accordion .card { background:var(--mf-surface) !important; color:var(--mf-text) !important; border-color:var(--mf-border) !important; box-shadow:var(--mf-shadow) !important; }
+.card-header, .modal-header, .modal-footer, .card-footer { background:var(--mf-surface) !important; color:var(--mf-text) !important; border-color:var(--mf-border) !important; }
+.dropdown-item { color:var(--mf-text) !important; }
+.dropdown-item:hover { background:var(--mf-surface-2) !important; color:var(--mf-primary) !important; }
+h1,h2,h3,h4,h5,h6, .h1,.h2,.h3,.h4,.h5,.h6, label, strong, .text-gray-800, .text-gray-900, .text-dark { color:var(--mf-text) !important; }
+.text-muted, .small, .text-gray-500, .text-gray-600 { color:var(--mf-muted) !important; }
+a { color:var(--mf-primary); }
+.form-control, .custom-select, .custom-file-label, .input-group-text, .select2-container .select2-selection--single, .select2-container .select2-selection--multiple, .dataTables_wrapper .dataTables_filter input, .dataTables_wrapper .dataTables_length select, .bootstrap-select .btn { background:var(--mf-surface-2) !important; color:var(--mf-text) !important; border-color:var(--mf-border) !important; }
+.form-control:focus, .select2-container--default.select2-container--focus .select2-selection--single { background:var(--mf-surface) !important; border-color:var(--mf-primary) !important; color:var(--mf-text) !important; }
+option, optgroup { background:var(--mf-surface) !important; color:var(--mf-text) !important; }
+.select2-dropdown, .select2-results__option { background:var(--mf-surface) !important; color:var(--mf-text) !important; }
+.select2-results__option--highlighted { background:var(--mf-surface-2) !important; color:var(--mf-primary) !important; }
+.table, table.dataTable { background:var(--mf-surface) !important; color:var(--mf-text) !important; }
+.table thead th, table.dataTable thead th { background:var(--mf-surface-2) !important; color:var(--mf-muted) !important; border-color:var(--mf-border) !important; }
+.table td, .table th, table.dataTable tbody td { color:var(--mf-text) !important; border-color:var(--mf-border) !important; }
+.table-striped tbody tr:nth-of-type(odd), table.dataTable tbody tr:nth-of-type(odd) { background:rgba(255,255,255,.025) !important; }
+.table-hover tbody tr:hover, table.dataTable tbody tr:hover { background:var(--mf-surface-2) !important; }
+.dataTables_wrapper .dataTables_info, .dataTables_wrapper .dataTables_length, .dataTables_wrapper .dataTables_filter { color:var(--mf-muted) !important; }
+.dataTables_wrapper .dataTables_paginate .paginate_button { color:var(--mf-muted) !important; }
+.dataTables_wrapper .dataTables_paginate .paginate_button.current { background:var(--mf-primary) !important; color:#fff !important; }
+.modal-content, .modal-body { background:var(--mf-surface) !important; color:var(--mf-text) !important; }
+.modal-header { border-bottom:1px solid var(--mf-border) !important; }
+.btn-primary { background:var(--mf-primary) !important; border-color:var(--mf-primary) !important; color:#fff !important; }
+.btn-secondary { background:var(--mf-surface-2) !important; border-color:var(--mf-border) !important; color:var(--mf-text) !important; }
+.btn-light { background:var(--mf-surface-2) !important; border-color:var(--mf-border) !important; color:var(--mf-text) !important; }
+.btn-outline-secondary { color:var(--mf-text) !important; border-color:var(--mf-border) !important; }
+.badge-secondary { background:var(--mf-surface-2) !important; color:var(--mf-text) !important; }
+.alert { border-color:var(--mf-border) !important; }
+.alert-warning { background:#3a3117 !important; color:#ffe4a8 !important; }
+.alert-danger { background:#3b1e26 !important; color:#ffc2cc !important; }
+.alert-info { background:#172f3a !important; color:#bceaf5 !important; }
+.alert-success { background:#17352a !important; color:#bdf0d4 !important; }
+[data-theme="dark"] .stats-card .card-body .text-xs,
+[data-theme="dark"] .stats-card .card-body .small { color:var(--mf-muted) !important; }
+[data-theme="dark"] .stats-card .card-body .h5,
+[data-theme="dark"] .stats-card .card-body .h4 { color:var(--mf-text) !important; }
+[data-theme="dark"] .table-bordered, [data-theme="dark"] .table-bordered td, [data-theme="dark"] .table-bordered th { border-color:var(--mf-border) !important; }
+[data-theme="dark"] .sidebar .dropdown-menu { background:rgba(0,0,0,.22) !important; }
+[data-theme="dark"] .sidebar-footer { background:rgba(0,0,0,.20) !important; }
+[data-theme="dark"] .topbar .badge { background:#fff !important; color:var(--mf-primary) !important; }
+#mfThemeToggle { border:1px solid rgba(255,255,255,.35); background:rgba(255,255,255,.16); color:#fff; border-radius:12px; padding:.4rem .75rem; font-size:12px; font-weight:700; }
+#mfThemeToggle:hover { background:rgba(255,255,255,.26); }
+
+/* Aucun fond sur le conteneur parent au survol : seul le lien pointé réagit */
+#accordionSidebar li.nav-item, #accordionSidebar li.nav-item:hover, #accordionSidebar li.nav-item.active { background:transparent !important; color:inherit !important; box-shadow:none !important; }
+#accordionSidebar .nav-link:hover { background-color:rgba(255,255,255,.14) !important; color:#fff !important; }
+#accordionSidebar .nav-link:hover i, #accordionSidebar .nav-link:hover span { color:#fff !important; }
+#accordionSidebar .nav-link.active, #accordionSidebar .nav-link.active:hover { background:#fff !important; color:#5553E8 !important; }
+#accordionSidebar .nav-link.active i, #accordionSidebar .nav-link.active span, #accordionSidebar .nav-link.active:hover i, #accordionSidebar .nav-link.active:hover span { color:#5553E8 !important; }
+
+/* Header bleu Mediflow */
+.topbar, .navbar.topbar { background:linear-gradient(135deg,#5553E8,#6C63FF) !important; color:#fff !important; border-bottom:0 !important; }
+.topbar .nav-link, .topbar a, .topbar span, .topbar i { color:#fff !important; }
+.topbar .navbar-nav .nav-link:hover { color:#fff !important; background:rgba(255,255,255,.14) !important; border-radius:12px; }
+.topbar .badge { background:#fff !important; color:#5553E8 !important; }
+/* Formulaires Mediflow : conteneurs blancs, jamais de fond bleu sombre */
+.box, .box[style], .card-body form, form.bg-primary, .modal-body form { background:#fff !important; color:#1E202C !important; border:1px solid #E6E9FA; border-radius:22px; box-shadow:0 10px 30px -10px rgba(85,83,232,.08); }
+.box { padding:1rem 1.1rem; margin-bottom:1rem; font-weight:500 !important; }
+.box input, .box select, .box textarea, form input.form-control, form select.form-control, form textarea.form-control { background:#F9FAFF !important; color:#1E202C !important; border:1px solid #E0E4FA !important; border-radius:12px !important; }
+.box label, form label { color:#3C4056 !important; font-weight:600; font-size:12.5px; }
+.box .form-control:focus, form .form-control:focus { background:#fff !important; border-color:#5553E8 !important; }
+.box .btn, form .btn { border-radius:12px; }
+
+/* Cartes de statistiques: présentation centrée Mediflow */
+.stats-card { border:1px solid #E6E9FA !important; border-radius:22px !important; box-shadow:0 10px 30px -10px rgba(85,83,232,.10) !important; background:#fff !important; }
+.stats-card .card-body { padding:1.15rem 1rem !important; }
+.stats-card .card-body > .row { flex-direction:column !important; align-items:center; text-align:center; margin:0 !important; }
+.stats-card .card-body > .row > [class*="col"] { width:auto !important; max-width:100%; flex:0 0 auto !important; padding-left:.15rem; padding-right:.15rem; }
+.stats-card .card-body > .row > .col-auto { order:-1; margin-bottom:.65rem; }
+.stats-card .card-body > .row > .col-auto i { width:44px; height:44px; display:flex; align-items:center; justify-content:center; border-radius:14px; background:#EEF0FF; }
+.stats-card .card-body .progress { display:none !important; }
+.stats-card .card-body .text-xs { font-size:11.5px !important; letter-spacing:.035em; color:#8E93AA !important; }
+.stats-card .card-body .h5 { font-size:19px !important; font-weight:800 !important; color:#1E202C !important; margin-top:.3rem !important; }
+.stats-card .card-body .small { color:#8E93AA; }
+/* Survol strictement individuel dans la sidebar */
+#accordionSidebar .nav-link:hover { background-color:rgba(255,255,255,.14) !important; }
+#accordionSidebar .nav-link:hover * { color:inherit !important; }
+#accordionSidebar .nav-link.active { background:#fff !important; color:#5553E8 !important; }
+#accordionSidebar .nav-link.active i, #accordionSidebar .nav-link.active span { color:#5553E8 !important; }
+#accordionSidebar .dropdown:hover > .nav-link:not(.active) { background-color:rgba(255,255,255,.14) !important; }
+#accordionSidebar .nav-item:hover, #accordionSidebar .dropdown:hover { background:transparent !important; }
+#accordionSidebar .dropdown-menu:hover { background:rgba(0,0,0,.12) !important; }
+
+.sidebar-brand { background:transparent !important; box-shadow:none !important; }
+.sidebar hr, .sidebar .sidebar-divider { border-color:rgba(255,255,255,.16) !important; margin:.75rem .5rem; }
+.table-bordered td, .table-bordered th, table.dataTable td, table.dataTable th { border-left:0 !important; border-right:0 !important; }
+.table-bordered { border-left:0 !important; border-right:0 !important; }
+.dataTables_wrapper .dataTables_length, .dataTables_wrapper .dataTables_filter { padding:.25rem .1rem .6rem; }
+.dataTables_wrapper .dataTables_paginate { padding-top:.5rem; }
+
+/* Menu Mediflow : sous-menus intégrés, un seul actif */
+.sidebar .nav-item, .sidebar .dropdown { width:100%; }
+.sidebar .nav-link { display:flex; align-items:center; gap:.7rem; width:100%; padding:.65rem .9rem; }
+.sidebar .nav-link i { width:18px; text-align:center; flex-shrink:0; }
+.sidebar .dropdown-menu { position:static !important; float:none !important; width:auto; min-width:0; margin:.15rem .55rem .45rem .9rem; padding:.35rem; background:rgba(0,0,0,.12) !important; border:0 !important; border-radius:14px; }
+.sidebar .dropdown-menu .dropdown-item { display:flex; align-items:center; color:rgba(255,255,255,.82) !important; border-radius:10px; padding:.45rem .65rem; font-size:12.5px; background:transparent !important; white-space:normal; }
+.sidebar .dropdown-menu .dropdown-item:hover { color:#fff !important; background:rgba(255,255,255,.14) !important; }
+.sidebar .dropdown-menu .dropdown-item.active { background:#fff !important; color:#5553E8 !important; font-weight:700; }
+.sidebar .dropdown-toggle::after { margin-left:auto; border-top-color:currentColor; transition:transform .2s ease; }
+.sidebar .dropdown.show > .dropdown-toggle::after { transform:rotate(180deg); }
+.sidebar .dropdown-menu.show { display:block; }
+
+/* DataTables & composants Mediflow */
+.dataTables_wrapper .dataTables_filter input, .dataTables_wrapper .dataTables_length select { border-radius:12px !important; border:1px solid #E0E4FA !important; padding:.4rem .75rem; background:#F9FAFF; }
+.dataTables_wrapper .dataTables_filter input:focus { outline:none; border-color:#5553E8 !important; background:#fff; }
+table.dataTable { border-collapse:separate !important; border-spacing:0; width:100% !important; }
+table.dataTable thead th { background:#F9FAFF !important; color:#8E93AA !important; font-size:11.5px; text-transform:uppercase; letter-spacing:.03em; border-bottom:1px solid #E6E9FA !important; }
+table.dataTable tbody td { border-bottom:1px solid #F3F5FC !important; color:#3C4056; font-size:13px; }
+table.dataTable tbody tr:hover { background:#F4F5FF !important; }
+.dataTables_wrapper .dataTables_paginate .paginate_button { border-radius:10px !important; border:0 !important; color:#646982 !important; }
+.dataTables_wrapper .dataTables_paginate .paginate_button.current { background:#5553E8 !important; color:#fff !important; border:0 !important; }
+.dataTables_wrapper .dataTables_info, .dataTables_wrapper .dataTables_length, .dataTables_wrapper .dataTables_filter { color:#8E93AA; font-size:12px; }
+.btn { font-weight:600; }
+.modal-header { border-bottom:1px solid #EEF0FF; }
+select.form-control, textarea.form-control, input.form-control { color:#1E202C; }
+.sidebar-footer { position:sticky; bottom:0; margin-top:1rem; padding:.75rem .25rem .25rem; border-top:1px solid rgba(255,255,255,.18); }
+.sidebar-footer a, .sidebar-footer div { color:#fff; }
+.topbar #userDropdown { display:none !important; }
+.topbar li:has(#userDropdown) { display:none !important; }
+
+</style>
+
+</head>
+ {% if request.user.username %}
+
+
+
+<body id="page-top">
+
+  <!-- Page Wrapper -->
+  <div id="wrapper">
+
+      <!-- Sidebar -->
+      <ul class="navbar-nav bg-gradient-primary sidebar sidebar-dark accordion" id="accordionSidebar">
+
+          <!-- Sidebar - Brand -->
+          {% comment %}MARQUE DE LA SOCIÉTÉ (tâche 62) : le LOGO de la société de
+          l'utilisateur connecté, chargé depuis la base (`societe_logo_url`, posé
+          par le processeur de contexte `identite_societe`). Le nom n'est écrit
+          NULLE PART en dur : une autre société voit le sien.
+
+          Sans logo, l'ancien affichage (icône + nom) reste tel quel — la marque
+          ne doit pas disparaître d'un écran parce qu'une image manque.{% endcomment %}
+          <a class="sidebar-brand d-flex align-items-center justify-content-center" href="{% url 'gestionstock:home' %}">
+              <div class="d-flex align-items-center" style="gap:.65rem; text-align:left;">
+                <div style="width:38px;height:38px;border-radius:14px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px -6px rgba(30,32,44,.3);">
+                  <i class="fas fa-plus" style="font-size:18px;color:#fff;"></i>
+                </div>
+                <div>
+                  <div style="font-size:18px;font-weight:800;line-height:1.05;color:#fff;">Mediflow</div>
+                  <div style="font-size:10.5px;font-weight:600;color:rgba(255,255,255,.8);">{{ societe_nom|default:'Centre Médical' }}</div>
+                </div>
+              </div>
+          </a>
+
+          <!-- Divider -->
+          <hr class="sidebar-divider my-0">
+
+          <!-- Nav Item - Dashboard -->
+          <li class="nav-item">
+              <a class="nav-link {% if request.path == '/' %}active{% endif %}" href="{% url 'gestionstock:home' %}">
+                  <i class="fas fa-fw fa-home"></i>
+                  <span>Tableau de bord</span></a>
+          </li>
+
+          <!-- Divider -->
+          <hr class="sidebar-divider">
+
+       {% comment %}    <!-- Heading -->
+          <div class="sidebar-heading">
+              Interface
+          </div>
+
+          <!-- Nav Item - Pages Collapse Menu -->
+          <li class="nav-item">
+              <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#collapseTwo"
+                  aria-expanded="true" aria-controls="collapseTwo">
+                  <i class="fas fa-fw fa-cog"></i>
+                  <span>Components</span>
+              </a>
+              <div id="collapseTwo" class="collapse" aria-labelledby="headingTwo" data-parent="#accordionSidebar">
+                  <div class="bg-white py-2 collapse-inner rounded">
+                      <h6 class="collapse-header">Custom Components:</h6>
+                      <a class="collapse-item" href="buttons.html">Buttons</a>
+                      <a class="collapse-item" href="cards.html">Cards</a>
+                  </div>
+              </div>
+          </li>
+
+          <!-- Nav Item - Utilities Collapse Menu -->
+          <li class="nav-item">
+              <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#collapseUtilities"
+                  aria-expanded="true" aria-controls="collapseUtilities">
+                  <i class="fas fa-fw fa-wrench"></i>
+                  <span>Utilities</span>
+              </a>
+              <div id="collapseUtilities" class="collapse" aria-labelledby="headingUtilities"
+                  data-parent="#accordionSidebar">
+                  <div class="bg-white py-2 collapse-inner rounded">
+                      <h6 class="collapse-header">Custom Utilities:</h6>
+                      <a class="collapse-item" href="utilities-color.html">Colors</a>
+                      <a class="collapse-item" href="utilities-border.html">Borders</a>
+                      <a class="collapse-item" href="utilities-animation.html">Animations</a>
+                      <a class="collapse-item" href="utilities-other.html">Other</a>
+                  </div>
+              </div>
+          </li>
+
+          <!-- Divider -->
+          <hr class="sidebar-divider">
+
+          <!-- Heading -->
+          <div class="sidebar-heading">
+              Addons
+          </div>
+
+          <!-- Nav Item - Pages Collapse Menu -->
+          <li class="nav-item">
+              <a class="nav-link collapsed" href="#" data-toggle="collapse" data-target="#collapsePages"
+                  aria-expanded="true" aria-controls="collapsePages">
+                  <i class="fas fa-fw fa-folder"></i>
+                  <span>Pages</span>
+              </a>
+              <div id="collapsePages" class="collapse" aria-labelledby="headingPages" data-parent="#accordionSidebar">
+                  <div class="bg-white py-2 collapse-inner rounded">
+                      <h6 class="collapse-header">Login Screens:</h6>
+                      <a class="collapse-item" href="login.html">Login</a>
+                      <a class="collapse-item" href="register.html">Register</a>
+                      <a class="collapse-item" href="forgot-password.html">Forgot Password</a>
+                      <div class="collapse-divider"></div>
+                      <h6 class="collapse-header">Other Pages:</h6>
+                      <a class="collapse-item" href="404.html">404 Page</a>
+                      <a class="collapse-item" href="blank.html">Blank Page</a>
+                  </div>
+              </div>
+          </li>
+ {% endcomment %}
+          <!-- Nav Item - Charts -->
+         
+          {% if session_module %}
+
+          <li class="nav-item">
+            
+            {% if session_module == "PHARMACIE" %}
+            {% comment %}
+            MODULE PHARMACIE ACTIF. Ce bloc n'est rendu QUE dans une session
+            PHARMACIE (`session_module`, revalidé par `stock.contexts` contre
+            les affectations réelles du compte) : les autres postes ne voient
+            donc ni ces entrées ni cet espace. Ce n'est pas la seule barrière —
+            la vue `Pharmacie` revalide le poste à chaque appel, une URL saisie
+            à la main depuis une session MEDECIN est refusée.
+            {% endcomment %}
+            <div>
+                <div class="dropdown show">
+                    <a class=" nav-link dropdown-toggle" style="text-decoration:none;" href="#" role="button" id="dropdownMenuLink" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                        <i class="fa fa-book " ></i><span style="margin-left: 5px" >Produit</span></a>
+                      </a>
+                    <ul class="dropdown-menu" aria-labelledby="dropdownMenuButton">
+                        <a class="dropdown-item" href="{% url 'centremedical:createproduit' %}"><i class="fas fa-fw fa-plus-circle mx-2"></i><span>Création Produit</span></a>
+                        <a class="dropdown-item" href="{% url 'centremedical:propositions_produits' %}"><i class="fas fa-lightbulb mx-2 text-warning"></i><span>Propositions de produits manquants</span></a>
+                        {% comment %}TÂCHE 126 — entrée directe, sans commande.{% endcomment %}
+                        <a class="dropdown-item" href="{% url 'centremedical:entree_stock_directe' %}"><i class="fas fa-fw fa-arrow-down mx-2"></i><span>Entrée de stock</span></a>
+                        <a class="dropdown-item" href="{% url 'centremedical:commande' %}"><i class="fa fa-book mx-2"></i><span>Commande Produit</span></a>
+                        <a class="dropdown-item" href="{% url 'centremedical:entrestock' %}"><i class="fa fa-pen mx-2"></i><span>Entrer Stock Par Commande</span></a>
+                    </ul>
+                </div>
+            </div>
+                <a class="nav-link" href="{% url 'centremedical:pharmatie' %}"><i class="fas fa-fw fa-medkit" ></i><span>Pharmacie</span></a>
+                {% comment %}TÂCHE 134 — circuit indépendant des prescriptions.{% endcomment %}
+                <a class="nav-link" href="{% url 'centremedical:ventes_externes' %}"><i class="fas fa-fw fa-cash-register"></i><span>Ventes externes</span></a>
+                <a class="nav-link" href="{% url 'centremedical:liste_lots' %}"><i class="fas fa-fw fa-boxes"></i><span>Liste des lots</span></a>
+                {% comment %}INVENTAIRE PHYSIQUE : stock théorique vs comptage réel,
+                validation par mouvements `INV`, historique et rapport.{% endcomment %}
+                <a class="nav-link" href="{% url 'centremedical:inventaire_physique' %}"><i class="fas fa-fw fa-clipboard-check"></i><span>Inventaire physique</span></a>
+                <a class="nav-link" href="{% url 'centremedical:caisse' %}"><i class="fa fa-donate"></i><span>Caisse</span></a>
+
+                <div>
+                    <div class="dropdown show">
+                        <a class=" nav-link dropdown-toggle" style="text-decoration:none;" href="#" role="button" id="dropdownMenuLink" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                            <i class="fa fa-book " ></i><span style="margin-left: 5px" >Rapport</span></a>
+                          </a>
+                        <ul class="dropdown-menu" aria-labelledby="dropdownMenuButton">
+                            <li class="dropdown-header"><i class="fa fa-cubes mr-1"></i> Produits</li>
+                            <li><a class="dropdown-item" href="{% url 'centremedical:rapport_liste_produits' %}"><i class="fa fa-list mr-2 text-primary"></i>Liste Produits</a></li>
+                            <li><a class="dropdown-item" href="{% url 'centremedical:rapport_inventaire_theorique' %}"><i class="fa fa-clipboard mr-2 text-info"></i>Inventaire Theorique</a></li>
+                            <li><a class="dropdown-item" href="{% url 'centremedical:rapport_inventaire_valorise' %}"><i class="fa fa-dollar mr-2 text-success"></i>Inventaire Valorise</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li class="dropdown-header"><i class="fa fa-exchange mr-1"></i> Mouvements</li>
+                            <li><a class="dropdown-item" href="{% url 'centremedical:rapport_audit_mouvements' %}"><i class="fa fa-history mr-2 text-warning"></i>Audit Mouvements</a></li>
+                            <li><a class="dropdown-item" href="{% url 'centremedical:rapport_ventes' %}"><i class="fa fa-shopping-cart mr-2 text-success"></i>Rapport Ventes</a></li>
+                            <li><a class="dropdown-item" href="{% url 'centremedical:rapport_achats' %}"><i class="fa fa-truck mr-2 text-danger"></i>Rapport Achats</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li class="dropdown-header"><i class="fa fa-calculator mr-1"></i> Comptabilite</li>
+                            <li><a class="dropdown-item" href="{% url 'centremedical:rapport_comptable' %}"><i class="fa fa-file-text mr-2 text-purple"></i>Rapport Comptable</a></li>
+                            {% comment %}TÂCHE 158 — rapport des transferts et
+                            réquisitions pharmaceutiques.{% endcomment %}
+                            <li><hr class="dropdown-divider"></li>
+                            <li class="dropdown-header"><i class="fa fa-exchange-alt mr-1"></i> Transferts et réquisitions</li>
+                            <li><a class="dropdown-item" href="{% url 'centremedical:transferts_rapport_page' %}"><i class="fa fa-file-text mr-2 text-primary"></i>Rapport transferts et réquisitions</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li class="dropdown-header"><i class="fa fa-medkit mr-1"></i> Consommations</li>
+                            <li><a class="dropdown-item" href="{% url 'centremedical:consommations_rapport_page' %}"><i class="fa fa-file-medical-alt mr-2 text-success"></i>Rapport des consommations</a></li>
+                        </ul>
+                    </div>
+                </div>
+              {% endif %}
+          </li>
+         
+          <li class="nav-item">
+            {% if session_module == "MEDECIN" %}
+                {% include 'includes/menu_medecin.html' %}
+                                {% endif %}
+                
+                {% if session_module == "LABORATOIRE" %}
+                {% comment %}Menu réduit au circuit des examens : la file de
+                travail (labo + imagerie, le même écran) et le référentiel des
+                examens. La Caisse, qui figurait ici, en est retirée comme elle
+                l'est déjà du poste MEDECIN ; l'entrée est conservée commentée
+                pour une réactivation ultérieure.{% endcomment %}
+                <a class="nav-link" href="{% url 'centremedical:labo' %}"><i class="fa fa-search"></i><span>Examens demandés</span></a>
+                <a class="nav-link" href="{% url 'centremedical:examen-create' %}"><i class="fas fa-fw fa-plus-circle"></i><span>Création Examen</span></a>
+                <a class="nav-link" href="{% url 'centremedical:rapports_laboratoire' %}"><i class="fas fa-fw fa-file-medical-alt"></i><span>Rapports laboratoire</span></a>
+                 {% comment %} <a class="nav-link" href="{% url 'centremedical:caisse' %}"><i class="fa fa-donate"></i><span>Caisse</span></a> {% endcomment %}
+
+                {% endif %}
+
+                {% if session_module == "IMAGERIE" %}
+                {% comment %}Poste IMAGERIE : réception des patients externes
+                et catalogue des examens. La file de résultats est désormais
+                portée par l'affectation interne ; l'ancien lien « Imagerie »
+                n'est plus proposé.{% endcomment %}
+                <a class="nav-link" href="{% url 'centremedical:imagerie_reception' %}"><i class="fas fa-fw fa-user-plus"></i><span>Réception externe</span></a>
+                <a class="nav-link" href="{% url 'centremedical:examen-create' %}"><i class="fas fa-fw fa-plus-circle"></i><span>Création Examen</span></a>
+                <a class="nav-link" href="{% url 'centremedical:rapports_imagerie' %}"><i class="fas fa-fw fa-file-medical-alt"></i><span>Rapports imagerie</span></a>
+                {% endif %}
+
+                {% if session_module == "AFFECTATION_IMAGERIE" %}
+                {% comment %}TÂCHE 97, §2 — LE MENU DE L'AFFECTATEUR. Il y répartit
+                les demandes d'imagerie de toute la société entre les spécialistes,
+                et il y suit ce qui a été confié.
+
+                TÂCHE 100, §1 — TROIS ENTRÉES, comme le demande l'énoncé :
+                « Tableau de bord » (le lien GLOBAL, en tête de menu, commun à tous les
+                postes), « Mes affectations » (ci-dessous) et « Création des
+                examens ». Cette dernière ouvre l'écran EXISTANT
+                (`examen-create`), celui du laboratoire et de l'imagerie : aucune
+                page n'est dupliquée, c'est le même écran et le même catalogue.
+
+                IL N'A TOUJOURS PAS LA FILE DE SAISIE DES RÉSULTATS : valider un
+                résultat médical n'est pas son rôle (§2.D), et l'écran du
+                laboratoire continue de lui refuser l'accès. C'est précisément
+                pourquoi son accès à la création passe par une règle PROPRE
+                (voir `create_examen`), et non par `POSTES_FAMILLE_EXAMEN` — ce
+                dernier ouvrirait aussi la file du laboratoire.{% endcomment %}
+                <a class="nav-link" href="{% url 'centremedical:affectation_imagerie' %}"><i class="fas fa-fw fa-tasks"></i><span>Affectations internes</span></a>
+                <a class="nav-link" href="{% url 'centremedical:affectation_imagerie' %}?parcours=externe"><i class="fas fa-fw fa-user-plus"></i><span>Affectations externes</span></a>
+                {% comment %}TÂCHE 100, §4 — ENTRÉE SUPPLÉMENTAIRE, rien de
+                déplacé : « Évolution d'affectation » suit l'avancement des
+                demandes déjà confiées, là où « Mes affectations » les répartit.
+                Les deux pages sont distinctes et gardées par la même règle.{% endcomment %}
+                <a class="nav-link" href="{% url 'centremedical:evolution_affectation' %}"><i class="fas fa-fw fa-chart-line"></i><span>Évolution d'affectation</span></a>
+                <a class="nav-link" href="{% url 'centremedical:examen-create' %}"><i class="fas fa-fw fa-plus-circle"></i><span>Création des examens</span></a>
+                <a class="nav-link" href="{% url 'centremedical:rapports_imagerie' %}"><i class="fas fa-fw fa-file-medical-alt"></i><span>Rapports imagerie</span></a>
+                {% endif %}
+
+                {% if session_module == "SPECIALISTE" %}
+                {% comment %}TÂCHE 97, §2 — LE MENU DU MÉDECIN SPÉCIALISTE, quand ce
+                poste est ouvert COMME SESSION. Un praticien peut travailler de deux
+                façons : en session `MÉDECIN` avec le poste « Spécialiste » posé en
+                plus (il garde alors tout son travail habituel, et l'entrée
+                « Protocoles » s'ajoute à son menu), ou en ouvrant
+                directement une session « Médecin Spécialiste » — c'est ce bloc-ci.
+                Les deux mènent au même écran, gardé par les mêmes règles.
+
+                Sans ce bloc, la session « Médecin Spécialiste » n'aurait AUCUN
+                menu : c'est exactement le message « Aucun module disponible pour
+                votre session actuelle » que l'ouverture de ce poste produisait.{% endcomment %}
+                <a class="nav-link" href="{% url 'centremedical:mes_examens_affectes' %}"><i class="fas fa-fw fa-x-ray"></i><span>Protocoles</span></a>
+                <a class="nav-link" href="{% url 'centremedical:rapports_specialiste' %}"><i class="fas fa-fw fa-file-pdf"></i><span>Rapports spécialisés</span></a>
+                {% endif %}
+          </li>
+          <li class="nav-item">
+            {% if session_module == "FACTURATION" %}
+                <div class="nav-item">
+                  <a class="nav-link {% if request.GET.onglet == 'prestations' %}active{% endif %}" href="{% url 'centremedical:facturation' %}?onglet=prestations">
+                    <i class="fas fa-tasks"></i><span>Factures à traiter</span></a>
+                </div>
+                <div class="nav-item">
+                  <a class="nav-link {% if request.GET.onglet == 'factures' %}active{% endif %}" href="{% url 'centremedical:facturation' %}?onglet=factures">
+                    <i class="fas fa-file-invoice-dollar"></i><span>Liste des factures</span></a>
+                </div>
+                <div class="nav-item">
+                  <a class="nav-link {% if request.GET.onglet == 'regles' %}active{% endif %}" href="{% url 'centremedical:facturation' %}?onglet=regles">
+                    <i class="fas fa-sliders-h"></i><span>Règles tarifaires</span></a>
+                </div>
+            {% endif %}
+            {% if session_module == "INFIRMIER" %}
+                {% include 'includes/menu_infirmier.html' %}
+                                {% endif %}
+          </li>
+          <li class="nav-item">
+            {% if session_module == "RECEPTION" %}
+                {% include 'includes/menu_reception.html' %}
+              {% endif %}
+              {% if session_module == "AFFECTATION" %}
+                {% include 'includes/menu_affectation.html' %}
+                              {% endif %}
+          </li>
+          
+         {% endif %}
+          <!-- Nav Item - Tables -->
+          {% comment %} <li class="nav-item">
+              <a class="nav-link" href="tables.html">
+                  <i class="fas fa-fw fa-table"></i>
+                  <span>Tables</span></a>
+          </li>
+ {% endcomment %}
+          <!-- Divider -->
+          <hr class="sidebar-divider d-none d-md-block">
+
+          <li class="nav-item sidebar-footer">
+              <div class="d-flex align-items-center px-3 py-2" style="gap:.75rem;">
+                  <div style="width:38px;height:38px;border-radius:14px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;">
+                      {{ request.user.username|slice:':1'|upper }}
+                  </div>
+                  <div style="min-width:0;">
+                      <div style="font-size:13px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ request.user.nom_affiche|default:request.user.username }}</div>
+                      <div style="font-size:10.5px;color:rgba(255,255,255,.72);">{{ request.user.email|default:"Administrateur" }}</div>
+                  </div>
+              </div>
+              <a class="nav-link" href="{% url 'gestionstock:uncheck' %}">
+                  <i class="fas fa-sign-out-alt fa-fw"></i>
+                  <span>Déconnexion</span>
+              </a>
+          </li>
+
+      </ul>
+      <!-- End of Sidebar -->
+
+      <!-- Content Wrapper -->
+      <div id="content-wrapper" class="d-flex flex-column">
+
+          <!-- Main Content -->
+          <div id="content">
+
+              <!-- Topbar -->
+              <nav class="navbar navbar-expand navbar-light bg-white topbar mb-4 static-top shadow">
+
+                  <!-- Sidebar Toggle (Topbar) -->
+                  <button id="sidebarToggleTop" class="btn btn-link d-md-none rounded-circle mr-3">
+                      <i class="fa fa-bars"></i>
+                  </button>
+
+                  <!-- Topbar Search -->
+                  <span style="text-transform: uppercase;">{{ request.session.succurssaluser }}<span class="bg-primary p-1 mx-2 rounded"><i class="  text-white  fas fa-fw fa-medkit"></i></span></span>
+                 
+
+                  <!-- Topbar Navbar -->
+                  <ul class="navbar-nav ml-auto">
+                      <li class="nav-item d-flex align-items-center mr-2">
+                          <button type="button" id="mfThemeToggle" title="Changer de thème">
+                              <span id="mfThemeToggleLabel">Mode clair</span>
+                          </button>
+                      </li>
+
+                      {% comment %}MES ESPACES DE TRAVAIL — accès DIRECT au
+                      changement de session, sans passer par le menu User.
+
+                      Auparavant : User → Session → rechercher sa session. La
+                      zone est placée entre le nom de la société (juste à
+                      gauche) et l'icône de notification (juste à droite), et
+                      n'est PAS ajoutée au sidebar.
+
+                      La liste vient de `sessions_affichage`, construite par le
+                      context processor depuis les AFFECTATIONS RÉELLES du
+                      compte connecté : c'est le backend qui décide de ce qui
+                      est proposé, le frontend ne fait que l'afficher — aucun
+                      second système de droits n'est créé ici. Le serveur
+                      revalide de toute façon le poste reçu (`activer_session`),
+                      donc poster un poste non affecté ne l'obtient pas.
+
+                      Le menu User et sa modale « Session de travail » RESTENT
+                      en place : ils fonctionnent, et la modale offre une lecture
+                      plus large des affectations.{% endcomment %}
+                      {% if sessions_affichage %}
+                      <li class="nav-item dropdown no-arrow mx-1">
+                          <a class="nav-link dropdown-toggle" href="#" id="sessionsDropdown"
+                             role="button" data-toggle="dropdown" aria-haspopup="true"
+                             aria-expanded="false" title="Changer d'espace de travail">
+                              <i class="fas fa-user-tag fa-fw"></i>
+                              <span class="d-none d-md-inline ml-1 session-actuelle">
+                                  {{ request.session.locationuser|default:"Session" }}
+                              </span>
+                          </a>
+                          <div class="dropdown-menu dropdown-menu-right shadow animated--grow-in"
+                               aria-labelledby="sessionsDropdown">
+                              <h6 class="dropdown-header">
+                                  <i class="fas fa-user-tag mr-1"></i> Mes espaces de travail
+                              </h6>
+                              {% comment %}UN SEUL `<form>` pour toutes les
+                              entrées : un `<form>` par bouton serait invalide
+                              ici (le `<ul>` du menu n'accepte que des `<li>`),
+                              et la modale existante procède déjà ainsi.{% endcomment %}
+                              <form action="{% url 'gestionstock:changer_session' %}" method="post">
+                                  {% csrf_token %}
+                                  {% for item in sessions_affichage %}
+                                      {% if item.code == session_active %}
+                                          <span class="dropdown-item disabled session-item-actif">
+                                              <i class="fas fa-check mr-2"></i>{{ item.libelle }}
+                                              <small>(actuel)</small>
+                                          </span>
+                                      {% else %}
+                                          <button type="submit" name="location" value="{{ item.code }}"
+                                                  class="dropdown-item">
+                                              <i class="fas fa-exchange-alt text-gray-400 mr-2"></i>{{ item.libelle }}
+                                          </button>
+                                      {% endif %}
+                                  {% endfor %}
+                              </form>
+                              <div class="dropdown-divider"></div>
+                              <a class="dropdown-item" href="#" data-toggle="modal"
+                                 data-target="#sessionModal" data-dismiss="dropdown">
+                                  <i class="fas fa-list mr-2"></i> Toutes mes sessions…
+                              </a>
+                          </div>
+                      </li>
+                      {% endif %}
+
+                      <!-- Nav Item - Search Dropdown (Visible Only XS) -->
+                      <li class="nav-item dropdown no-arrow d-sm-none">
+                          <a class="nav-link dropdown-toggle" href="#" id="searchDropdown" role="button"
+                              data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                              <i class="fas fa-search fa-fw"></i>
+                          </a>
+                          <!-- Dropdown - Messages -->
+                          <div class="dropdown-menu dropdown-menu-right p-3 shadow animated--grow-in"
+                              aria-labelledby="searchDropdown">
+                              
+                              <form class="form-inline mr-auto w-100 navbar-search">
+                               
+                                  <div class="input-group">
+                                      <input type="text" class="form-control bg-light border-0 small"
+                                          placeholder="Search for..." aria-label="Search"
+                                          aria-describedby="basic-addon2">
+                                      <div class="input-group-append">
+                                          <button class="btn btn-primary" type="button">
+                                              <i class="fas fa-search fa-sm"></i>
+                                          </button>
+                                      </div>
+                                  </div>
+                              </form>
+                          </div>
+                      </li>
+
+                      <!-- Nav Item - Alerts -->
+                      <li class="nav-item dropdown no-arrow mx-1">
+                          <a class="nav-link dropdown-toggle" href="#" id="alertsDropdown" role="button"
+                              data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                              <i class="fas fa-bell fa-fw"></i>
+                              <!-- Counter - Alerts -->
+                              <span class="badge badge-danger badge-counter">3+</span>
+                          </a>
+                          <!-- Dropdown - Alerts -->
+                          <div class="dropdown-list dropdown-menu dropdown-menu-right shadow animated--grow-in"
+                              aria-labelledby="alertsDropdown">
+                              <h6 class="dropdown-header">
+                                  Alerts Center
+                              </h6>
+                              <a class="dropdown-item d-flex align-items-center" href="#">
+                                  <div class="mr-3">
+                                      <div class="icon-circle bg-primary">
+                                          <i class="fas fa-file-alt text-white"></i>
+                                      </div>
+                                  </div>
+                                  <div>
+                                      <div class="small text-gray-500">December 12, 2019</div>
+                                      <span class="font-weight-bold">A new monthly report is ready to download!</span>
+                                  </div>
+                              </a>
+                              <a class="dropdown-item d-flex align-items-center" href="#">
+                                  <div class="mr-3">
+                                      <div class="icon-circle bg-success">
+                                          <i class="fas fa-donate text-white"></i>
+                                      </div>
+                                  </div>
+                                  <div>
+                                      <div class="small text-gray-500">December 7, 2019</div>
+                                      $290.29 has been deposited into your account!
+                                  </div>
+                              </a>
+                              <a class="dropdown-item d-flex align-items-center" href="#">
+                                  <div class="mr-3">
+                                      <div class="icon-circle bg-warning">
+                                          <i class="fas fa-exclamation-triangle text-white"></i>
+                                      </div>
+                                  </div>
+                                  <div>
+                                      <div class="small text-gray-500">December 2, 2019</div>
+                                      Spending Alert: We've noticed unusually high spending for your account.
+                                  </div>
+                              </a>
+                              <a class="dropdown-item text-center small text-gray-500" href="#">Show All Alerts</a>
+                          </div>
+                      </li>
+
+                      <!-- Nav Item - Messages -->
+                      <li class="nav-item dropdown no-arrow mx-1">
+                          <a class="nav-link dropdown-toggle" href="#" id="messagesDropdown" role="button"
+                              data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                              <i class="fas fa-envelope fa-fw"></i>
+                              <!-- Counter - Messages -->
+                              <span class="badge badge-danger badge-counter">7</span>
+                          </a>
+                          <!-- Dropdown - Messages -->
+                          <div class="dropdown-list dropdown-menu dropdown-menu-right shadow animated--grow-in"
+                              aria-labelledby="messagesDropdown">
+                              <h6 class="dropdown-header">
+                                  Message Center
+                              </h6>
+                              <a class="dropdown-item d-flex align-items-center" href="#">
+                                  <div class="dropdown-list-image mr-3">
+                                      <img class="rounded-circle" src="img/undraw_profile_1.svg"
+                                          alt="...">
+                                      <div class="status-indicator bg-success"></div>
+                                  </div>
+                                  <div class="font-weight-bold">
+                                      <div class="text-truncate">Hi there! I am wondering if you can help me with a
+                                          problem I've been having.</div>
+                                      <div class="small text-gray-500">Emily Fowler · 58m</div>
+                                  </div>
+                              </a>
+                              <a class="dropdown-item d-flex align-items-center" href="#">
+                                  <div class="dropdown-list-image mr-3">
+                                      <img class="rounded-circle" src="img/undraw_profile_2.svg"
+                                          alt="...">
+                                      <div class="status-indicator"></div>
+                                  </div>
+                                  <div>
+                                      <div class="text-truncate">I have the photos that you ordered last month, how
+                                          would you like them sent to you?</div>
+                                      <div class="small text-gray-500">Jae Chun · 1d</div>
+                                  </div>
+                              </a>
+                              <a class="dropdown-item d-flex align-items-center" href="#">
+                                  <div class="dropdown-list-image mr-3">
+                                      <img class="rounded-circle" src="img/undraw_profile_3.svg"
+                                          alt="...">
+                                      <div class="status-indicator bg-warning"></div>
+                                  </div>
+                                  <div>
+                                      <div class="text-truncate">Last month's report looks great, I am very happy with
+                                          the progress so far, keep up the good work!</div>
+                                      <div class="small text-gray-500">Morgan Alvarez · 2d</div>
+                                  </div>
+                              </a>
+                              <a class="dropdown-item d-flex align-items-center" href="#">
+                                  <div class="dropdown-list-image mr-3">
+                                      <img class="rounded-circle" src="https://source.unsplash.com/Mv9hjnEUHR4/60x60"
+                                          alt="...">
+                                      <div class="status-indicator bg-success"></div>
+                                  </div>
+                                  <div>
+                                      <div class="text-truncate">Am I a good boy? The reason I ask is because someone
+                                          told me that people say this to all dogs, even if they aren't good...</div>
+                                      <div class="small text-gray-500">Chicken the Dog · 2w</div>
+                                  </div>
+                              </a>
+                              <a class="dropdown-item text-center small text-gray-500" href="#">Read More Messages</a>
+                          </div>
+                      </li>
+
+                      <div class="topbar-divider d-none d-sm-block"></div>
+
+                      <!-- Nav Item - User Information -->
+                      <li class="nav-item dropdown no-arrow">
+                          <a class="nav-link dropdown-toggle" href="#" id="userDropdown" role="button"
+                              data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                              <span class="mr-2 d-none d-lg-inline text-gray-600 small">{{ request.user.nom_affiche }}</span>
+                              <img class="img-profile rounded-circle"
+                                  src="{% static "dist/img/undraw_profile.svg" %}">
+                          </a>
+                          <!-- Dropdown - User Information -->
+                          <div class="dropdown-menu dropdown-menu-right shadow animated--grow-in"
+                              aria-labelledby="userDropdown">
+                              <a class="dropdown-item" href="#">
+                                  <i class="fas fa-user fa-sm fa-fw mr-2 text-gray-400"></i>
+                                  Profile
+                              </a>
+                              <a class="dropdown-item" href="#">
+                                  <i class="fas fa-cogs fa-sm fa-fw mr-2 text-gray-400"></i>
+                                  Settings
+                              </a>
+                              <a class="dropdown-item" href="#">
+                                  <i class="fas fa-list fa-sm fa-fw mr-2 text-gray-400"></i>
+                                  Activity Log
+                              </a>
+                              {# Session active : n'a de sens que si l'utilisateur a au moins un poste #}
+                              {% if sessions_affichage %}
+                              <a class="dropdown-item" href="#" data-toggle="modal" data-target="#sessionModal">
+                                  <i class="fas fa-user-tag fa-sm fa-fw mr-2 text-gray-400"></i>
+                                  Session
+                                  <span class="badge badge-primary badge-pill ml-1">{{ request.session.locationuser|default:"—" }}</span>
+                              </a>
+                              {% endif %}
+                              <div class="dropdown-divider"></div>
+                              <a class="dropdown-item" href="#" data-toggle="modal" data-target="#logoutModal">
+                                  <i class="fas fa-sign-out-alt fa-sm fa-fw mr-2 text-gray-400"></i>
+                                  Logout
+                              </a>
+                          </div>
+                      </li>
+
+                  </ul>
+
+              </nav>
+              <!-- End of Topbar -->
+
+              {% if request.user.username and not session_module %}
+              <!-- Barre latérale vide : la rendre explicite plutôt que de laisser
+                   l'utilisateur devant un dashboard sans aucune option. -->
+              <div class="container-fluid">
+                  <div class="alert alert-warning alert-dismissible fade show shadow-sm" role="alert">
+                      <i class="fas fa-exclamation-triangle mr-2"></i>
+                      <strong>Aucun module disponible pour votre session actuelle.</strong>
+                      Votre poste actif (<em>{{ request.session.locationuser|default:"inconnu" }}</em>)
+                      ne donne accès à aucun module.
+                      {% if sessions_affichage %}
+                      Choisissez une autre session dans le menu <strong>Session</strong>, en haut à droite.
+                      {% else %}
+                      {% comment %}Noms de POSTES, alignés sur la donnée
+                      (`Flocation.designation`). « Affectation » désignait ici la
+                      station d'accueil, pas l'acte d'affecter un patient — les
+                      deux notions portaient le même mot.{% endcomment %}
+                      Contactez l'administrateur pour qu'un poste (Réception, Médecin,
+                      Prise en charge, Triage…) soit ajouté à vos affectations.
+                      {% endif %}
+                      <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                          <span aria-hidden="true">&times;</span>
+                      </button>
+                  </div>
+              </div>
+              {% endif %}
+
+             
+{% block content %}
+              <!-- Begin Page Content -->
+              <div class="container-fluid">
+
+                  <!-- Page Heading -->
+                  <div class="d-sm-flex align-items-center justify-content-between mb-4">
+                      {% block page %}
+                      
+                      <h1 class="h3 mb-0 text-gray-800">Acceuil</h1>
+                      
+                      {% endblock %}
+                      <!-- <a href="#" class="d-none d-sm-inline-block btn btn-sm btn-primary shadow-sm"><i
+                              class="fas fa-download fa-sm text-white-50"></i> Generate Report</a> -->
+                  </div>
+
+
+<div class="mediflow-dashboard-head mb-4">
+                    <section class="relative mt-6 sm:mt-5 mb-7">
+                        <div class="w-full rounded-[24px] bg-gradient-to-r from-[#5553E8] via-[#5E5BF0] to-[#6C63FF] text-white px-5 sm:px-8 py-6 sm:py-7 shadow-[0_16px_36px_-12px_rgba(85,83,232,0.38)] relative overflow-visible flex items-center justify-between min-h-[126px]">
+                            <div class="flex items-center gap-4 sm:gap-7 z-10">
+                                <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white/20 text-white flex items-center justify-center shrink-0 shadow-md">
+                                    <svg class="w-9 h-9 sm:w-10 sm:h-10" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+                                        <circle cx="12" cy="8" r="4"/>
+                                        <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" stroke-linecap="round"/>
+                                    </svg>
+                                </div>
+                                </div>
+
+                                <div>
+                                    <h2 class="text-[20px] sm:text-[26px] font-bold tracking-tight leading-snug">
+                                        Welcome, {{ request.user.nom_affiche|default:"Utilisateur" }}
+                                    </h2>
+                                    <p class="text-white/80 text-[12.5px] sm:text-[13.5px] mt-0.5 font-normal">
+                                        Have a nice day at work
+                                    </p>
+                                </div>
+                            </div>
+
+                        </div>
+                    </section>
+</div>
+<div class="mediflow-profile-stats">
+{% include 'includes/stats_accueil.html' %}
+</div>
+
+
+                 
+                                   
+                   <!--
+                      <div class="col-xl-8 col-lg-7">
+                          <div class="card shadow mb-4">
+                             
+                              <div
+                                  class="card-header py-3 d-flex flex-row align-items-center justify-content-between">
+                                  <h6 class="m-0 font-weight-bold text-primary">Earnings Overview</h6>
+                                  <div class="dropdown no-arrow">
+                                      <a class="dropdown-toggle" href="#" role="button" id="dropdownMenuLink"
+                                          data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                                          <i class="fas fa-ellipsis-v fa-sm fa-fw text-gray-400"></i>
+                                      </a>
+                                      <div class="dropdown-menu dropdown-menu-right shadow animated--fade-in"
+                                          aria-labelledby="dropdownMenuLink">
+                                          <div class="dropdown-header">Dropdown Header:</div>
+                                          <a class="dropdown-item" href="#">Action</a>
+                                          <a class="dropdown-item" href="#">Another action</a>
+                                          <div class="dropdown-divider"></div>
+                                          <a class="dropdown-item" href="#">Something else here</a>
+                                      </div>
+                                  </div>
+                              </div>
+                             
+                              <div class="card-body">
+                                  <div class="chart-area">
+                                      <canvas id="myAreaChart"></canvas>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+
+                      
+                      <div class="col-xl-4 col-lg-5">
+                          <div class="card shadow mb-4">
+                              
+                              <div
+                                  class="card-header py-3 d-flex flex-row align-items-center justify-content-between">
+                                  <h6 class="m-0 font-weight-bold text-primary">Revenue Sources</h6>
+                                  <div class="dropdown no-arrow">
+                                      <a class="dropdown-toggle" href="#" role="button" id="dropdownMenuLink"
+                                          data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                                          <i class="fas fa-ellipsis-v fa-sm fa-fw text-gray-400"></i>
+                                      </a>
+                                      <div class="dropdown-menu dropdown-menu-right shadow animated--fade-in"
+                                          aria-labelledby="dropdownMenuLink">
+                                          <div class="dropdown-header">Dropdown Header:</div>
+                                          <a class="dropdown-item" href="#">Action</a>
+                                          <a class="dropdown-item" href="#">Another action</a>
+                                          <div class="dropdown-divider"></div>
+                                          <a class="dropdown-item" href="#">Something else here</a>
+                                      </div>
+                                  </div>
+                              </div>
+                             
+                              <div class="card-body">
+                                  <div class="chart-pie pt-4 pb-2">
+                                      <canvas id="myPieChart"></canvas>
+                                  </div>
+                                  <div class="mt-4 text-center small">
+                                      <span class="mr-2">
+                                          <i class="fas fa-circle text-primary"></i> Direct
+                                      </span>
+                                      <span class="mr-2">
+                                          <i class="fas fa-circle text-success"></i> Social
+                                      </span>
+                                      <span class="mr-2">
+                                          <i class="fas fa-circle text-info"></i> Referral
+                                      </span>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+                  </div>
+ -->
+                  <!-- Content Row -->
+                 
+
+              </div>
+              <!-- /.container-fluid -->
+{% endblock %}
+          </div>
+          <!-- End of Main Content -->
+
+          <!-- Footer -->
+         <!--  <footer class="sticky-footer bg-white ">
+              <div class="container my-auto">
+                  <div class="copyright text-center my-auto">
+                      <span>Copyright &copy; Your Website 2021</span>
+                  </div>
+              </div>
+          </footer> -->
+          <!-- End of Footer -->
+
+      </div>
+      <!-- End of Content Wrapper -->
+
+  </div>
+  <!-- End of Page Wrapper -->
+
+  <!-- Scroll to Top Button-->
+  <a class="scroll-to-top rounded" href="#page-top">
+      <i class="fas fa-angle-up"></i>
+  </a>
+
+  <!-- Logout Modal-->
+  <div class="modal fade" id="logoutModal" tabindex="-1" role="dialog" aria-labelledby="exampleModalLabel"
+      aria-hidden="true">
+      <div class="modal-dialog" role="document">
+          <div class="modal-content">
+              <div class="modal-header">
+                  <h5 class="modal-title" id="exampleModalLabel">Ready to Leave?</h5>
+                  <button class="close" type="button" data-dismiss="modal" aria-label="Close">
+                      <span aria-hidden="true">×</span>
+                  </button>
+              </div>
+              <div class="modal-body">Select "Logout" below if you are ready to end your current session.</div>
+              <div class="modal-footer">
+                  <button class="btn btn-success" type="button" data-dismiss="modal">Cancel</button>
+                  <a  class="btn btn-danger" href="{% url 'gestionstock:uncheck' %}" class="link" data-toggle="tooltip" title="" data-original-title="Logout">Logout</a>
+                  {% comment %} <a class="btn btn-primary" href="login.html">Logout</a> {% endcomment %}
+              </div>
+          </div>
+      </div>
+  </div>
+
+  <!-- Session Modal : changement de session active, SANS deconnexion.
+       Ne propose que les affectations reelles de l'utilisateur connecte. -->
+  <div class="modal fade" id="sessionModal" tabindex="-1" role="dialog" aria-labelledby="sessionModalLabel"
+      aria-hidden="true">
+      <div class="modal-dialog" role="document">
+          <div class="modal-content">
+              <div class="modal-header">
+                  <h5 class="modal-title" id="sessionModalLabel">Session de travail</h5>
+                  <button class="close" type="button" data-dismiss="modal" aria-label="Close">
+                      <span aria-hidden="true">×</span>
+                  </button>
+              </div>
+              <form action="{% url 'gestionstock:changer_session' %}" method="post">
+                  {% csrf_token %}
+                  <div class="modal-body">
+                      <p class="mb-3">
+                          Session actuelle :
+                          <strong>{{ request.session.locationuser|default:"aucune" }}</strong>
+                      </p>
+                      <div class="list-group">
+                          {% for item in sessions_affichage %}
+                          <button type="submit" name="location" value="{{ item.code }}"
+                              class="list-group-item list-group-item-action d-flex justify-content-between align-items-center{% if item.code == session_active %} active{% endif %}">
+                              <span><i class="fas fa-user-tag mr-2"></i>{{ item.libelle }}</span>
+                              {% if item.code == session_active %}
+                              <i class="fas fa-check"></i>
+                              {% else %}
+                              <i class="fas fa-exchange-alt text-gray-400"></i>
+                              {% endif %}
+                          </button>
+                          {% endfor %}
+                      </div>
+                      <p class="text-muted small mt-3 mb-0">
+                          Seules vos affectations réelles sont proposées. Changer de session ne vous
+                          déconnecte pas et ne change pas votre compte.
+                      </p>
+                  </div>
+                  <div class="modal-footer">
+                      <button class="btn btn-secondary" type="button" data-dismiss="modal">Fermer</button>
+                  </div>
+              </form>
+          </div>
+      </div>
+  </div>
+
+  <!-- Modal pour la génération de rapport -->
+  <div class="modal fade" id="reportModal" tabindex="-1" role="dialog" aria-labelledby="reportModalLabel" aria-hidden="true">
+      <div class="modal-dialog" role="document">
+          <div class="modal-content">
+              <div class="modal-header">
+                  <h5 class="modal-title" id="reportModalLabel">Générer un Rapport</h5>
+                  <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                      <span aria-hidden="true">&times;</span>
+                  </button>
+              </div>
+              <div class="modal-body">
+                  <form id="reportForm">
+                      {% csrf_token %}
+                      <div class="form-group">
+                          <label for="dateDebut">Date de début:</label>
+                          <input type="date" class="form-control" id="dateDebut" name="date_debut" required>
+                      </div>
+                      <div class="form-group">
+                          <label for="dateFin">Date de fin:</label>
+                          <input type="date" class="form-control" id="dateFin" name="date_fin" required>
+                      </div>
+                      <input type="hidden" id="statType" name="stat_type">
+                  </form>
+              </div>
+              <div class="modal-footer">
+                  <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
+                  <button type="button" class="btn btn-primary" id="generateReportBtn">Générer le Rapport</button>
+              </div>
+          </div>
+      </div>
+  </div>
+
+  <!-- Modal pour afficher le PDF -->
+  <div class="modal fade" id="pdfModal" tabindex="-1" role="dialog" aria-labelledby="pdfModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-lg" role="document">
+          <div class="modal-content">
+              <div class="modal-header">
+                  <h5 class="modal-title" id="pdfModalLabel">Rapport PDF</h5>
+                  <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                      <span aria-hidden="true">&times;</span>
+                  </button>
+              </div>
+              <div class="modal-body">
+                  <iframe id="pdfFrame" width="100%" height="500px" style="border: none;"></iframe>
+              </div>
+              <div class="modal-footer">
+                  <button type="button" class="btn btn-secondary" data-dismiss="modal">Fermer</button>
+                  <a id="downloadPdfBtn" href="" download class="btn btn-primary">Télécharger</a>
+              </div>
+          </div>
+      </div>
+  </div>
+
+  <!-- Modal pour afficher les données statistiques -->
+  <div class="modal fade" id="statDataModal" tabindex="-1" role="dialog" aria-labelledby="statDataModalLabel" aria-hidden="true">
+      <div class="modal-dialog modal-xl" role="document">
+          <div class="modal-content">
+              <div class="modal-header bg-primary text-white">
+                  <h5 class="modal-title" id="statDataModalLabel">Détails des statistiques</h5>
+                  <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                      <span aria-hidden="true">&times;</span>
+                  </button>
+              </div>
+              <div class="modal-body">
+                  <div id="statDateFilters" class="form-inline mb-2" style="display:none;">
+                      <label class="mr-2 mb-0 small">Du</label>
+                      <input type="date" id="statDateDebut" class="form-control form-control-sm mr-2">
+                      <label class="mr-2 mb-0 small">au</label>
+                      <input type="date" id="statDateFin" class="form-control form-control-sm mr-2">
+                      <button type="button" id="statDateAppliquer" class="btn btn-sm btn-outline-primary">Filtrer</button>
+                  </div>
+                  <div class="table-responsive">
+                      <table id="statDataTable" class="table table-bordered table-striped table-hover" style="width:100%">
+                          <thead class="thead-dark">
+                              <tr id="statTableHeader"></tr>
+                          </thead>
+                          <tbody id="statTableBody"></tbody>
+                      </table>
+                  </div>
+              </div>
+              <div class="modal-footer">
+                  <button type="button" class="btn btn-primary" id="statPrintBtn">
+                      <i class="fa fa-print"></i> Imprimer
+                  </button>
+                  <button type="button" class="btn btn-secondary" data-dismiss="modal">Fermer</button>
+              </div>
+          </div>
+      </div>
+  </div>
+
+  <!-- Bootstrap core JavaScript-->
+  <script src="{% static "dist/vendor/jquery/jquery.min.js" %}"></script>
+  <script src="{% static "dist/vendor/bootstrap/js/bootstrap.bundle.min.js" %}"></script>
+
+  <!-- Core plugin JavaScript-->
+  <script src="{% static "dist/vendor/jquery-easing/jquery.easing.min.js" %}"></script>
+
+  <!-- Custom scripts for all pages-->
+  <script src="{% static "dist/js/sb-admin-2.min.js" %}"></script>
+
+  <!-- Page level plugins -->
+  <script src="{% static "dist/vendor/chart.js/Chart.min.js" %}"></script>
+
+  <!-- Page level custom scripts -->
+  <script src="{% static "dist/js/demo/chart-area-demo.js" %}"></script>
+  <script src="{% static "dist/js/demo/chart-pie-demo.js" %}"></script>
+
+  <!-- DataTables -->
+  <script src="{% static "dist/vendor/datatables/jquery.dataTables.min.js" %}"></script>
+  <script src="{% static "dist/vendor/datatables/dataTables.bootstrap4.min.js" %}"></script>
+  <!-- DataTables Buttons -->
+  <script src="https://cdn.datatables.net/buttons/2.4.2/js/dataTables.buttons.min.js"></script>
+  <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.bootstrap4.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.53/pdfmake.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.1.53/vfs_fonts.js"></script>
+  <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.html5.min.js"></script>
+  <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.print.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.2/css/buttons.bootstrap4.min.css">
+
+ {% else %}
+ {% comment %}FOND DE LA PAGE DE CONNEXION.
+
+ LE FOND EST POSÉ SUR `<html>`, ET NON SUR `<body>`, ET C'EST INDISPENSABLE :
+ le `<body>` de cette branche porte `max-width: 550px; margin: auto` — il est
+ donc une COLONNE étroite au milieu de la fenêtre. Une image posée sur lui ne
+ couvrirait que ces 550 px, avec le fond du thème de chaque côté.
+
+ Le fond de `<html>` peint la surface entière du document (c'est la règle CSS :
+ le fond de la racine est propagé au canevas), et `background-attachment: fixed`
+ le maintient en place quand la page défile. Le `<body>` devient transparent
+ pour le laisser paraître — sans quoi le fond clair du thème le recouvrirait.
+
+ LE VOILE SOMBRE N'EST PAS DÉCORATIF : la carte de connexion est BLANCHE, et un
+ fond photographique la rendrait illisible par endroits. Le dégradé laisse
+ passer l'image tout en assurant le contraste du texte.{% endcomment %}
+ <style>
+   html {
+     min-height: 100%;
+     background-image:
+       linear-gradient(rgba(15, 32, 55, 0.55), rgba(15, 32, 55, 0.55)),
+       url("{% static 'images/hopital-fond.jpg' %}");
+     background-size: cover, cover;
+     background-position: center center, center center;
+     background-repeat: no-repeat, no-repeat;
+     background-attachment: fixed, fixed;
+   }
+ </style>
+ <body class=" d-flex flex-column container "
+       style="max-width: 550px; margin: auto; width: 100%; min-height: 100vh; background: transparent;">
+  <script src="dist/js/demo-theme.min159a.js?1726507346"></script>
+  <div class="page page-center">
+    <div class="container container-tight py-4">
+      <div class="text-center mb-4">
+        {% comment %}MARQUE DE LA SOCIÉTÉ SUR LA PAGE DE CONNEXION (tâche 62).
+
+        Personne n'est encore connecté : le processeur de contexte prend alors la
+        première société qui a un LOGO. Le logo remplace l'icône ET le texte —
+        les afficher ensemble ferait deux marques pour une seule société.
+
+        Sans logo en base, l'ancien affichage reste : l'écran de connexion ne
+        peut pas se retrouver sans aucune marque.{% endcomment %}
+        <a class="sidebar-brand d-flex align-items-center justify-content-center" href="#">
+          {% if societe_logo_url %}
+              <img src="{{ societe_logo_url }}"
+                   alt="{{ societe_nom|default:'Centre Médical' }}"
+                   style="max-height: 130px; max-width: 100%; ">
+          {% else %}
+              <div class="sidebar-brand-icon rotate-n-15" style="font-size: 60px;">
+                  <i class="fas fa-h-square"></i>
+              </div>
+              <div class="sidebar-brand-text mx-1 " style="font-size: 20px; font-weight: bold">{{ societe_nom|default:'Centre Médical' }}</div>
+          {% endif %}
+      </a>
+
+      </div>
+      <div class="card card-md shadow-lg">
+        <div class="card-body">
+          <h2 class="h2 text-center mb-4">Connexion</h2>
+          {% if messages %}
+          {% for message in messages %}
+              <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show" role="alert">
+                  {{ message }}
+                  <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+              </div>
+          {% endfor %}
+          {% endif %}
+          <form action="{% url 'gestionstock:check' %}" method="post" class="form-element">
+            {% csrf_token %}
+            <div class="mb-3">
+              <label class="form-label">Username</label>
+              <input required  type="text" class="form-control" id="username" name="username" placeholder="Nom d'utilisateur">
+            </div>
+            <div class="mb-2">
+               <label class="form-label">
+                Password
+                {% comment %} <span class="form-label-description">
+                  <a href="forgot-password.html">I forgot password</a>
+                </span> {% endcomment %}
+              </label>
+              <div class="input-group input-group-flat">
+                <input required   type="password" class="form-control"  id="pass" name="pass" placeholder="Mot de passe">
+                {% comment %} <span class="input-group-text">
+                  <a href="#" class="link-secondary" data-bs-toggle="tooltip" aria-label="Show password" data-bs-original-title="Show password"><!-- Download SVG icon from http://tabler-icons.io/i/eye -->
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon"><path stroke="none" d="M0 0h24v24H0z" fill="none"></path><path d="M10 12a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"></path><path d="M21 12c-2.4 4 -5.4 6 -9 6c-3.6 0 -6.6 -2 -9 -6c2.4 -4 5.4 -6 9 -6c3.6 0 6.6 2 9 6"></path></svg>
+                  </a>
+                </span> {% endcomment %}
+              </div>
+            </div>
+            <div class="form-group has-feedback">
+       
+                <label class="form-label">Succurssal</label>
+               <select name="surcu" required id="surcu" style="font-size: 20px;" class="js-example-basic-single col-sm-12 select2">
+        
+                 {% for foo in surcu %}
+                  
+                               <option value="{{ foo.id }}">{{ foo.designation }}</option>
+        
+                
+                  {% endfor %}
+              </select>   
+            <div class="form-group has-feedback">
+       
+              <label class="form-label">Service</label>
+             <select name="location" required id="location" style="font-size: 20px;" class="js-example-basic-single col-sm-12 select2">
+      
+               {% for foo in location %}
+                
+                             <option value="{{ foo.location }}">{{ foo.designation }}</option>
+      
+              
+                {% endfor %}
+            </select>
+                                                                        
+              </div>
+              <div class="row">
+              <div class="col-12 text-center">
+                <button type="submit" class=" my-20  btn btn-primary w-50">Connexion                    
+                </button>
+              </div>
+              <!-- /.col -->
+              </div>
+           
+      
+            </div>
+          </div>
+      
+        </div>
+            {% comment %} <div class="mb-2">
+              <label class="form-check">
+                <input type="checkbox" class="form-check-input">
+                <span class="form-check-label">Remember me on this device</span>
+              </label>
+            </div>
+            <div class="form-footer">
+              <button type="submit" class="btn btn-primary w-100">Sign in</button>
+            </div> {% endcomment %}
+          </form>
+        </div>
+        {% comment %} <div class="hr-text">or</div>
+        <div class="card-body">
+          <div class="row">
+            <div class="col"><a href="#" class="btn w-100">
+                <!-- Download SVG icon from http://tabler-icons.io/i/brand-github -->
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon text-github"><path stroke="none" d="M0 0h24v24H0z" fill="none"></path><path d="M9 19c-4.3 1.4 -4.3 -2.5 -6 -3m12 5v-3.5c0 -1 .1 -1.4 -.5 -2c2.8 -.3 5.5 -1.4 5.5 -6a4.6 4.6 0 0 0 -1.3 -3.2a4.2 4.2 0 0 0 -.1 -3.2s-1.1 -.3 -3.5 1.3a12.3 12.3 0 0 0 -6.2 0c-2.4 -1.6 -3.5 -1.3 -3.5 -1.3a4.2 4.2 0 0 0 -.1 3.2a4.6 4.6 0 0 0 -1.3 3.2c0 4.6 2.7 5.7 5.5 6c-.6 .6 -.6 1.2 -.5 2v3.5"></path></svg>
+                Login with Github
+              </a></div>
+            <div class="col"><a href="#" class="btn w-100">
+                <!-- Download SVG icon from http://tabler-icons.io/i/brand-x -->
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="icon text-x"><path stroke="none" d="M0 0h24v24H0z" fill="none"></path><path d="M4 4l11.733 16h4.267l-11.733 -16z"></path><path d="M4 20l6.768 -6.768m2.46 -2.46l6.772 -6.772"></path></svg>
+                Login with X
+              </a></div>
+          </div>
+        </div> {% endcomment %}
+      </div>
+      {% comment %} <div class="text-center text-secondary mt-3">
+        Don't have account yet? <a href="sign-up.html" tabindex="-1">Sign up</a>
+      </div> {% endcomment %}
+    </div>
+  </div>
+  <!-- Libs JS -->
+  <!-- Tabler Core -->
+  <script src="dist/js/tabler.min159a.js?1726507346" defer=""></script>
+  <script src="dist/js/demo.min159a.js?1726507346" defer=""></script>
+
+
+{% comment %} 
+
+<body class="hold-transition theme-mix bg-img" style="background-image: url({% static 'images/bg-e.jpg' %})" data-overlay="3">
+<!--     <body class="hold-transition theme-mix bg-img" style="background-image: url({% static 'images/bg-123.jpg' %})" data-overlay="3">-->
+
+
+	<div class="auth-2-outer row align-items-center h-p100 m-0">
+		<div class="auth-2" style="background: transparent">
+		  <div class="auth-logo font-size-30">
+			<a href="#" class="text-dark" ><b style="color:white;">Centre Medical</b></a>
+		  </div>
+		  <!-- /.login-logo -->
+		  <div class="auth-body" >
+			<p class="auth-msg text-black-50"><b style="color:grey;">Identification</b></p>
+
+			<form action="{% url 'gestionstock:check' %}" method="post" class="form-element">
+                {% csrf_token %}
+                {% if messages %}
+    <div class="container mt-3">
+        {% for message in messages %}
+            <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+        {% endfor %}
+    </div>
+{% endif %}
+			  <div class="form-group has-feedback">
+				<input required style="color:white;" type="text" class="form-control" id="username" name="username" placeholder="Nom d'utilisateur">
+				<span class="ion ion-email form-control-feedback text-danger"></span>
+			  </div>
+			  <div class="form-group has-feedback">
+				<input required style="color:white;"  type="password" class="form-control"  id="pass" name="pass" placeholder="Mot de passe">
+				<span class="ion ion-locked form-control-feedback text-danger"></span>
+			  </div>
+  <div class="form-group has-feedback">
+       
+        <label class=" form-control-label" style="color:wheat;font-size: 20px;">Location</label>
+       <select name="location" required id="location" style="font-size: 20px;background: transparent;color: lightskyblue" class="js-example-basic-single col-sm-12 select2">
+
+         {% for foo in location %}
+          
+                       <option value="{{ foo.location }}">{{ foo.designation }}</option>
+
+        
+          {% endfor %}
+      </select>
+                                                                             
+        </div>
+			  <div class="row">
+				<div class="col-12 text-center">
+				  <button type="submit" class="btn btn-rounded my-20 btn-success">Valider</button>
+				</div>
+				<!-- /.col -->
+			  </div>
+			</form>
+
+		  </div>
+		</div>
+
+	</div>
+ {% endcomment %}
+
+ {% endif %}
+
+	<!-- jQuery 3 -->
+	<script src="{% static 'assets/vendor_components/jquery-3.3.1/jquery-3.3.1.js' %}"></script>
+    <!-- <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script> -->
+     <script src="{% static 'assets/vendor_components/sweetalert/sweetalert.min.js' %}"></script>
+	<!-- fullscreen -->
+	<script src="{% static 'assets/vendor_components/screenfull/screenfull.js' %}"></script>
+
+	<!-- popper -->
+ <script src="{% static 'assets/vendor_components/popper/dist/popper.min.js' %}"></script>
+
+	<!-- Bootstrap 4.0-->
+	 {% comment %} <script src="{% static 'assets/vendor_components/bootstrap/dist/js/bootstrap.min.js' %}"></script>  {% endcomment %}
+   <script src="{% static 'assets/vendor_components/jquery-toast-plugin-master/src/jquery.toast.js' %}"></script>
+   <script src="{% static 'js/jssmart.js' %}"></script>
+   <script src="{% static "dist/vendor/datatables/jquery.dataTables.min.js" %}"></script>
+   <script src="{% static "dist/vendor/datatables/dataTables.bootstrap4.min.js" %}"></script>
+
+   <!-- Page level custom scripts -->
+   <script src="{% static "dist/js/demo/datatables-demo.js" %}"></script>
+   {% block cdnfoot %}
+   <script src="{% static 'assets/vendor_components/select2/dist/js/select2.full.js' %}"></script>
+   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js"></script>
+   {% endblock %}
+   <!-- Initialiseur Select2 global (recherche sur tous les <select>) -->
+   <script src="{% static 'js/select2_init.js' %}"></script>
+ 
+  <script src="{% static 'js/datatables_texte_long.js' %}"></script>
+
+  {% comment %}BROUILLON DES FORMULAIRES EN MODAL (tâche 63, §2 et §3).
+
+  Un formulaire d'une fenêtre modale fermé avant enregistrement perdait toute sa
+  saisie. Ce fichier pose un moteur unique, déclaré en HTML sur chaque fenêtre
+  concernée (`data-draft="…"`) : les valeurs sont conservées à la frappe et
+  restituées à la réouverture.
+
+  QUI EST L'UTILISATEUR, QUELLE SOCIÉTÉ. La clé du brouillon est scopée par
+  compte et par poste de travail : sur un poste d'accueil partagé, la saisie d'un
+  patient ne peut pas être relue par la personne suivante. Posé ici, une fois,
+  plutôt que relu depuis le DOM par le moteur.
+
+  `request.user` est déjà disponible à cette ligne (la barre latérale s'en sert
+  plus haut) : aucune vue n'est à modifier.{% endcomment %}
+  <script>window.__draftContexteGlobal = "u={{ request.user.id|default:'' }};s={{ request.session.locationuser|default:'' }}";</script>
+  <script src="{% static 'js/brouillon_modal.js' %}"></script>
+
+  {% comment %}FERMETURE DES MODALES — comportement GLOBAL, et volontairement
+  indépendant de la bibliothèque qui répond.
+
+  Ce projet charge DEUX Bootstrap : le 4.6 local (jQuery, en tête de page) et le
+  5.3 du CDN (sans jQuery, plus bas). Les deux syntaxes coexistent donc dans les
+  gabarits : `data-dismiss="modal"` (Bootstrap 4) et `data-bs-dismiss="modal"`
+  (Bootstrap 5). Selon celui qui traite l'attribut — et selon celui qui a OUVERT
+  la modale, sachant que tout le code ouvre avec `$(...).modal('show')` — le
+  bouton ✕ ou « Fermer » peut ne rien faire du tout.
+
+  On ferme donc explicitement, avec jQuery : c'est le mécanisme qui OUVRE les
+  modales, il est forcément disponible là où elles s'ouvrent. Le contrôle couvre
+  les deux attributs, et fermer une modale déjà fermée ne fait rien. {% endcomment %}
+  <script>
+    $(document).on('click', '.modal [data-dismiss="modal"], .modal [data-bs-dismiss="modal"]',
+      function (e) {
+        e.preventDefault();
+        var $modal = $(this).closest('.modal');
+        if ($modal.length) { $modal.modal('hide'); }
+      });
+  </script>
+<script id="mediflow-theme-script">
+(function () {
+  function applyTheme(theme) {
+    document.documentElement.setAttribute('data-theme', theme);
+    try { localStorage.setItem('mediflow-theme', theme); } catch (e) {}
+    var label = document.getElementById('mfThemeToggleLabel');
+    if (label) { label.textContent = theme === 'dark' ? 'Mode clair' : 'Mode sombre'; }
+  }
+  document.addEventListener('DOMContentLoaded', function () {
+    var theme = document.documentElement.getAttribute('data-theme') || 'dark';
+    applyTheme(theme);
+    var btn = document.getElementById('mfThemeToggle');
+    if (btn) { btn.addEventListener('click', function () {
+      applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    }); }
+  });
+})();
+</script>
+<script id="mediflow-icons-script">
+(function () {
+  var P = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">';
+  var E = '</svg>';
+  function ico(kind) {
+    var paths = {
+      users: '<circle cx="9.5" cy="8" r="3.5"/><path d="M3.5 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><path d="M18.5 9v4M16.5 11h4"/>',
+      calendar: '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M16 2v4M8 2v4M3 9h18"/>',
+      clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+      heart: '<path d="M20.8 4.6a5.5 5.5 0 00-7.8 0L12 5.6l-1-1a5.5 5.5 0 10-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 000-7.8z"/>',
+      flask: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 001.7 3h10.6a2 2 0 001.7-3l-5-9V3"/><path d="M8 15h8"/>',
+      pill: '<rect x="3" y="9" width="18" height="6" rx="3" transform="rotate(-45 12 12)"/><path d="M9 9l6 6"/>',
+      cash: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
+      file: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 13h6M9 17h6"/>',
+      chart: '<path d="M4 19V5M4 19h16"/><path d="M8 15l3-4 3 2 4-6"/>',
+      bell: '<path d="M18 8a6 6 0 00-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/>',
+      box: '<path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/>',
+      check: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+      ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>',
+      refresh: '<path d="M20 11a8 8 0 00-14.9-3M4 4v4h4M4 13a8 8 0 0014.9 3M20 20v-4h-4"/>',
+      home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10M9 20v-6h6v6"/>',
+      medical: '<path d="M4 7h16v13H4z"/><path d="M9 7V4h6v3M12 11v5M9.5 13.5h5"/>'
+    };
+    return P + (paths[kind] || paths.file) + E;
+  }
+  function choose(el) {
+    var c = ' ' + (el.className || '') + ' ';
+    if (/fa-user|fa-users|fa-user-md|fa-user-plus|fa-user-check/.test(c)) return 'users';
+    if (/fa-calendar/.test(c)) return 'calendar';
+    if (/fa-clock|fa-hourglass/.test(c)) return 'clock';
+    if (/fa-heart|fa-stethoscope/.test(c)) return 'heart';
+    if (/fa-flask|fa-vial|fa-microscope/.test(c)) return 'flask';
+    if (/fa-pills|fa-medkit|fa-prescription-bottle|fa-briefcase-medical/.test(c)) return 'pill';
+    if (/fa-cash|fa-coins|fa-money|fa-donate|fa-credit-card|fa-receipt/.test(c)) return 'cash';
+    if (/fa-chart|fa-chart-bar|fa-chart-line|fa-chart-pie/.test(c)) return 'chart';
+    if (/fa-bell/.test(c)) return 'bell';
+    if (/fa-box|fa-boxes|fa-warehouse/.test(c)) return 'box';
+    if (/fa-check/.test(c)) return 'check';
+    if (/fa-ban|fa-times-circle/.test(c)) return 'ban';
+    if (/fa-spinner|fa-sync/.test(c)) return 'refresh';
+    if (/fa-home/.test(c)) return 'home';
+    if (/fa-tachometer/.test(c)) return 'chart';
+    if (/fa-stethoscope|fa-hospital|fa-medical/.test(c)) return 'medical';
+    return 'file';
+  }
+  function replace() {
+    document.querySelectorAll('.stats-card .card-body > .row > .col-auto i').forEach(function (el) {
+      var kind = choose(el);
+      var color = '';
+      (el.className || '').split(/\s+/).forEach(function (cls) {
+        if (/^text-/.test(cls) || /^bg-/.test(cls)) color += ' ' + cls;
+      });
+      el.className = 'mf-icon' + color;
+      var palette = {
+        'text-primary': ['#EEF0FF', '#5553E8'], 'text-success': ['#E6F9F0', '#10B981'],
+        'text-info': ['#E6F9FB', '#20C9C0'], 'text-warning': ['#FFF4DD', '#D97706'],
+        'text-danger': ['#FFE8ED', '#F15272'], 'text-secondary': ['#F0F1FF', '#6C63FF']
+      };
+      var chosen = ['text-primary', '#EEF0FF', '#5553E8'];
+      Object.keys(palette).forEach(function (k) {
+        if (color.indexOf(k) !== -1) { chosen = [k, palette[k][0], palette[k][1]]; }
+      });
+      el.innerHTML = ico(kind);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', replace);
+  else replace();
+  document.addEventListener('datatable.dom', replace);
+})();
+</script>
+{% block script %}
+{% comment %} <script src="{% static 'assets/vendor_components/select2/dist/js/select2.full.js' %}"></script> {% endcomment %}
+{% comment %} <script src="{% static 'assets/vendor_components/bootstrap-select/dist/js/bootstrap-select.js' %}"></script> {% endcomment %}
+ {% comment %} <script src="{% static 'assets/vendor_components/datatable/datatables.min.js' %}"></script>  {% endcomment %}
+<script>
+            $(document).ready(function() {
+              $('#example2stock').DataTable();
+              $('#example2stock1').DataTable();
+              $('#example1bonlivraison').DataTable();
+              if (typeof initSelect2 === 'function') { initSelect2(); }
+
+               afficherStock()
+               afficherStock2()
+
+
+
+               
+
+              });
+
+             </script>
+
+{% comment %}UN REFUS (403) DIT TOUJOURS POURQUOI (tâche 58, §4).
+
+Le projet n'avait AUCUN gestionnaire d'erreur AJAX global : un écran qui ne
+prévoyait pas de `.fail()` laissait le refus TOTALEMENT muet — le médecin
+cliquait, rien ne se passait, et rien ne disait pourquoi. Les vues, elles,
+renvoient déjà un message rédigé (`JsonResponse({'error': …}, status=403)`,
+une cinquantaine de sites) : il n'y avait rien à réécrire, seulement à AFFICHER.
+
+DEUX PRÉCAUTIONS, et elles comptent :
+
+  * les refus MÉTIER partent souvent en 400 (« consultation clôturée », « hors
+    durée »), pas en 403 : ils ne passent pas ici, et c'est voulu — chacun a son
+    message, plus précis que « vous n'avez pas le droit » ;
+
+  * un écran qui a DÉJÀ annoncé le refus le signale en posant `refusAffiche` sur
+    la requête (`xhr.refusAffiche = true`). Les gestionnaires locaux s'exécutent
+    AVANT cet événement, donc la marque est fiable — sans elle, l'utilisateur
+    lirait deux fois le même refus, ou verrait la seconde fenêtre écraser la
+    première.{% endcomment %}
+<script>
+$(document).ajaxError(function (evt, xhr) {
+    if (!xhr || xhr.status !== 403 || xhr.refusAffiche) { return; }
+    var message = (xhr.responseJSON && xhr.responseJSON.error)
+        || "Vous n'avez pas le droit d'effectuer cette action.";
+    if (typeof swal === 'function') { swal('Accès refusé', message, 'error'); }
+    else { alert('Accès refusé : ' + message); }
+});
+</script>
+
+    {% endblock %}
+
+ {% block scriptone %}
+     <script>
+       $(document).ready(function() {
+
+//Charger()
+
+
+
+     });
+       function ChargerAppro() {
+             $('#btnprint').attr('class','fa fa-spinner fa-spin');
+
+              $.ajax({
+            url: '{% url "gestionstock:chargerappro" %}',
+            type: 'get',
+            async:true,
+            success: function(d){
+                  $('#btnprint').attr('class','ti-more');
+                if(d.id=="1"){
+                    window.location.href='{% url "gestionstock:boncommandemodi"%}'
+                }else {
+                    alert("Ce local n'est pas autorisé à établir la commande pour achats.");
+                }
+            },
+            error: function(request, status, err) {
+                $('#btnprint').attr('class','ti-more');
+                alert((status == "timeout") ? "Timeout" : "error: " + request + status + err);
+            }
+        });
+
+         }
+       function Charger() {
+             $('#btnprint').attr('class','fa fa-spinner fa-spin');
+             //$('#totartapro').html('');
+
+              $.ajax({
+            url: '{% url "gestionstock:chargerappro" %}?id=1',
+            type: 'get',
+            async:true,
+            success: function(d){
+                  //$('#totartapro').html(d.data);
+                  $('#btnprint').attr('class','ti-more');
+
+            },
+            error: function(request, status, err) {
+                $('#btnprint').attr('class','ti-more');
+                alert((status == "timeout") ? "Timeout" : "error: " + request + status + err);
+            }
+        });
+
+         }
+       function afficherStock() {
+
+              try{
+    var oTABLE=$('#example2stock').DataTable({
+    "bProcessing":true,
+    "sAjaxSource":'{% url "gestionstock:chargerappro" %}?id=1',
+    "columns":[
+
+    {"data":'id'},
+    {"data":'produit'},
+    {"data":'emb'},
+    {"data":'dt'}
+
+    ],
+
+    "bDestroy":true
+    });
+    //alert(data);
+    }catch(e){
+alert(e)
+              }
+         }
+
+         // Fonction pour tronquer le texte à 15 caractères
+         function truncateText(text, maxLength) {
+             if (!text) return '';
+             return text.length > maxLength ? text.substring(0, maxLength) + '...' : text;
+         }
+
+         // TÂCHE 131 — colonnes des détails de l'accueil Pharmacie. Définies
+         // avant `statColumns`, qui les référence.
+         function pharmMvtColonnes() {
+             return [{data: 'date', title: 'Date'},
+                     {data: 'type', title: 'Type'},
+                     {data: 'article', title: 'Article'},
+                     {data: 'lot', title: 'Lot'},
+                     {data: 'expiration', title: 'Expiration'},
+                     {data: 'quantite', title: 'Quantité'},
+                     {data: 'document', title: 'Document'},
+                     {data: 'utilisateur', title: 'Utilisateur'}];
+         }
+         function pharmLotColonnes() {
+             return [{data: 'expiration', title: 'Expiration'},
+                     {data: 'article', title: 'Article'},
+                     {data: 'lot', title: 'Lot'},
+                     {data: 'quantite', title: 'Quantité reçue'},
+                     {data: 'reception', title: 'Réception'},
+                     {data: 'document', title: 'Document'}];
+         }
+         function pharmOrdColonnes() {
+             return [{data: 'code', title: 'Code'},
+                     {data: 'patient', title: 'Patient'},
+                     {data: 'qte', title: 'Qté prescrite'},
+                     {data: 'qteliv', title: 'Qté délivrée'},
+                     {data: 'reste', title: 'Reste'},
+                     {data: 'statut', title: 'Statut'}];
+         }
+         function pharmCmdColonnes() {
+             return [{data: 'commande', title: 'Commande'},
+                     {data: 'fournisseur', title: 'Fournisseur'},
+                     {data: 'date', title: 'Date'},
+                     {data: 'qte', title: 'Qté commandée'},
+                     {data: 'recu', title: 'Qté reçue'},
+                     {data: 'reste', title: 'Reste'},
+                     {data: 'statut', title: 'Statut'}];
+         }
+         // TÂCHE 160 — CDF et USD restent DEUX colonnes distinctes.
+         function pharmStockColonnes() {
+             return [{data: 'article', title: 'Article'},
+                     {data: 'designation', title: 'Désignation'},
+                     {data: 'stock', title: 'Stock'},
+                     {data: 'seuil', title: 'Seuil'},
+                     {data: 'statut', title: 'Statut'},
+                     {data: 'prix_vente_usd', title: 'P.Vente USD'},
+                     {data: 'prix_vente_cdf', title: 'P.Vente CDF'},
+                     {data: 'valeur_vente_usd', title: 'Valeur vente USD'},
+                     {data: 'valeur_vente_cdf', title: 'Valeur vente CDF'}];
+         }
+         function pharmVenteInterneColonnes() {
+             return [{data: 'date', title: 'Date'},
+                     {data: 'code', title: 'Code'},
+                     {data: 'patient', title: 'Patient'},
+                     {data: 'article', title: 'Article'},
+                     {data: 'quantite', title: 'Qté délivrée'},
+                     {data: 'prix_vente_usd', title: 'PU USD'},
+                     {data: 'total_usd', title: 'Total USD'},
+                     {data: 'prix_vente_cdf', title: 'PU CDF'},
+                     {data: 'total_cdf', title: 'Total CDF'}];
+         }
+         function pharmVenteExterneColonnes() {
+             return [{data: 'date', title: 'Date'},
+                     {data: 'reference', title: 'Référence'},
+                     {data: 'patient', title: 'Patient / Acheteur'},
+                     {data: 'total_usd', title: 'Total USD'},
+                     {data: 'total_cdf', title: 'Total CDF'},
+                     {data: 'devise', title: 'Devise'}];
+         }
+         function receptionPatientColonnes() {
+             return [{data: 'date', title: 'Date'}, {data: 'patient', title: 'Patient'},
+                     {data: 'dossier', title: 'Dossier'},
+                     {data: 'sexe', title: 'Sexe'}, {data: 'telephone', title: 'Téléphone'},
+                     {data: 'categorie', title: 'Catégorie'}];
+         }
+         function receptionRdvColonnes() {
+             return [{data: 'date', title: 'Date'}, {data: 'heure', title: 'Heure'},
+                     {data: 'patient', title: 'Patient'}, {data: 'medecin', title: 'Médecin'},
+                     {data: 'statut', title: 'Statut'}, {data: 'motif', title: 'Motif'}];
+         }
+         function triagePassageColonnes() {
+             return [{data: 'date', title: 'Date'}, {data: 'heure', title: 'Heure'},
+                     {data: 'patient', title: 'Patient'}, {data: 'categorie', title: 'Catégorie'},
+                     {data: 'service', title: 'Service'}, {data: 'medecin', title: 'Médecin'},
+                     {data: 'motif', title: 'Motif'}, {data: 'evaluation', title: 'Évalué'}];
+         }
+         function triageAgregationColonnes() {
+             return [{data: 'service', title: 'Service'}, {data: 'medecin', title: 'Médecin'},
+                     {data: 'patients', title: 'Patients'}];
+         }
+         function triageHistoriqueColonnes() {
+             return [{data: 'date', title: 'Date'}, {data: 'patient', title: 'Patient'},
+                     {data: 'service', title: 'Service'}, {data: 'medecin', title: 'Médecin'},
+                     {data: 'motif', title: 'Motif'}];
+         }
+         function receptionNonOrienteColonnes() {
+             return [{data: 'date', title: 'Date'}, {data: 'heure', title: 'Heure'},
+                     {data: 'patient', title: 'Patient'}, {data: 'categorie', title: 'Catégorie'},
+                     {data: 'motif', title: 'Motif'}];
+         }
+         function pecPatientColonnes() {
+             return [{data: 'date', title: 'Date'}, {data: 'patient', title: 'Patient'},
+                     {data: 'categorie', title: 'Catégorie'}, {data: 'service', title: 'Service'}];
+         }
+         function pecPrestationColonnes() {
+             return [{data: 'date', title: 'Date'}, {data: 'patient', title: 'Patient'},
+                     {data: 'article', title: 'Produit'}, {data: 'quantite', title: 'Déclarée'},
+                     {data: 'sortie', title: 'Sortie'}, {data: 'statut', title: 'Statut'}];
+         }
+         function pecConsommationColonnes() {
+             return [{data: 'date', title: 'Date'}, {data: 'patient', title: 'Patient'},
+                     {data: 'produit', title: 'Produit'}, {data: 'declaree', title: 'Déclarée'},
+                     {data: 'en_attente', title: 'En attente'},
+                     {data: 'validee', title: 'Validée'}, {data: 'statut', title: 'Statut'}];
+         }
+
+         // Configuration des colonnes pour chaque type de statistique
+         var statColumns = {
+             /* Détails des cartes de l'accueil. Les colonnes « Décision »
+                affichent le code exact enregistré : c'est ce qui permet de
+                vérifier la catégorie sur une autre base (recette/production). */
+             'patients_recus': {
+                title: 'Patients reçus',
+                columns: [
+                    {data: 'id', title: 'ID'},
+                    {data: 'nom', title: 'Nom'},
+                    {data: 'sexe', title: 'Sexe'},
+                    {data: 'telephone', title: 'Téléphone'},
+                    {data: 'adresse', title: 'Adresse'},
+                    {data: 'statut', title: 'Statut'},
+                    {data: 'date', title: 'Date Réception'}
+                ]
+            },
+            'patients_en_consultation': {
+                title: 'Patients en consultation',
+                columns: [
+                    {data: 'id', title: 'ID'},
+                    {data: 'nom', title: 'Nom'},
+                    {data: 'sexe', title: 'Sexe'},
+                    {data: 'telephone', title: 'Téléphone'},
+                    {data: 'adresse', title: 'Adresse'},
+                    {data: 'statut', title: 'Statut'},
+                    {data: 'date', title: 'Date Réception'}
+                ]
+            },
+            'patients_ambulatoires': {
+                title: 'Patients ambulatoires',
+                columns: [
+                    {data: 'id', title: 'ID'},
+                    {data: 'nom', title: 'Nom'},
+                    {data: 'sexe', title: 'Sexe'},
+                    {data: 'telephone', title: 'Téléphone'},
+                    {data: 'decision', title: 'Décision'},
+                    {data: 'date', title: 'Date Réception'}
+                ]
+            },
+            'patients_observation': {
+                title: 'Patients en observation',
+                columns: [
+                    {data: 'id', title: 'ID'},
+                    {data: 'nom', title: 'Nom'},
+                    {data: 'sexe', title: 'Sexe'},
+                    {data: 'telephone', title: 'Téléphone'},
+                    {data: 'decision', title: 'Décision'},
+                    {data: 'date', title: 'Date Réception'}
+                ]
+            },
+            /* Sortie autorisée : la colonne « Décision » affiche le code exact
+               enregistré (SORTIE_AUTORISE), comme les autres cartes d'état —
+               c'est ce qui permet de vérifier la catégorie sur une autre base. */
+            'patients_sortie_autorisee': {
+                title: 'Patients en sortie autorisée',
+                columns: [
+                    {data: 'id', title: 'ID'},
+                    {data: 'nom', title: 'Nom'},
+                    {data: 'sexe', title: 'Sexe'},
+                    {data: 'telephone', title: 'Téléphone'},
+                    {data: 'decision', title: 'Décision'},
+                    {data: 'date', title: 'Date Réception'}
+                ]
+            },
+            'patients_hospitalises': {
+                title: 'Patients en hospitalisation',
+                columns: [
+                    {data: 'id', title: 'ID'},
+                    {data: 'nom', title: 'Nom'},
+                    {data: 'sexe', title: 'Sexe'},
+                    {data: 'telephone', title: 'Téléphone'},
+                    {data: 'decision', title: 'Décision'},
+                    {data: 'date', title: 'Date Réception'}
+                ]
+            },
+             'patients_par_mois': {
+                title: 'Liste des Malades Reçus',
+                columns: [
+                    {data: 'id', title: 'ID'},
+                    {data: 'nom', title: 'Nom'},
+                    {data: 'sexe', title: 'Sexe'},
+                    {data: 'telephone', title: 'Téléphone'},
+                    {data: 'adresse', title: 'Adresse'},
+                    {data: 'statut', title: 'Statut'},
+                    {data: 'date', title: 'Date Réception'}
+                ]
+            },
+            'consultations_par_medecin': {
+                title: 'Liste des Cas Hospitalisés',
+                columns: [
+                    {data: 'id', title: 'ID'},
+                    {data: 'nom', title: 'Nom'},
+                    {data: 'sexe', title: 'Sexe'},
+                    {data: 'telephone', title: 'Téléphone'},
+                    {data: 'diagnostique', title: 'Diagnostic', render: function(data) { return truncateText(data, 15); }},
+                    {data: 'decision', title: 'Décision'},
+                    {data: 'date', title: 'Date Hospitalisation'}
+                ]
+            },
+             'patients_par_succursale': {
+                title: 'Liste des Cas Transférés',
+                columns: [
+                    {data: 'id', title: 'ID'},
+                    {data: 'nom', title: 'Nom Patient'},
+                    {data: 'sexe', title: 'Sexe'},
+                    {data: 'telephone', title: 'Téléphone'},
+                    {data: 'motif', title: 'Motif', render: function(data) { return truncateText(data, 15); }},
+                    {data: 'medecin_traitant', title: 'Médecin Traitant'},
+                    {data: 'hopital_destination', title: 'Hôpital Destination'},
+                    {data: 'date_transfert', title: 'Date Transfert'}
+                ]
+            },
+             'consultations_par_jour': {
+                 title: 'Liste des Malades Ambulatoires (Non Internés)',
+                 columns: [
+                     {data: 'id', title: 'ID'},
+                     {data: 'nom', title: 'Nom'},
+                     {data: 'sexe', title: 'Sexe'},
+                     {data: 'telephone', title: 'Téléphone'},
+                     {data: 'diagnostique', title: 'Diagnostic', render: function(data) { return truncateText(data, 15); }},
+                     {data: 'decision', title: 'Décision'},
+                     {data: 'medecin', title: 'Médecin'},
+                     {data: 'date', title: 'Date Consultation'}
+                 ]
+             },
+             'patients_liberes': {
+                 title: 'Liste des Malades Libérés',
+                 columns: [
+                     {data: 'id', title: 'ID'},
+                     {data: 'nom', title: 'Nom'},
+                     {data: 'sexe', title: 'Sexe'},
+                     {data: 'telephone', title: 'Téléphone'},
+                     {data: 'diagnostique', title: 'Diagnostic', render: function(data) { return truncateText(data, 15); }},
+                     {data: 'decision', title: 'Décision'},
+                     {data: 'medecin', title: 'Médecin'},
+                     {data: 'date', title: 'Date Libération'}
+                 ]
+             },
+             /* TÂCHE 99 — CARTES DU MÉDECIN CONNECTÉ.
+                Les trois listes de consultations viennent du même périmètre que
+                les cartes (filtrer_par_medecin_reference côté serveur). */
+             /* TÂCHE 123, §2 — TOTAL DES VENUES DU JOUR. Même périmètre et
+                même requête que la carte (`passages_du_jour_du_medecin`) :
+                une ligne par passage réellement attribué au praticien. */
+             'total_consultations_du_jour': {
+                 title: 'Total consultation du jour',
+                 columns: [
+                     {data: 'patient', title: 'Patient'},
+                     {data: 'fiche', title: 'N° Fiche'},
+                     {data: 'motif', title: 'Motif'},
+                     {data: 'date', title: 'Date'},
+                     {data: 'heure', title: 'Heure'},
+                     {data: 'medecin', title: 'Médecin'}
+                 ]
+             },
+             'consultations_du_jour': {
+                 title: 'Nouvelle consultation du jour',
+                 columns: [
+                     {data: 'id', title: 'ID'},
+                     {data: 'patient', title: 'Patient'},
+                     {data: 'fiche', title: 'N° Fiche'},
+                     {data: 'statut', title: 'Statut'},
+                     {data: 'date', title: 'Date'}
+                 ]
+             },
+             'consultations_en_cours': {
+                 title: 'Consultations en cours',
+                 columns: [
+                     {data: 'id', title: 'ID'},
+                     {data: 'patient', title: 'Patient'},
+                     {data: 'fiche', title: 'N° Fiche'},
+                     {data: 'statut', title: 'Statut'},
+                     {data: 'date', title: 'Date'}
+                 ]
+             },
+             'consultations_cloturees': {
+                 title: 'Consultations clôturées',
+                 columns: [
+                     {data: 'id', title: 'ID'},
+                     {data: 'patient', title: 'Patient'},
+                     {data: 'fiche', title: 'N° Fiche'},
+                     {data: 'statut', title: 'Statut'},
+                     {data: 'date', title: 'Date'},
+                     {data: 'date_cloture', title: 'Date de clôture'}
+                 ]
+             },
+             /* TÂCHE 99 — CARTES DU MÉDECIN SPÉCIALISTE.
+                La liste « Patients à examiner » affiche une ligne PAR EXAMEN :
+                c'est ce qui permet de lire, dans la fenêtre, les examens
+                demandés de chaque patient. */
+             'examens_du_jour': {
+                 title: 'Examens du jour',
+                 columns: [
+                     {data: 'id', title: 'ID'},
+                     {data: 'patient', title: 'Patient'},
+                     {data: 'dossier', title: 'Dossier'},
+                     {data: 'sexe', title: 'Sexe'},
+                     {data: 'age', title: 'Âge'},
+                     {data: 'groupe_sanguin', title: 'Groupe sanguin'},
+                     {data: 'telephone', title: 'Téléphone'},
+                     {data: 'examen', title: 'Examen'},
+                     {data: 'type', title: 'Type'},
+                     {data: 'statut', title: 'Statut'},
+                     {data: 'date_affectation', title: 'Affecté le'},
+                     {data: 'date_demande', title: 'Demandé le'}
+                 ]
+             },
+             'examens_demandes': {
+                 title: 'Examens demandés',
+                 columns: [
+                     {data: 'id', title: 'ID'},
+                     {data: 'patient', title: 'Patient'},
+                     {data: 'dossier', title: 'Dossier'},
+                     {data: 'sexe', title: 'Sexe'},
+                     {data: 'age', title: 'Âge'},
+                     {data: 'groupe_sanguin', title: 'Groupe sanguin'},
+                     {data: 'telephone', title: 'Téléphone'},
+                     {data: 'examen', title: 'Examen'},
+                     {data: 'type', title: 'Type'},
+                     {data: 'statut', title: 'Statut'},
+                     {data: 'prescripteur', title: 'Prescripteur'},
+                     {data: 'date_demande', title: 'Demandé le'}
+                 ]
+             },
+             'examens_realises': {
+                 title: 'Examens réalisés',
+                 columns: [
+                     {data: 'id', title: 'ID'},
+                     {data: 'patient', title: 'Patient'},
+                     {data: 'dossier', title: 'Dossier'},
+                     {data: 'sexe', title: 'Sexe'},
+                     {data: 'age', title: 'Âge'},
+                     {data: 'groupe_sanguin', title: 'Groupe sanguin'},
+                     {data: 'telephone', title: 'Téléphone'},
+                     {data: 'examen', title: 'Examen'},
+                     {data: 'type', title: 'Type'},
+                     {data: 'statut', title: 'Statut'},
+                     {data: 'date_validation', title: 'Validé le'}
+                 ]
+             },
+             'patients_a_examiner': {
+                 title: 'Patients à examiner',
+                 columns: [
+                     {data: 'id', title: 'ID'},
+                     {data: 'patient', title: 'Patient'},
+                     {data: 'dossier', title: 'Dossier'},
+                     {data: 'sexe', title: 'Sexe'},
+                     {data: 'age', title: 'Âge'},
+                     {data: 'groupe_sanguin', title: 'Groupe sanguin'},
+                     {data: 'telephone', title: 'Téléphone'},
+                     {data: 'examen', title: 'Examen demandé'},
+                     {data: 'type', title: 'Type'},
+                     {data: 'statut', title: 'Statut'},
+                     {data: 'date_demande', title: 'Demandé le'}
+                 ]
+             },
+             /* TÂCHE 100, §3 — CARTES DU POSTE AFFECTATION IMAGERIE.
+                Une affectation est une LIGNE d'examen confiée à un spécialiste :
+                la liste le montre ligne à ligne, avec le demandeur (qui a
+                prescrit) et le spécialiste (à qui on a confié). */
+             'affectations_du_jour': {
+                 title: 'Affectations du jour',
+                 columns: [
+                     {data: 'id', title: 'ID'},
+                     {data: 'patient', title: 'Patient'},
+                     {data: 'dossier', title: 'Dossier'},
+                     {data: 'sexe', title: 'Sexe'},
+                     {data: 'age', title: 'Âge'},
+                     {data: 'groupe_sanguin', title: 'Groupe sanguin'},
+                     {data: 'telephone', title: 'Téléphone'},
+                     {data: 'examen', title: 'Examen'},
+                     {data: 'type', title: 'Type'},
+                     {data: 'specialiste', title: 'Spécialiste'},
+                     {data: 'prescripteur', title: 'Demandeur'},
+                     {data: 'affecte_le', title: 'Affecté le'}
+                 ]
+             },
+             'historique_affectations': {
+                 title: 'Historique des affectations',
+                 columns: [
+                     {data: 'id', title: 'ID'},
+                     {data: 'patient', title: 'Patient'},
+                     {data: 'dossier', title: 'Dossier'},
+                     {data: 'sexe', title: 'Sexe'},
+                     {data: 'age', title: 'Âge'},
+                     {data: 'groupe_sanguin', title: 'Groupe sanguin'},
+                     {data: 'telephone', title: 'Téléphone'},
+                     {data: 'examen', title: 'Examen'},
+                     {data: 'type', title: 'Type'},
+                     {data: 'specialiste', title: 'Spécialiste'},
+                     {data: 'prescripteur', title: 'Demandeur'},
+                     {data: 'affecte_le', title: 'Affecté le'}
+                 ]
+             },
+             'patients_a_affecter': {
+                 title: 'Patients à affecter',
+                 columns: [
+                     {data: 'id', title: 'ID'},
+                     {data: 'patient', title: 'Patient'},
+                     {data: 'dossier', title: 'Dossier'},
+                     {data: 'sexe', title: 'Sexe'},
+                     {data: 'age', title: 'Âge'},
+                     {data: 'groupe_sanguin', title: 'Groupe sanguin'},
+                     {data: 'telephone', title: 'Téléphone'},
+                     {data: 'profession', title: 'Profession'},
+                     {data: 'nb_examens', title: 'Nb examens'},
+                     {data: 'examens', title: 'Examens en attente'}
+                 ]
+             },
+             'patients_externes': {
+                 title: 'Patients externes',
+                 columns: [
+                     {data: 'id', title: 'ID'},
+                     {data: 'patient', title: 'Patient'},
+                     {data: 'dossier', title: 'Dossier'},
+                     {data: 'sexe', title: 'Sexe'},
+                     {data: 'age', title: 'Âge'},
+                     {data: 'groupe_sanguin', title: 'Groupe sanguin'},
+                     {data: 'telephone', title: 'Téléphone'},
+                     {data: 'profession', title: 'Profession'},
+                     {data: 'nb_examens', title: 'Nb examens'},
+                     {data: 'examens', title: 'Examens'},
+                     {data: 'total', title: 'Total'},
+                     {data: 'date_reception', title: 'Réceptionné le'}
+                 ]
+             },
+             /* TÂCHE 131 — DÉTAILS DE L'ACCUEIL PHARMACIE. Les clés sont les
+                `data-stat-type` des cartes de `stats_accueil_pharmacie.html`.
+                Les données viennent de `get_stat_data`, qui délègue aux mêmes
+                fonctions que les chiffres affichés. */
+             'pharm_stock_total': {
+                 title: 'Produits enregistrés',
+                 columns: pharmStockColonnes()
+             },
+             'pharm_stock_disponibles': {
+                 title: 'Produits disponibles',
+                 columns: pharmStockColonnes()
+             },
+             'pharm_stock_alerte': {
+                 title: 'Produits en alerte',
+                 columns: pharmStockColonnes()
+             },
+             'pharm_stock_rupture': {
+                 title: 'Produits en rupture',
+                 columns: pharmStockColonnes()
+             },
+             'pharm_stock_valeur': {
+                 title: 'Valeur du stock',
+                 columns: [{data: 'article', title: 'Article'},
+                           {data: 'designation', title: 'Désignation'},
+                           {data: 'stock', title: 'Stock'},
+                           {data: 'prix_achat', title: 'P.Achat USD'},
+                           {data: 'valeur', title: 'Valeur achat USD'},
+                           {data: 'prix_vente_usd', title: 'P.Vente USD'},
+                           {data: 'prix_vente_cdf', title: 'P.Vente CDF'},
+                           {data: 'valeur_vente_usd', title: 'Valeur vente USD'},
+                           {data: 'valeur_vente_cdf', title: 'Valeur vente CDF'}]
+             },
+             'pharm_stock_vente': {
+                 title: 'Valeur de vente du stock',
+                 columns: pharmStockColonnes()
+             },
+             'pharm_ventes_internes_jour': {
+                 title: 'Ventes internes du jour',
+                 columns: pharmVenteInterneColonnes()
+             },
+             'pharm_ventes_internes_mois': {
+                 title: 'Ventes internes du mois',
+                 columns: pharmVenteInterneColonnes()
+             },
+             'pharm_ventes_externes_jour': {
+                 title: 'Ventes externes du jour',
+                 columns: pharmVenteExterneColonnes()
+             },
+             'pharm_ventes_externes_mois': {
+                 title: 'Ventes externes du mois',
+                 columns: pharmVenteExterneColonnes()
+             },
+             /* TÂCHE 160 — réception, triage, prise en charge. */
+             'reception_patients_jour': {title: 'Patients enregistrés du jour', columns: receptionPatientColonnes()},
+             'reception_consultations_jour': {title: 'Consultations du jour', columns: [{data:'date',title:'Ouvert le'},{data:'patient',title:'Patient'},{data:'categorie',title:'Catégorie'},{data:'service',title:'Service'},{data:'medecin',title:'Médecin'}]},
+             'reception_historique': {title: 'Historique des patients', columns: receptionPatientColonnes()},
+             'reception_rdv_jour': {title: 'Rendez-vous du jour', columns: receptionRdvColonnes()},
+             'reception_rdv_honores': {title: 'Rendez-vous honorés', columns: receptionRdvColonnes()},
+             'reception_rdv_attente': {title: 'Rendez-vous en attente', columns: receptionRdvColonnes()},
+             'reception_rdv_annules': {title: 'Rendez-vous annulés / non honorés', columns: receptionRdvColonnes()},
+             'reception_non_orientes': {title: 'Patients en attente d’orientation', columns: receptionNonOrienteColonnes()},
+             'triage_attente': {title: 'Patients en attente de triage', columns: triagePassageColonnes()},
+             'triage_evalues': {title: 'Patients évalués aujourd’hui', columns: triagePassageColonnes()},
+             'triage_pris_en_charge': {title: 'Patients pris en charge au triage', columns: triagePassageColonnes()},
+             'triage_affectes_service': {title: 'Patients affectés à un service', columns: triagePassageColonnes()},
+             'triage_affectes_medecin': {title: 'Patients affectés à un médecin', columns: triagePassageColonnes()},
+             'triage_evalues_non_orientes': {title: 'Évalués non encore orientés', columns: triagePassageColonnes()},
+             'triage_affectations_jour': {title: 'Affectations du jour', columns: triagePassageColonnes()},
+             'triage_historique': {title: 'Historique des évaluations', columns: triageHistoriqueColonnes()},
+             'triage_par_service': {title: 'Affectations par service', columns: [{data:'service',title:'Service'},{data:'patients',title:'Patients'}]},
+             'triage_par_medecin': {title: 'Affectations par médecin', columns: [{data:'medecin',title:'Médecin'},{data:'patients',title:'Patients'}]},
+             'triage_reorientations': {title: 'Réorientations', columns: [{data:'date',title:'Date'},{data:'patient',title:'Patient'},{data:'ancien',title:'Ancien'},{data:'nouveau',title:'Nouveau'},{data:'type',title:'Type'}]},
+             'pec_patients_jour': {title: 'Patients pris en charge aujourd’hui', columns: pecPatientColonnes()},
+             'pec_en_cours': {title: 'Prises en charge en cours', columns: pecPatientColonnes()},
+             'pec_attente': {title: 'Prises en charge en attente', columns: [{data:'arrivee',title:'Arrivée'},{data:'patient',title:'Patient'},{data:'categorie',title:'Catégorie'},{data:'motif',title:'Motif'}]},
+             'pec_termines': {title: 'Dossiers terminés', columns: [{data:'patient',title:'Patient'},{data:'service',title:'Service'},{data:'cloture',title:'Clôturé le'},{data:'motif',title:'Motif'}]},
+             'pec_incomplets': {title: 'Dossiers incomplets', columns: [{data:'patient',title:'Patient'},{data:'service',title:'Service'},{data:'etapes_restantes',title:'Étapes restantes'},{data:'date',title:'Ouvert le'}]},
+             'pec_prestations_jour': {title: 'Prestations réalisées', columns: pecPrestationColonnes()},
+             'pec_prestations_categorie': {title: 'Prestations par produit', columns: [{data:'article',title:'Produit'},{data:'lignes',title:'Lignes'},{data:'quantite',title:'Quantité'}]},
+             'pec_activite_agent': {title: 'Activité par agent', columns: [{data:'agent',title:'Agent'},{data:'lignes',title:'Lignes'},{data:'quantite',title:'Quantité'}]},
+             'pec_evolution': {title: 'Évolution journalière', columns: [{data:'date',title:'Date'},{data:'consultations',title:'Consultations'},{data:'prestations',title:'Prestations'}]},
+             'pec_evolution_mois': {title: 'Évolution mensuelle', columns: [{data:'mois',title:'Mois'},{data:'consultations',title:'Consultations'},{data:'prestations',title:'Prestations'}]},
+             'pec_consommations': {title: 'Suivi des consommations', columns: pecConsommationColonnes()},
+             'pharm_mvt_entrees_jour': {title: 'Entrées du jour', columns: pharmMvtColonnes()},
+             'pharm_mvt_sorties_jour': {title: 'Sorties du jour', columns: pharmMvtColonnes()},
+             'pharm_mvt_entrees_mois': {title: 'Entrées du mois', columns: pharmMvtColonnes()},
+             'pharm_mvt_sorties_mois': {title: 'Sorties du mois', columns: pharmMvtColonnes()},
+             'pharm_mvt_entrees_commande': {title: 'Entrées par commande (mois)', columns: pharmMvtColonnes()},
+             'pharm_mvt_entrees_directes': {title: 'Entrées directes (mois)', columns: pharmMvtColonnes()},
+             'pharm_exp_30': {title: 'Lots expirant sous 30 jours', columns: pharmLotColonnes()},
+             'pharm_exp_60': {title: 'Lots expirant sous 60 jours', columns: pharmLotColonnes()},
+             'pharm_exp_perimes': {title: 'Lots périmés', columns: pharmLotColonnes()},
+             'pharm_ord_attente': {title: 'Prescriptions en attente', columns: pharmOrdColonnes()},
+             'pharm_ord_partielle': {title: 'Prescriptions partiellement délivrées', columns: pharmOrdColonnes()},
+             'pharm_ord_entiere': {title: 'Prescriptions entièrement délivrées', columns: pharmOrdColonnes()},
+             'pharm_ord_restant': {title: 'Restant à délivrer', columns: pharmOrdColonnes()},
+             'pharm_cmd_attente': {title: 'Commandes en attente', columns: pharmCmdColonnes()},
+             'pharm_cmd_partielle': {title: 'Commandes partiellement reçues', columns: pharmCmdColonnes()},
+             'pharm_cmd_entiere': {title: 'Commandes entièrement reçues', columns: pharmCmdColonnes()},
+             'pharm_cmd_montant_mois': {
+                 title: 'Montant des approvisionnements du mois',
+                 columns: [{data: 'date', title: 'Date'},
+                           {data: 'type', title: 'Type'},
+                           {data: 'article', title: 'Article'},
+                           {data: 'quantite', title: 'Quantité'},
+                           {data: 'prix_achat', title: 'Prix achat'},
+                           {data: 'valeur', title: 'Valeur'},
+                           {data: 'document', title: 'Document'}]
+             }
+         };
+
+         // Variable pour stocker l'instance DataTable
+         var statDataTableInstance = null;
+         var statConfigCourante = null;
+         var statTypeCourant = null;
+
+         // FILTRE DE PÉRIODE de l'historique des patients. Il agit sur la date
+         // affichée (jj/mm/aaaa), sans nouvelle requête : la liste ouverte est
+         // celle de la carte, et le filtre porte sur les données affichées.
+         function statDateObjet(texte) {
+             var m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(texte || '');
+             return m ? new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])) : null;
+         }
+         $.fn.dataTable.ext.search.push(function (settings, data) {
+             if (!statDataTableInstance || settings.nTable.id !== 'statDataTable'
+                     || statTypeCourant !== 'reception_historique') {
+                 return true;
+             }
+             var date = statDateObjet(data[0]);
+             var debut = $('#statDateDebut').val();
+             var fin = $('#statDateFin').val();
+             if (!date) { return true; }
+             if (debut && date < new Date(debut + 'T00:00:00')) { return false; }
+             if (fin) {
+                 var finDate = new Date(fin + 'T23:59:59');
+                 if (date > finDate) { return false; }
+             }
+             return true;
+         });
+         $('#statDateAppliquer').on('click', function () {
+             if (statDataTableInstance) { statDataTableInstance.draw(); }
+         });
+
+         // Gestionnaire de clic pour ouvrir la modal avec les données
+         $('.stats-card').click(function() {
+             var statType = $(this).data('stat-type');
+             var config = statColumns[statType];
+             
+             if (!config) {
+                 alert('Type de statistique non reconnu');
+                 return;
+             }
+
+             // Mettre à jour le titre du modal
+             $('#statDataModalLabel').text(config.title);
+             statConfigCourante = config;
+             statTypeCourant = statType;
+             // L'historique des patients accepte en plus une période.
+             var $dates = $('#statDateFilters');
+             if (statType === 'reception_historique') {
+                 $dates.show();
+                 $('#statDateDebut, #statDateFin').val('');
+             } else {
+                 $dates.hide();
+             }
+
+             // Détruire l'ancienne instance DataTable si elle existe
+             if (statDataTableInstance) {
+                 statDataTableInstance.destroy();
+                 $('#statDataTable').empty();
+             }
+
+             // Reconstruire la structure de la table
+             $('#statDataTable').html('<thead class="thead-dark"><tr id="statTableHeader"></tr></thead><tbody id="statTableBody"></tbody>');
+
+             // Construire les en-têtes
+             var headerHtml = '';
+             config.columns.forEach(function(col) {
+                 headerHtml += '<th>' + col.title + '</th>';
+             });
+             $('#statTableHeader').html(headerHtml);
+
+             // Afficher le modal avec un loader
+             $('#statTableBody').html('<tr><td colspan="' + config.columns.length + '" class="text-center"><i class="fas fa-spinner fa-spin fa-2x"></i> Chargement...</td></tr>');
+             $('#statDataModal').modal('show');
+
+             // Charger les données via AJAX
+             var urlStat = '{% url "gestionstock:get_stat_data" "STAT_PLACEHOLDER" %}'.replace("STAT_PLACEHOLDER", statType);
+             // TÂCHE 160 — la supervision des services lit les cartes de la
+             // pharmacie avec le drapeau dédié, sans ouvrir une session
+             // PHARMACIE et sans donner accès aux écrans opérationnels.
+             if (window.__supervisionServices) {
+                 urlStat += '?supervision=1';
+             }
+             $.ajax({
+                 url: urlStat,
+                 type: 'GET',
+                 dataType: 'json',
+                 success: function(response) {
+                     // Vider le tbody
+                     $('#statTableBody').empty();
+
+                     // Initialiser DataTable avec les données
+                     statDataTableInstance = $('#statDataTable').DataTable({
+                         data: response.data,
+                         columns: config.columns,
+                         destroy: true,
+                         responsive: true,
+                         language: {
+                             url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'
+                         },
+                         dom: 'Bfrtip',
+                         buttons: [
+                             {extend: 'copy', text: 'Copier'},
+                             {extend: 'csv', text: 'CSV'},
+                             {extend: 'excel', text: 'Excel'},
+                             {extend: 'pdf', text: 'PDF'},
+                             {text: 'Imprimer',
+                              className: 'btn btn-primary btn-sm',
+                              action: function () { statImprimerListe(); }}
+                         ],
+                         pageLength: 10,
+                         lengthMenu: [[10, 25, 50, -1], [10, 25, 50, "Tous"]]
+                     });
+                 },
+                 error: function(xhr, status, error) {
+                     $('#statTableBody').html('<tr><td colspan="' + config.columns.length + '" class="text-center text-danger">Erreur lors du chargement des données: ' + error + '</td></tr>');
+                 }
+             });
+         });
+
+         // IMPRESSION DIRECTE — on reconstruit la table depuis les DONNÉES
+         // DataTables, et non depuis le DOM : les colonnes responsive et la
+         // pagination ne peuvent pas produire une table incomplète.
+         function statEchapper(valeur) {
+             return String(valeur == null ? '' : valeur)
+                 .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+                 .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+         }
+         function statImprimerListe() {
+             if (!statDataTableInstance || !statConfigCourante
+                     || !statTypeCourant) {
+                 alert('Aucune liste à imprimer.');
+                 return;
+             }
+             // PDF produit par le serveur avec le même en-tête, le même logo,
+             // la même adresse et le même cachet que les autres rapports.
+             var url = "{% url 'gestionstock:get_stat_data_pdf' 'STAT_PLACEHOLDER' %}"
+                 .replace('STAT_PLACEHOLDER', encodeURIComponent(statTypeCourant));
+             var params = [];
+             var recherche = statDataTableInstance.search();
+             if (recherche) {
+                 params.push('q=' + encodeURIComponent(recherche));
+             }
+             if (statTypeCourant === 'reception_historique') {
+                 if ($('#statDateDebut').val()) { params.push('date_debut=' + encodeURIComponent($('#statDateDebut').val())); }
+                 if ($('#statDateFin').val()) { params.push('date_fin=' + encodeURIComponent($('#statDateFin').val())); }
+             }
+             if (window.__supervisionServices) {
+                 params.push('supervision=1');
+             }
+             if (params.length) {
+                 url += '?' + params.join('&');
+             }
+             var fenetre = window.open(url, '_blank');
+             if (!fenetre) {
+                 alert('Autorisez les fenêtres pop-up pour imprimer.');
+                 return;
+             }
+         }
+         window.statImprimerListe = statImprimerListe;
+
+         // BOUTON D'IMPRESSION SUR CHAQUE CARTE statistique (Pharmacie,
+         // Imagerie, etc.) : même PDF d'entreprise que la fenêtre de détail.
+         function statOuvrirPdf(type, recherche) {
+             if (!type) { return; }
+             var url = "{% url 'gestionstock:get_stat_data_pdf' 'STAT_PLACEHOLDER' %}"
+                 .replace('STAT_PLACEHOLDER', encodeURIComponent(type));
+             var params = [];
+             if (recherche) { params.push('q=' + encodeURIComponent(recherche)); }
+             if (window.__supervisionServices) {
+                 params.push('supervision=1');
+             }
+             if (params.length) { url += '?' + params.join('&'); }
+             var fenetre = window.open(url, '_blank');
+             if (!fenetre) { alert('Autorisez les fenêtres pop-up pour imprimer.'); }
+         }
+         $('.stats-card[data-stat-type]').each(function () {
+             var $carte = $(this);
+             if ($carte.find('.stat-card-print').length) { return; }
+             var type = $carte.data('stat-type');
+             var $bouton = $('<button type="button" class="stat-card-print" ' +
+                             'title="Imprimer cette statistique">' +
+                             '<i class="fa fa-print"></i></button>');
+             $bouton.on('click', function (e) {
+                 e.preventDefault();
+                 e.stopPropagation();
+                 statOuvrirPdf(type, '');
+             });
+             $carte.css('position', 'relative').append($bouton);
+         });
+         $('#statPrintBtn').on('click', statImprimerListe);
+
+         // Gestionnaire pour fermer le modal sans recharger la page
+         $('#statDataModal').on('hidden.bs.modal', function () {
+             if (statDataTableInstance) {
+                 statDataTableInstance.destroy();
+                 statDataTableInstance = null;
+                 statConfigCourante = null;
+                 statTypeCourant = null;
+             }
+         });
+
+         // Gestionnaire pour les boutons de fermeture du modal statistiques
+         $(document).on('click', '#statDataModal .close, #statDataModal .btn-secondary', function(e) {
+             e.preventDefault();
+             e.stopPropagation();
+             $('#statDataModal').modal('hide');
+         });
+      </script>
+
+ {% endblock %}

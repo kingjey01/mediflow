@@ -1,0 +1,392 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% comment %}SUPERVISION DES SPÉCIALISTES EN IMAGERIE.
+
+Nouvelle rubrique de « Supervision médecin », placée après « Synthèse ».
+Lecture seule : aucun acte, aucune modification. Les chiffres viennent tous du
+backend, agrégé en base ; le gabarit ne recalcule rien.
+
+DISTINCTION DES ÉTATS, rappelée à l'écran :
+  * affecté   -> l'examen a été confié au spécialiste (`date_affectation`) ;
+  * protocolé -> le résultat a été validé (`statut=REALISE`, `date_validation`) ;
+  * rapport   -> le compte rendu global a été finalisé (`RapportExamen`).
+{% endcomment %}
+
+{% block style %}
+<link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet">
+<style>
+    #supSpecTable thead th, #supSpecTypeTable thead th, #supSpecJourTable thead th { white-space: nowrap; }
+    #supSpecTable td.num, #supSpecTypeTable td.num, #supSpecJourTable td.num {
+        text-align: right; font-variant-numeric: tabular-nums;
+    }
+    #supSpecTable tfoot td { font-weight: 700; background: #f8f9fc; }
+    .sup-spec-carte { border-left: 4px solid #4e73df; }
+    .sup-spec-valeur { font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
+    /* Trois champs par ligne, sans débordement : les colonnes peuvent rétrécir
+       et les contrôles occupent toute leur largeur. */
+    #supSpecFiltresForm .form-group { min-width: 0; }
+    #supSpecFiltresForm select,
+    #supSpecFiltresForm input[type="date"] { width: 100%; }
+</style>
+{% endblock %}
+
+{% block title %}
+<h3><i class="fas fa-x-ray text-primary"></i> Supervision médecin — Specialists</h3>
+<ol class="breadcrumb" style="background: transparent">
+    <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+    <li class="breadcrumb-item active" aria-current="page">Supervision médecin</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+<div class="col-12">
+    <div class="alert alert-info d-flex align-items-center" role="alert">
+        <i class="fas fa-x-ray fa-2x mr-3"></i>
+        <div>
+            <strong>Supervision des spécialistes en imagerie — lecture seule.</strong><br>
+            <small>
+                Examens d'imagerie affectés, pris en charge et protocolés par les
+                médecins spécialistes. Un examen affecté n'est jamais compté
+                comme protocolé. Les demandes encore non affectées sont
+                signalées séparément.
+            </small>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4 sup-spec-carte">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-filter"></i> Filtres
+            </h6>
+        </div>
+        <div class="card-body">
+            {% include 'includes/supervision_onglets.html' with actif='specialistes' %}
+
+            <form method="get" class="mb-3" id="supSpecFiltresForm">
+                {% comment %}TROIS CHAMPS PAR LIGNE. Les sélecteurs restent
+                NATIFS (`data-select2="no"`) : le filtre n'a pas besoin de
+                recherche, et l'initialiseur global de Select2 ne vient plus
+                superposer son conteneur au champ — c'était le chevauchement
+                constaté.{% endcomment %}
+                <div class="form-row">
+                    <div class="form-group col-md-4 mb-2">
+                        <label class="mb-1" for="supSpecMedecin"><i class="fas fa-user-md text-primary"></i> Spécialiste</label>
+                        <select name="medecin" id="supSpecMedecin" data-select2="no" class="form-control form-control-sm">
+                            <option value="">Tous les spécialistes</option>
+                            {% for m in medecins %}
+                            <option value="{{ m.id }}" {% if medecin_choisi and medecin_choisi.id == m.id %}selected{% endif %}>
+                                Dr {{ m.Nom }}{% if m.specialite_affichee %} — {{ m.specialite_affichee }}{% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group col-md-4 mb-2">
+                        <label class="mb-1" for="supSpecSpecialite"><i class="fas fa-stethoscope text-primary"></i> Spécialité</label>
+                        <select name="specialite" id="supSpecSpecialite" data-select2="no" class="form-control form-control-sm">
+                            <option value="">Toutes les spécialités</option>
+                            {% for s in specialites %}
+                            <option value="{{ s }}" {% if specialite_choisie == s %}selected{% endif %}>{{ s }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group col-md-4 mb-2">
+                        <label class="mb-1" for="supSpecType"><i class="fas fa-list text-primary"></i> Type d'examen</label>
+                        <select name="type_examen" id="supSpecType" data-select2="no" class="form-control form-control-sm">
+                            <option value="">Tous les types</option>
+                            {% for t in types %}
+                            <option value="{{ t.id }}" {% if type_choisi == t.id %}selected{% endif %}>{{ t.designation }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row" id="supSpecPerso">
+                    <div class="form-group col-md-4 mb-2">
+                        <label class="mb-1" for="supSpecPeriode"><i class="far fa-calendar-alt text-primary"></i> Période</label>
+                        <select name="periode" id="supSpecPeriode" data-select2="no" class="form-control form-control-sm">
+                            {% for code, libelle in periodes %}
+                            <option value="{{ code }}" {% if periode_code == code %}selected{% endif %}>{{ libelle }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group col-md-4 mb-2">
+                        <label class="mb-1" for="supSpecDu">Du</label>
+                        <input type="date" name="du" id="supSpecDu" value="{{ du }}"
+                               class="form-control form-control-sm" aria-label="Date de début">
+                    </div>
+                    <div class="form-group col-md-4 mb-2">
+                        <label class="mb-1" for="supSpecAu">Au</label>
+                        <input type="date" name="au" id="supSpecAu" value="{{ au }}"
+                               class="form-control form-control-sm" aria-label="Date de fin">
+                    </div>
+                </div>
+                <div class="d-flex align-items-center flex-wrap">
+                    <button type="submit" class="btn btn-primary btn-sm mr-2">
+                        <i class="fa fa-filter"></i> Appliquer
+                    </button>
+                    {% if filtre_actif %}
+                    <a href="?" class="btn btn-outline-secondary btn-sm mr-3">
+                        <i class="fa fa-times"></i> Réinitialiser
+                    </a>
+                    {% endif %}
+                    <small class="text-muted">
+                        {% if filtre_actif %}<i class="fas fa-filter"></i> Filtre actif{% endif %}
+                        — {{ periode_libelle }}{% if debut or fin %}
+                        ({% if debut %}{{ debut|date:'d/m/Y' }}{% else %}depuis l'origine{% endif %}
+                        &rarr; {% if fin %}{{ fin|date:'d/m/Y' }}{% else %}aujourd'hui{% endif %}){% endif %}
+                    </small>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-6 col-md-3 mb-3">
+            <div class="card shadow h-100"><div class="card-body py-3">
+                <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">Examens affectés</div>
+                <div class="sup-spec-valeur">{{ totaux.affectes }}</div>
+                <small class="text-muted">sur la période</small>
+            </div></div>
+        </div>
+        <div class="col-6 col-md-3 mb-3">
+            <div class="card shadow h-100"><div class="card-body py-3">
+                <div class="text-xs font-weight-bold text-success text-uppercase mb-1">Protocolés</div>
+                <div class="sup-spec-valeur">{{ totaux.realises }}</div>
+                <small class="text-muted">résultats validés</small>
+            </div></div>
+        </div>
+        <div class="col-6 col-md-3 mb-3">
+            <div class="card shadow h-100"><div class="card-body py-3">
+                <div class="text-xs font-weight-bold text-info text-uppercase mb-1">Patients distincts</div>
+                <div class="sup-spec-valeur">{{ totaux.patients }}</div>
+                <small class="text-muted">sans double comptage</small>
+            </div></div>
+        </div>
+        <div class="col-6 col-md-3 mb-3">
+            <div class="card shadow h-100"><div class="card-body py-3">
+                <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">En attente</div>
+                <div class="sup-spec-valeur">{{ totaux.en_attente }}</div>
+                <small class="text-muted">affectés non protocolés</small>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-6 col-md-3 mb-3">
+            <div class="card shadow h-100"><div class="card-body py-3">
+                <div class="text-xs font-weight-bold text-dark text-uppercase mb-1">Comptes rendus</div>
+                <div class="sup-spec-valeur">{{ totaux.rapports }}</div>
+                <small class="text-muted">finalisés</small>
+            </div></div>
+        </div>
+        <div class="col-6 col-md-3 mb-3">
+            <div class="card shadow h-100"><div class="card-body py-3">
+                <div class="text-xs font-weight-bold text-dark text-uppercase mb-1">Spécialistes</div>
+                <div class="sup-spec-valeur">{{ nb_specialistes }}</div>
+                <small class="text-muted">dans le périmètre</small>
+            </div></div>
+        </div>
+        <div class="col-12 col-md-6 mb-3">
+            <div class="card shadow h-100"><div class="card-body py-3">
+                <div class="text-xs font-weight-bold text-secondary text-uppercase mb-1">Demandes non affectées</div>
+                <div class="sup-spec-valeur">{{ non_affectes }}</div>
+                <small class="text-muted">sur la période — hors tableau, car sans spécialiste</small>
+            </div></div>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary"><i class="fas fa-table"></i> Suivi individuel des spécialistes</h6>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered table-striped" id="supSpecTable" style="width:100%">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                            <th>Spécialiste</th>
+                            <th>Spécialité</th>
+                            <th class="num">Affectés</th>
+                            <th class="num">Patients</th>
+                            <th class="num">Protocolés</th>
+                            <th class="num">Patients traités</th>
+                            <th class="num">Comptes rendus</th>
+                            <th class="num">En attente</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for l in lignes %}
+                        <tr>
+                            <td><strong>Dr {{ l.medecin.Nom|default:'—' }}</strong></td>
+                            <td>{{ l.medecin.specialite_affichee|default:'—' }}</td>
+                            <td class="num">{{ l.affectes }}</td>
+                            <td class="num">{{ l.patients }}</td>
+                            <td class="num">{{ l.realises }}</td>
+                            <td class="num">{{ l.patients_realises }}</td>
+                            <td class="num">{{ l.rapports }}</td>
+                            <td class="num">{{ l.en_attente }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td>Total ({{ nb_specialistes }} spécialiste{{ nb_specialistes|pluralize }})</td>
+                            <td></td>
+                            <td class="num">{{ totaux.affectes }}</td>
+                            <td class="num">{{ totaux.patients }}</td>
+                            <td class="num">{{ totaux.realises }}</td>
+                            <td class="num"></td>
+                            <td class="num">{{ totaux.rapports }}</td>
+                            <td class="num">{{ totaux.en_attente }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary"><i class="fas fa-chart-line"></i> Évolution quotidienne : affectés / protocolés</h6>
+        </div>
+        <div class="card-body">
+            <canvas id="supSpecChart" height="90"></canvas>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary"><i class="fas fa-calendar-day"></i> Activité journalière par spécialiste</h6>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered table-striped" id="supSpecJourTable" style="width:100%">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                            <th>Jour</th>
+                            <th>Spécialiste</th>
+                            <th class="num">Affectés</th>
+                            <th class="num">Patients</th>
+                            <th class="num">Protocolés</th>
+                            <th class="num">En attente</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for j in journalieres %}
+                        <tr>
+                            <td>{% if j.jour %}{{ j.jour|date:'d/m/Y' }}{% else %}—{% endif %}</td>
+                            <td>Dr {{ j.specialiste.Nom|default:'—' }}</td>
+                            <td class="num">{{ j.affectes }}</td>
+                            <td class="num">{{ j.patients }}</td>
+                            <td class="num">{{ j.realises }}</td>
+                            <td class="num">{{ j.en_attente }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3">
+            <h6 class="m-0 font-weight-bold text-primary"><i class="fas fa-list"></i> Répartition par type d'examen</h6>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered table-striped" id="supSpecTypeTable" style="width:100%">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                            <th>Spécialiste</th>
+                            <th>Type d'examen</th>
+                            <th class="num">Examens affectés</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for t in par_type %}
+                        <tr>
+                            <td>Dr {{ t.specialiste.Nom|default:'—' }}</td>
+                            <td>{{ t.type }}</td>
+                            <td class="num">{{ t.total }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{ graphique|json_script:"supSpecGraphique" }}
+{% endblock %}
+
+{% block script %}
+<script src="{% static 'assets/vendor_components/datatable/datatables.min.js' %}"></script>
+<script>
+$(function () {
+    if ($.fn.DataTable) {
+        $('#supSpecTable').DataTable({
+            order: [[2, 'desc']],
+            paging: false,
+            info: false,
+            language: {zeroRecords: "Aucun spécialiste pour ces filtres.", search: "Rechercher:"}
+        });
+        $('#supSpecJourTable').DataTable({
+            order: [[0, 'desc']],
+            pageLength: 25,
+            language: {zeroRecords: "Aucune activité sur la période.", search: "Rechercher:"}
+        });
+        $('#supSpecTypeTable').DataTable({
+            order: [[0, 'asc'], [2, 'desc']],
+            pageLength: 25,
+            language: {zeroRecords: "Aucune répartition disponible.", search: "Rechercher:"}
+        });
+    }
+
+    // Les dates ne s'appliquent qu'à « Période personnalisée » ; les saisir
+    // bascule le sélecteur. Même règle que le formulaire de supervision existant.
+    var sel = document.getElementById('supSpecPeriode');
+    var perso = document.getElementById('supSpecPerso');
+    if (sel && perso) {
+        var du = perso.querySelector('input[name="du"]');
+        var au = perso.querySelector('input[name="au"]');
+        var versPerso = function () { if (sel.value !== 'perso') { sel.value = 'perso'; } };
+        if (du) { du.addEventListener('change', versPerso); }
+        if (au) { au.addEventListener('change', versPerso); }
+        sel.addEventListener('change', function () {
+            if (sel.value === 'perso') { return; }
+            if (du) { du.value = ''; }
+            if (au) { au.value = ''; }
+            sel.form.submit();
+        });
+    }
+
+    // Graphique issu des VRAIES dates du backend (aucune donnée simulée).
+    var el = document.getElementById('supSpecGraphique');
+    var canvas = document.getElementById('supSpecChart');
+    if (el && canvas && window.Chart) {
+        var donnees = JSON.parse(el.textContent || '{}');
+        new Chart(canvas.getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: donnees.labels || [],
+                datasets: [
+                    {label: 'Affectés', data: donnees.affectes || [],
+                     backgroundColor: 'rgba(78, 115, 223, 0.65)'},
+                    {label: 'Protocolés', data: donnees.realises || [],
+                     backgroundColor: 'rgba(28, 200, 138, 0.65)'}
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    xAxes: [{stacked: false}],
+                    yAxes: [{ticks: {beginAtZero: true, precision: 0}}]
+                }
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

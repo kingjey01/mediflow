@@ -1,0 +1,1510 @@
+
+ {% extends 'main.html' %}
+{% load static %}
+
+
+{% block style %}
+
+            {% comment %} <link href="{% static 'assets/vendor_components/select2/dist/css/select2.min.css' %}" rel="stylesheet">
+            <link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet">
+ {% endcomment %}
+ <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+ 
+    <style>
+
+     .do-scroll{
+        width: 100%;
+        height: 300px;
+        display:-moz-grid;
+        overflow-y: scroll;
+    }
+</style>
+        {% endblock %}
+ {% block title %}
+
+<button style="display:none;" id="btnmodal" type="button" class="btn btn-rounded btn-info" data-toggle="modal" data-target="#modal-right">
+
+				  </button>
+      <!-- Modal -->
+  <div class="modal modal-left fade" id="modal-right" tabindex="-1">
+	  <div class="modal-dialog">
+		<div class="modal-content">
+		  <div class="modal-header">
+			<h5 class="modal-title" id="titre">Nouveau Client</h5>
+			<button type="button" class="close" data-dismiss="modal">
+			  <span aria-hidden="true">&times;</span>
+			</button>
+		  </div>
+		  <div class="modal-body">
+            <p>Noms <input type="text" name="nom" id="nom" class="form-control" ></p>
+            <p>Adresse<input type="text" name="adresse" id="adresse" class="form-control" ></p>
+            <p>Catégorie<select style="background: black" name="categorie"  id="categorie" class="form-control">
+                                    <option value="1" >Client</option>
+{#                                    <option value="2" >Client non Aérien</option>#}
+            </select></p>
+
+            <p><button id="ajoutfournisseur" type="button" class="btn btn-outline btn-info mb-5">Ajouter</button></p>
+		  </div>
+
+		</div>
+	  </div>
+	</div>
+  <!-- /.modal -->
+
+         
+          
+        <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item" aria-current="page">Centre Medical</li>
+            <li class="breadcrumb-item active">Pharmacie</li>
+        </ol>
+
+          {% endblock %}
+
+{% block content %}
+{% url 'gestionstock:home' as retour_parent %}
+<div class="mb-2">{% include 'includes/bouton_retour.html' with retour_url=retour_parent %}</div>
+
+
+
+
+	<div class="col-12 container-fluid">
+
+    <h3>
+      Patient a examiner
+      </h3>
+
+    {% comment %}DEUX RUBRIQUES DU MÊME CIRCUIT (tâche 74) : ce qui reste à
+    traiter, et ce qui est déjà fait. Elles ne diffèrent que par le STATUT, et
+    toutes deux restent bornées à la famille du poste — le laboratoire ne voit
+    pas l'imagerie, ni ici, ni là.{% endcomment %}
+    <ul class="nav nav-tabs mb-2">
+        <li class="nav-item">
+            <a class="nav-link active" href="#" id="ongletDemandes">
+                <i class="fa fa-hourglass-half"></i> Examens demandés
+            </a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" href="#" id="ongletPatients">
+                <i class="fa fa-user-check"></i> Patients examinés
+            </a>
+        </li>
+    </ul>
+
+    <div id="paneDemandes">
+			  <div class="box">
+
+				<div class="box-body">
+                {% comment %}Filtre de la file. « À traiter » = ce qui attend le laboratoire
+(« Demandé » et « En cours ») ; « Réalisés » rouvre les examens validés
+pour qu'une erreur de saisie reste corrigeable. Hors du <form>, car c'est
+une navigation GET, pas une soumission de résultat.{% endcomment %}
+<div class="mb-2">
+    <div class="btn-group btn-group-sm" role="group" aria-label="Filtre de la file">
+        <a href="?filtre=a_traiter" class="btn btn-sm {% if filtre == 'a_traiter' %}btn-primary{% else %}btn-outline-primary{% endif %}">
+            <i class="fa fa-hourglass-half"></i> À traiter
+        </a>
+        <a href="?filtre=en_cours" class="btn btn-sm {% if filtre == 'en_cours' %}btn-warning{% else %}btn-outline-warning{% endif %}">
+            <i class="fa fa-spinner"></i> En cours
+        </a>
+        <a href="?filtre=realises" class="btn btn-sm {% if filtre == 'realises' %}btn-success{% else %}btn-outline-success{% endif %}">
+            <i class="fa fa-check"></i> Réalisés
+        </a>
+        <a href="?filtre=a_valider" class="btn btn-sm {% if filtre == 'a_valider' %}btn-info{% else %}btn-outline-info{% endif %}">
+            <i class="fa fa-user-check"></i> À valider{% if nb_a_valider %} ({{ nb_a_valider }}){% endif %}
+        </a>
+        <a href="?filtre=refuses" class="btn btn-sm {% if filtre == 'refuses' %}btn-danger{% else %}btn-outline-danger{% endif %}">
+            <i class="fa fa-undo"></i> Retournés
+        </a>
+    </div>
+</div>
+
+<form action="#" id="fprm2" method="post" >
+                                {% csrf_token %}
+				  <!-- Color Picker -->
+				  <div class="form-group row">
+<!--                  <div class="col-sm-2">-->
+<!--                <label>Date Opération</label>-->
+<!--                <input type="date"  id="dateop" required name="dateop" value="{% now 'Y-m-d' %}" class="form-control" >-->
+<!--                  </div>-->
+
+
+                   <div class="col-sm-12">
+								<input type="hidden" name="patient" id="patient"/>
+                <input type="hidden" name="examen" id="examen"/>
+								<select name="scriptCode" id="besoins" required class="form-control select2" >
+                                    <option value="" ></option>
+									{% for i in file_attente %}
+										<option value="{{i.code}}" class="element text-uppercase"  id="{{ i.patient_id }}">{{ i.patient|upper }} - {{ i.date }} - Dr. {{ i.medecin|upper }}</option>
+									{% endfor %}
+
+								</select>
+					</div>
+<!--                  <div class="col-sm-4">-->
+<!--								<label>Client</label><a href="#" id="addclient"> <span style="Color:red">(Ajouter)</span></a>-->
+<!--								<select name="client" id="client" required class="formy-control select2" >-->
+<!--{% for i in fournisseur  %}-->
+<!--										<option value="{{i.tiers}}" >{{ i.nompostnom}}</option>-->
+<!--									{% endfor %}-->
+<!--								</select>-->
+<!--					</div>-->
+
+
+					
+				  </div>
+				  <!-- /.form group -->
+
+				  <!-- Color Picker -->
+				  <div class="form-group row">
+
+
+                  <div class="col-sm-6" style="margin-top:22px">
+								{% comment %}Deux gestes distincts. Enregistrer conserve le résultat et laisse
+l'examen EN COURS, dans la file : une saisie interrompue ne doit pas passer pour
+un examen fait. Valider le passe à RÉALISÉ et le fait sortir de la file — c'est
+le seul geste de l'application qui pose ce statut.{% endcomment %}
+{% comment %}TÂCHE 71 : les deux gestes ont quitté cette barre pour la MODALE.
+Ils s'appliquaient d'un coup à TOUTES les lignes rendues, y compris celles qu'on
+n'avait pas touchées ; dans la modale, ils portent sur l'examen qu'on vient
+d'ouvrir. Le champ caché `laboAction` disparaît avec eux.{% endcomment %}
+								<button type="button" class="btn btn-outline btn-secondary mb-5 ml-2" onclick="location.reload()">Annuler</button>
+<!--								<button id="supprimerarticle" onclick="supprimerretour()" type="button" class="btn btn-outline btn-danger mb-5">Supprimer</button>-->
+					</div>
+<!--                   <div class="col-sm-2" style="margin-top:22px">-->
+<!--								<button id="newajoutarticle"  type="button" class="btn btn-outline btn-primary mb-5">Nouveau</button>-->
+<!--					</div>-->
+					
+					<!-- /.input group -->
+				  </div>
+                
+				  <!-- /.form group -->
+
+				  <!-- time Picker -->
+				  
+					<div class="form-group row">
+					  <div class="col-sm-12">
+
+					    <div class="box">
+
+					<!-- /.box-header -->
+          {% comment %}L'IMAGERIE GARDE SON ÉCRAN, TEL QUEL (tâche 107, §1.A et
+          priorité finale). Le tableau DataTables, la fenêtre de saisie avec sa
+          pièce jointe et ses deux gestes « Enregistrer » / « Valider » restent
+          intacts : « Ne fais pas basculer l'Imagerie vers le nouveau parcours
+          Laboratoire. »
+
+          Le LABORATOIRE reçoit un panneau GROUPÉ PAR TYPE, construit juste
+          après le formulaire (voir plus bas). Les deux ne s'affichent jamais
+          ensemble — c'est la famille du poste qui décide, côté serveur.{% endcomment %}
+          {% if famille != 'LABORATOIRE' %}
+          <div class="card shadow  mt-5">
+            <div class="card-header py-3">
+                <h6 class="m-0 font-weight-bold text-primary">Liste Produits</h6>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-bordered table-striped" id="dataTable" width="100%" cellspacing="0">
+                        <thead class="bg-primary">
+                            <tr class="text-white">
+                              <th>Id</th>
+                              <th>Examen</th>
+                              <th>Médecin demandeur</th>
+                              <th>Statut</th>
+                              <th>Comment</th>
+                              <th>Val.Normal</th>
+                              <th>Résultats</th>
+                              {% comment %} 
+                              <th>#</th>
+                              <th>Produit Id</th>
+                              <th>Produit</th>
+                              <th>Emb</th>
+                              <th>Qte Stock</th>
+                              <th>Qte cmd</th>
+                              <th width="100">Qte Liv</th>
+                              <th>Date</th>
+                                                <th>Patient</th>
+                                                <th>Location fournis.</th> {% endcomment %}
+        
+
+                                {% comment %} <th>Emb.2</th> {% endcomment %}
+{#									<th>Pcs(Emb3)</th>#}
+{#									<th>PA</th>#}
+{#									<th>PV</th>#}
+{##}
+{#                                    #{<th>Emb.3</th>#}
+{#									<th>Pcs</th>#}
+{#									<th>PA</th>#}
+{#									<th>PV</th>#}
+
+                                
+                            </tr>
+                        </thead>
+                        <tfoot class="bg-primary">
+                            <tr class="text-primary">
+                              <th>Id</th>
+                              <th>Examen</th>
+                              <th>Médecin demandeur</th>
+                              <th>Statut</th>
+                              <th>Comment</th>
+                              <th>Val.Normal</th>
+                              <th>Résultats</th>
+                             {% comment %}  <th>#</th>
+                              <th>Produit Id</th>
+                              <th>Produit</th>
+                              <th>Emb</th>
+                              <th>Qte Stock</th>
+                              <th>Qte cmd</th>
+                              <th width="100">Qte Liv</th>
+                              <th>Date</th>
+                                                <th>Patient</th>
+                                                <th>Location fournis.</th> {% endcomment %}
+
+                                {% comment %} <th>Emb.2</th> {% endcomment %}
+{#									<th>Pcs(Emb3)</th>#}
+{#									<th>PA</th>#}
+{#									<th>PV</th>#}
+{##}
+{#                                    #{<th>Emb.3</th>#}
+{#									<th>Pcs</th>#}
+{#									<th>PA</th>#}
+{#									<th>PV</th>#}
+
+                                
+                            </tr>
+                        </tfoot>
+                        <tbody>
+                           
+                            
+                          </tr>
+                           
+                         </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+          {% endif %}{% comment %}fin « hors Laboratoire » : la carte DataTables{% endcomment %}
+      </form>
+
+      {% comment %}═══════════════════════════════════════════════════════════════
+      PANNEAU DU LABORATOIRE — LES EXAMENS GROUPÉS PAR TYPE (tâche 107, §1.C)
+      ═══════════════════════════════════════════════════════════════════
+
+      CE QUE LA TÂCHE DEMANDE, ET OÙ C'EST RENDU :
+
+        * « Regroupe les examens par type demandé. »  -> une section par type,
+          construite par `laboAfficherGroupes` à partir du type RÉELLEMENT
+          enregistré sur chaque demande.
+        * « Affiche uniquement les examens individuels sélectionnés par le
+          médecin pour chaque type. »  -> la requête ne rend que les demandes
+          existantes : rien n'est proposé, tout est déjà prescrit.
+        * « Présente les examens dans un tableau comprenant le nom, le champ de
+          résultat et la plage de référence » -> les trois colonnes du tableau.
+        * « Permets au technicien de saisir les résultats individuels et de
+          consulter les informations Clinique et But » -> la zone de résultat par
+          ligne, et le rappel du commentaire et du but sous le titre du groupe.
+        * « Ajoute les champs facultatifs Interprétation, Observations et
+          Conclusion pour le rapport global. » -> le bloc « Rapport » en bas.
+
+      LE TABLEAU EST CONSTRUIT EN JAVASCRIPT, à partir de la MÊME réponse que
+      l'écran d'imagerie (`get_examen_labo`). Aucun second endpoint, aucune
+      seconde forme de données : les deux écrans lisent la même.
+
+      CE BLOC N'EXISTE QUE POUR LA FAMILLE LABORATOIRE.{% endcomment %}
+      {% if famille == 'LABORATOIRE' %}
+      <div id="laboPane" class="mt-4">
+          <div id="laboMsg" class="d-none"></div>
+
+          <div class="card shadow">
+              <div class="card-header py-3 d-flex justify-content-between align-items-center">
+                  <h6 class="m-0 font-weight-bold text-primary">
+                      <i class="fa fa-vials"></i> Examens à traiter, groupés par type
+                      {% comment %}CATÉGORIE GLOBALE DE LA DEMANDE (tâche 111) :
+                      « Dans l'interface du laboratoire, afficher clairement la
+                      catégorie de la demande. »
+
+                      EN LECTURE SEULE, ET PAR CONSTRUCTION : c'est un texte, pas
+                      un champ. Aucune route du laboratoire ne l'écrit — le
+                      technicien la CONSULTE, il ne la classe pas.{% endcomment %}
+                      <span id="laboCategorieDemande" class="badge badge-info ml-2 d-none"></span>
+                  </h6>
+                  <span id="laboResume" class="small text-muted"></span>
+              </div>
+              <div class="card-body" id="laboGroupes">
+                  <div class="alert alert-light border mb-0">
+                      Choisissez une prescription dans la liste ci-dessus pour
+                      afficher ses examens.
+                  </div>
+              </div>
+          </div>
+
+          {% comment %}LE RAPPORT GLOBAL (§1.C et §3.C). Les trois champs sont
+          FACULTATIFS : le texte sous le bloc le dit, et la validation ne les
+          exige jamais. Ils portent sur la PRESCRIPTION ENTIÈRE — c'est pourquoi
+          ils vivent ici, une fois, et non sur chaque ligne.{% endcomment %}
+          <div class="card shadow mt-3">
+              <div class="card-header py-3">
+                  <h6 class="m-0 font-weight-bold text-primary">
+                      <i class="fa fa-file-medical"></i> Rapport global de la prescription
+                  </h6>
+              </div>
+              <div class="card-body">
+                  <div class="form-group">
+                      <label for="laboRapInterp">Interprétation</label>
+                      <textarea class="form-control" id="laboRapInterp" rows="2"
+                                placeholder="Lecture d'ensemble des résultats"></textarea>
+                  </div>
+                  <div class="form-group">
+                      <label for="laboRapObs">Observations</label>
+                      <textarea class="form-control" id="laboRapObs" rows="2"
+                                placeholder="Remarques de manipulation, incidents, réserves"></textarea>
+                  </div>
+                  <div class="form-group mb-1">
+                      <label for="laboRapConcl">Conclusion</label>
+                      <textarea class="form-control" id="laboRapConcl" rows="2"
+                                placeholder="Conclusion portant sur l'ensemble du rapport"></textarea>
+                  </div>
+                  <small class="text-muted d-block">
+                      Ces trois champs sont <strong>facultatifs</strong> : leur absence
+                      n'empêche ni l'enregistrement ni la validation du rapport. La
+                      conclusion porte sur l'ensemble des examens, et non sur chaque
+                      ligne. Elle ne s'imprime que si elle contient une valeur.
+                  </small>
+              </div>
+              <div class="card-footer d-flex justify-content-end align-items-center"
+                   style="gap:.4rem; flex-wrap:nowrap; overflow-x:auto;">
+                  <button type="button" class="btn btn-outline-secondary" id="laboImprimer">
+                      <i class="fa fa-print"></i> Imprimer le compte rendu
+                  </button>
+                  <button type="button" class="btn btn-outline-primary" id="laboRapportEnregistrer">
+                      <i class="fa fa-save"></i> Enregistrer le rapport
+                  </button>
+                  <button type="button" class="btn btn-warning" id="laboEnregistrer">
+                      <i class="fa fa-save"></i> Enregistrer les résultats
+                  </button>
+                  <button type="button" class="btn btn-success" id="laboSoumettreRapport">
+                      <i class="fa fa-paper-plane"></i> Soumettre le rapport
+                  </button>
+                  {% if peut_valider %}
+                  <button type="button" class="btn btn-success" id="laboValiderRapport">
+                      <i class="fa fa-check"></i> Valider le rapport
+                  </button>
+                  <button type="button" class="btn btn-outline-danger" id="laboRefuserRapport"
+                          title="Retourner pour correction">
+                      <i class="fa fa-undo"></i> Retourner
+                  </button>
+                  {% endif %}
+              </div>
+          </div>
+      </div>
+      {% endif %}
+
+					<div class="box-body">
+<!--						<span style="color:red;font-size: 20px;" >Total :</span>-->
+<!--                        <span style="color:red;font-size: 20px;" id="txtotal">0</span>-->
+						{% comment %} <div class="table-responsive">
+						  <table id="example1" class="table table-bordered table-striped">
+							<thead style="background:gray">
+								<tr>
+									<th>#</th>
+									<th>Produit Id</th>
+									<th>Produit</th>
+									<th>Emb</th>
+									<th>Qte Stock</th>
+									<th>Qte cmd</th>
+									<th width="100">Qte Liv</th>
+									<th>Date</th>
+                                    <th>Patient</th>
+                                    <th>Location fournis.</th>
+								</tr>
+							</thead>
+							<tbody>
+
+								
+							</tbody>
+							<tfoot style="background:gray">
+								<tr>
+									<th>#</th>
+									<th>Produit Id</th>
+									<th>Produit</th>
+									<th>Emb</th>
+									<th>Qte Stock</th>
+									<th>Qte Cmd</th>
+									<th width="100">Qte Liv</th>
+									<th>Date</th>
+									<th>Patient</th>
+									<th>Location fournis.</th>
+								</tr>
+							</tfoot>
+						  </table>
+						</div> {% endcomment %}
+					</div>
+					<!-- /.box-body -->
+				  </div>
+					</div>
+					<!-- /.form group -->
+			 
+				</div>
+				<!-- /.box-body -->
+			  </div>
+			  </div>
+
+        </div>{% comment %}fin de l'onglet « Examens demandés »{% endcomment %}
+
+        {% comment %}ONGLET « PATIENTS EXAMINÉS » (tâche 74) — UN PATIENT PAR LIGNE.
+
+        Le regroupement est fait EN BASE (`values(...).annotate(...)`), et non
+        ici : un tableau qui répéterait « Patient A — NFS », « Patient A —
+        Glycémie » noierait l'information, alors que la question posée est
+        « qui a-t-on déjà examiné ? ». « Voir les examens » ouvre ses examens
+        terminés, et « Voir » en ouvre le détail — en LECTURE SEULE.{% endcomment %}
+        <div id="panePatients" style="display:none;">
+            <div class="box">
+                <div class="box-body">
+                    <h5 class="mb-3">
+                        Patients examinés
+                        <small class="text-muted">— examens terminés de la famille {{ famille }}</small>
+                    </h5>
+
+                    {% if patients_examines %}
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-striped" id="tablePatients">
+                            <thead class="bg-primary text-white">
+                                <tr>
+                                    <th>Patient</th>
+                                    <th style="width:140px">Examens terminés</th>
+                                    <th style="width:180px">Dernier examen</th>
+                                    <th style="width:200px"></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for p in patients_examines %}
+                                <tr>
+                                    <td>{{ p.patient__nom }}</td>
+                                    <td class="text-center">{{ p.nb }}</td>
+                                    <td>{{ p.dernier|date:"d/m/Y H:i" }}</td>
+                                    <td>
+                                        <button type="button"
+                                                class="btn btn-sm btn-info btn-examens-patient"
+                                                data-patient="{{ p.patient_id }}"
+                                                data-nom="{{ p.patient__nom }}">
+                                            <i class="fa fa-list"></i> Voir les examens
+                                        </button>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <div class="alert alert-light border mb-0">
+                        Aucun patient n'a encore d'examen terminé pour ce poste.
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% comment %}Les examens TERMINÉS d'un patient (endpoint `labo_examens_patient`,
+            borné au poste comme partout ailleurs).{% endcomment %}
+            <div class="modal fade" id="modalExamensPatient" tabindex="-1" role="dialog" aria-hidden="true">
+                <div class="modal-dialog modal-xl" role="document">
+                    <div class="modal-content">
+                        <div class="modal-header bg-info text-white">
+                            <h5 class="modal-title">
+                                <i class="fa fa-list"></i> Examens réalisés —
+                                <span id="patientExamNom">—</span>
+                            </h5>
+                            <button type="button" class="close text-white" data-dismiss="modal"
+                                    data-bs-dismiss="modal" aria-label="Fermer">
+                                <span aria-hidden="true">&times;</span>
+                            </button>
+                        </div>
+                        <div class="modal-body" id="patientExamBody">
+                            <p class="text-muted">Chargement…</p>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" data-dismiss="modal"
+                                    data-bs-dismiss="modal">Fermer</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+			</div>
+
+
+
+{% comment %}TÂCHE 71 — MODALE DE SAISIE DES RÉSULTATS.
+
+Elle remplace les deux `<input type="text">` qui tenaient lieu de champs dans
+chaque ligne : un compte rendu ne s'écrit pas dans trente caractères, et
+l'interprétation n'avait même pas de champ.
+
+Le BROUILLON est celui du projet (tâche 63, `static/js/brouillon_modal.js`) :
+aucun mécanisme nouveau. `data-draft-contexte="#laboExamId"` attache le brouillon
+à L'EXAMEN OUVERT — la saisie d'un examen ne peut donc pas s'afficher sur un
+autre. Le fichier, lui, n'est pas mis en brouillon : un `<input type="file">` ne
+se restaure pas depuis le navigateur (raison de sécurité), et la tâche le prévoit
+(« lorsque techniquement possible »).
+
+Le commentaire du médecin est un `<div>` et non un champ : il vient de
+`ExamEffectuez.comment`, il n'appartient pas au laboratoire, et rien ici ne peut
+le modifier.{% endcomment %}
+<div class="modal fade" id="modalHistoriqueValidation" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-secondary text-white">
+                <h5 class="modal-title"><i class="fa fa-history"></i> Historique de validation</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"
+                        data-bs-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body" id="laboHistoriqueBody">
+                <p class="text-muted mb-0">Chargement…</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal"
+                        data-bs-dismiss="modal">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="modalSaisirResultat" tabindex="-1" role="dialog" aria-hidden="true"
+     data-draft="labo-resultat"
+     data-draft-contexte="#laboExamId"
+     data-draft-url="{% url 'centremedical:labo' %}">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="fa fa-flask"></i> Saisir les résultats</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"
+                        data-bs-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="laboExamId">
+                <div id="laboMsg" class="d-none"></div>
+
+                <div class="card bg-light mb-3">
+                    <div class="card-body py-2">
+                        <div class="row">
+                            <div class="col-md-6 mb-1"><strong>Patient :</strong> <span id="laboInfoPatient">—</span></div>
+                            <div class="col-md-6 mb-1"><strong>Examen :</strong> <span id="laboInfoExamen">—</span></div>
+                            {% comment %}QUI A DEMANDÉ (médecin prescripteur) : le
+                            laboratoire doit pouvoir le nommer sans quitter sa
+                            fenêtre — c'est à lui qu'il s'adresse si la demande
+                            manque de précision.{% endcomment %}
+                            <div class="col-md-6 mb-1"><strong>Médecin demandeur :</strong> <span id="laboInfoMedecin">—</span></div>
+                            <div class="col-md-6 mb-1"><strong>Origine :</strong> <span id="laboInfoOrigine">—</span></div>
+                            <div class="col-md-6 mb-1"><strong>Demandé le :</strong> <span id="laboInfoDate">—</span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>Commentaire du médecin</label>
+                    <div class="border rounded bg-white p-2" id="laboInfoComment"
+                         style="min-height:38px; white-space:pre-wrap;">—</div>
+                    <small class="text-muted">Lecture seule — il appartient au médecin prescripteur.</small>
+                </div>
+
+                <div class="form-group">
+                    <label for="laboResultat">Résultats</label>
+                    <textarea class="form-control" id="laboResultat" name="resultat" rows="8"
+                              placeholder="Compte rendu, valeurs mesurées, observations…"></textarea>
+                </div>
+                {% comment %}INTERPRÉTATION — MASQUÉE, MAIS TOUJOURS TRANSMISE (tâche 78).
+
+                Le champ n'est plus proposé à la saisie. Il reste en BASE et
+                continue d'être envoyé : un `<input type="hidden">` de MÊME `id`
+                porte la valeur déjà enregistrée, que le script remplit à
+                l'ouverture. Sans cela, le formulaire n'enverrait plus
+                `interpretation[]` et le serveur ÉCRASERAIT l'interprétation
+                existante par du vide — une perte de donnée silencieuse.{% endcomment %}
+                <input type="hidden" id="laboInterpretation" value="">
+
+                {% if famille == 'IMAGERIE' %}
+                {% comment %}La pièce jointe n'a de sens qu'à l'imagerie : un examen de
+                laboratoire rend des valeurs, une imagerie rend une image ou un
+                compte rendu scanné.{% endcomment %}
+                <div class="form-group">
+                    <label for="laboFichier">Ajouter une image / un fichier</label>
+                    <input type="file" class="form-control-file" id="laboFichier" name="fichier">
+                    <div id="laboFichierBloc" class="d-none mt-1">
+                        <a href="#" id="laboFichierLien" target="_blank" rel="noopener">
+                            <i class="fa fa-paperclip"></i> Pièce jointe déjà enregistrée
+                        </a>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            <div class="modal-footer d-flex justify-content-end align-items-center"
+                 style="gap:.4rem; flex-wrap:nowrap; overflow-x:auto;">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal"
+                        data-bs-dismiss="modal">Fermer</button>
+                <button type="button" class="btn btn-warning" id="laboBtnEnregistrer">
+                    <i class="fa fa-save"></i> Enregistrer le résultat
+                </button>
+                <button type="button" class="btn btn-success" id="laboBtnSoumettre">
+                    <i class="fa fa-paper-plane"></i> Soumettre
+                </button>
+                {% if peut_valider %}
+                <button type="button" class="btn btn-success" id="laboBtnValider">
+                    <i class="fa fa-check"></i> Valider
+                </button>
+                <button type="button" class="btn btn-outline-danger" id="laboBtnRefuser">
+                    <i class="fa fa-undo"></i> Retourner
+                </button>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+ {% endblock %}
+
+ {% block script %}
+
+            {% comment %} <script src="{% static 'assets/vendor_components/bootstrap-select/dist/js/bootstrap-select.js' %}"></script>
+            <script src="{% static 'assets/vendor_components/select2/dist/js/select2.full.js' %}"></script>
+            <script src="{% static 'assets/vendor_components/datatable/datatables.min.js' %}"></script> {% endcomment %}
+            <script src="{% static 'assets/vendor_components/bootstrap-select/dist/js/bootstrap-select.js' %}"></script>
+
+            	 <script>
+                 var idpro=0;
+                 var LABO_PEUT_VALIDER = {% if peut_valider %}true{% else %}false{% endif %};
+            $(document).ready(function() {
+              affiche()
+            initSelect2();
+               $('#besoins').change(function (e) {
+                var val = $(this).find(' option:selected').attr('id')
+                $('#patient').val(val)
+
+                   affiche()
+                   // LE PANNEAU GROUPÉ SUIT LA MÊME SÉLECTION (tâche 107, §1.C) :
+                   // les deux écrans lisent la prescription choisie dans la même
+                   // liste, et aucun des deux ne travaille sur une autre.
+                   laboCharger()
+                });
+
+
+                $('#example1').DataTable();
+
+              // ── TÂCHE 71 : LA SAISIE SE FAIT DANS UNE MODALE ────────────
+              //
+              // La ligne n'a plus de champ texte : un <input type="text"> ne
+              // permet pas d'écrire un compte rendu, et l'interprétation n'avait
+              // aucun champ. Le bouton « Saisir les résultats » ouvre la modale,
+              // et c'est ELLE qui poste — vers le MÊME endpoint que l'ancien
+              // formulaire, avec les MÊMES listes parallèles, donc exactement la
+              // même logique métier (statut, validation, résultat).
+              //
+              // Le gestionnaire est DÉLÉGUÉ au document : DataTables recrée ses
+              // lignes à chaque `draw`, et un gestionnaire posé en direct
+              // mourrait avec la ligne qu'il vient de remplacer.
+              $(document).on('click', '.btn-saisir-resultat', function () {
+                  var d = $('#dataTable').DataTable().row($(this).closest('tr')).data() || {};
+                  window.__laboExam = d;
+                  $('#laboExamId').val(d.id || '');
+                  $('#laboInfoPatient').text(d.patient || '—');
+                  $('#laboInfoExamen').text(d.nom_examen || '—');
+                  $('#laboInfoMedecin').text(d.medecin || '—');
+                  var origine = (d.passage ? 'Venue du ' + d.passage : '');
+                  if (d.etape) { origine += (origine ? ' — ' : '') + d.etape; }
+                  $('#laboInfoOrigine').text(origine || '—');
+                  $('#laboInfoDate').text(d.demande_le || '—');
+                  $('#laboInfoComment').text(d.com || 'Aucun commentaire du médecin.');
+                  $('#laboResultat').val(d.resultat || '');
+                  $('#laboInterpretation').val(d.interpretation || '');
+                  if (d.fichier) {
+                      $('#laboFichierBloc').removeClass('d-none');
+                      $('#laboFichierLien').attr('href', d.fichier);
+                  } else {
+                      $('#laboFichierBloc').addClass('d-none');
+                  }
+                  $('#laboFichier').val('');
+                  $('#laboMsg').addClass('d-none').empty();
+                  $('#modalSaisirResultat').modal('show');
+              });
+
+              // Le message d'erreur reste DANS la modale : la fermer ferait
+              // perdre la saisie, ce que la tâche interdit explicitement.
+              function laboMsgErr(txt) {
+                  var $a = $('<div class="alert alert-danger mb-0"></div>').text(txt);
+                  $('#laboMsg').removeClass('d-none').empty().append($a);
+              }
+
+              function laboEnvoyer(action, $btn) {
+                  var id = $('#laboExamId').val();
+                  if (!id) { return; }
+                  var fd = new FormData();
+                  fd.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+                  // Le CODE de la prescription est celui de la file ouverte :
+                  // l'endpoint le range dans `ResultatPatient.code`.
+                  fd.append('scriptCode', $('#besoins').val() || '');
+                  fd.append('action', action);
+                  fd.append('examen[]', id);
+                  fd.append('resultat[]', $('#laboResultat').val() || '');
+                  fd.append('interpretation[]', $('#laboInterpretation').val() || '');
+                  var f = $('#laboFichier')[0];
+                  if (f && f.files && f.files.length) { fd.append('fichier', f.files[0]); }
+
+                  $btn.prop('disabled', true);
+                  $.ajax({
+                      url: '{% url "centremedical:labo" %}',
+                      type: 'POST',
+                      data: fd,
+                      processData: false,
+                      contentType: false,
+                      success: function (data) {
+                          $btn.prop('disabled', false);
+                          if (data && data.ok) {
+                              // SUCCÈS : le texte est en base, le brouillon a rempli
+                              // son office. Purge AVANT la fermeture — sinon le
+                              // vidage de `hide.bs.modal` le réécrirait.
+                              if (window.Brouillon) { window.Brouillon.oublier('#modalSaisirResultat'); }
+                              $('#modalSaisirResultat').modal('hide');
+                              var titre = data.statut === 'VALIDE' ? 'Validé !'
+                                        : data.statut === 'SOUMIS' ? 'Soumis !'
+                                        : data.statut === 'REALISE' ? 'Réalisé !'
+                                        : 'Enregistré';
+                              swal(titre, data.message || "L'opération est effectuée.", 'success');
+                              setTimeout(function () { location.reload(); }, 900);
+                          } else {
+                              laboMsgErr((data && (data.error || data.message)) || "L'opération a échoué.");
+                          }
+                      },
+                      error: function (xhr) {
+                          $btn.prop('disabled', false);
+                          laboMsgErr((xhr.responseJSON && xhr.responseJSON.error)
+                                     || "L'opération a échoué. La saisie est conservée.");
+                      }
+                  });
+              }
+              $(document).on('click', '#laboBtnEnregistrer', function () {
+                  laboEnvoyer('enregistrer', $(this));
+              });
+              $(document).on('click', '#laboBtnSoumettre', function () {
+                  laboEnvoyer('soumettre', $(this));
+              });
+              $(document).on('click', '#laboBtnValider', function () {
+                  laboEnvoyer('valider', $(this));
+              });
+              $(document).on('click', '.labo-historique', function (e) {
+                  e.preventDefault();
+                  var id = $(this).data('examen');
+                  $('#laboHistoriqueBody').html('<p class="text-muted mb-0">Chargement…</p>');
+                  $('#modalHistoriqueValidation').modal('show');
+                  $.getJSON('{% url "centremedical:labo_historique_validation" %}',
+                            {examen_id: id}, function (d) {
+                      if (d.error) {
+                          $('#laboHistoriqueBody').html(
+                              $('<div class="alert alert-danger mb-0"></div>').text(d.error));
+                          return;
+                      }
+                      var lignes = d.data || [];
+                      if (!lignes.length) {
+                          $('#laboHistoriqueBody').html(
+                              '<p class="text-muted mb-0">Aucun historique.</p>');
+                          return;
+                      }
+                      var h = '<div class="table-responsive"><table class="table table-sm table-bordered mb-0">'
+                            + '<thead class="thead-light"><tr><th>Date</th><th>Action</th>'
+                            + '<th>Avant</th><th>Après</th><th>Utilisateur</th>'
+                            + '<th>Commentaire</th></tr></thead><tbody>';
+                      $.each(lignes, function (i, x) {
+                          h += '<tr><td>' + laboEsc(x.date) + '</td><td>'
+                             + laboEsc(x.action) + '</td><td>' + laboEsc(x.ancien)
+                             + '</td><td>' + laboEsc(x.nouveau) + '</td><td>'
+                             + laboEsc(x.user) + '</td><td>' + laboEsc(x.commentaire)
+                             + '</td></tr>';
+                      });
+                      h += '</tbody></table></div>';
+                      $('#laboHistoriqueBody').html(h);
+                  }).fail(function () {
+                      $('#laboHistoriqueBody').html(
+                          '<div class="alert alert-danger mb-0">Historique illisible.</div>');
+                  });
+              });
+
+              $(document).on('click', '#laboBtnRefuser', function () {
+                  var id = $('#laboExamId').val();
+                  if (!id) { return; }
+                  var motif = prompt('Motif du retour pour correction (obligatoire) :');
+                  if (!motif || !motif.trim()) { return; }
+                  var fd = new FormData();
+                  fd.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+                  fd.append('scriptCode', $('#besoins').val() || '');
+                  fd.append('action', 'refuser');
+                  fd.append('examen[]', id);
+                  fd.append('motif_refus', motif.trim());
+                  $.ajax({
+                      url: '{% url "centremedical:labo" %}',
+                      type: 'POST', data: fd, processData: false,
+                      contentType: false,
+                      success: function (data) {
+                          if (data && data.ok) {
+                              $('#modalSaisirResultat').modal('hide');
+                              swal('Retourné', data.message || 'Résultat retourné pour correction.', 'success');
+                              setTimeout(function () { location.reload(); }, 800);
+                          } else {
+                              laboMsgErr((data && (data.error || data.message)) || "L'opération a échoué.");
+                          }
+                      },
+                      error: function (xhr) {
+                          laboMsgErr((xhr.responseJSON && xhr.responseJSON.error)
+                                     || "L'opération a échoué.");
+                      }
+                  });
+              });
+
+              // ONGLETS DU POSTE (tâche 74) : « Examens demandés » et « Patients
+              // examinés » sont deux lectures du MÊME circuit — on échange les
+              // panneaux, sans recharger la page.
+              $(document).on('click', '#ongletDemandes, #ongletPatients', function (e) {
+                  e.preventDefault();
+                  var surPatients = this.id === 'ongletPatients';
+                  $('#ongletDemandes, #ongletPatients').removeClass('active');
+                  $(this).addClass('active');
+                  $('#paneDemandes').toggle(!surPatients);
+                  $('#panePatients').toggle(surPatients);
+              });
+
+              // LES EXAMENS TERMINÉS D'UN PATIENT. Le statut et la famille sont
+              // bornés par le SERVEUR : l'écran ne filtre rien lui-même.
+              $(document).on('click', '.btn-examens-patient', function () {
+                  var pid = $(this).data('patient');
+                  $('#patientExamNom').text($(this).data('nom') || '—');
+                  $('#patientExamBody').html('<p class="text-muted">Chargement…</p>');
+                  $('#modalExamensPatient').modal('show');
+
+                  $.getJSON('{% url "centremedical:labo_examens_patient" %}',
+                            {patient_id: pid}, function (d) {
+                      if (d.error) {
+                          $('#patientExamBody').empty().append(
+                              $('<div class="alert alert-danger mb-0"></div>').text(d.error));
+                          return;
+                      }
+                      var lignes = d.data || [];
+                      if (!lignes.length) {
+                          $('#patientExamBody').html(
+                              '<div class="alert alert-light border mb-0">'
+                              + 'Aucun examen terminé pour ce patient.</div>');
+                          return;
+                      }
+                      // Les lignes sont conservées telles quelles : « Voir » les
+                      // repasse à la fenêtre de détail PARTAGÉE.
+                      window.__examensPatient = lignes;
+                      var h = '<div class="table-responsive"><table class="table table-sm table-bordered mb-0">'
+                            + '<thead class="thead-light"><tr><th>Examen</th><th>Date</th>'
+                            + '<th>Statut</th><th>Résultat</th><th style="width:90px"></th>'
+                            + '</tr></thead><tbody>';
+                      $.each(lignes, function (i) {
+                          h += '<tr><td></td><td></td><td></td><td></td>'
+                             + '<td class="text-right">'
+                             + '<button type="button" class="btn btn-sm btn-outline-info btn-voir-examen"'
+                             + ' data-index="' + i + '"><i class="fa fa-eye"></i> Voir</button>'
+                             + '</td></tr>';
+                      });
+                      h += '</tbody></table></div>';
+                      $('#patientExamBody').html(h);
+                      // Les valeurs viennent de la BASE : posées par `.text()`,
+                      // qui échappe, et non concaténées dans du HTML.
+                      $('#patientExamBody tbody tr').each(function (i) {
+                          var x = lignes[i] || {};
+                          var $t = $(this).children('td');
+                          $t.eq(0).text(x.nom_examen || '—');
+                          $t.eq(1).text(x.demande_le || '—');
+                          $t.eq(2).empty().append($('<span class="badge badge-success"></span>')
+                                                  .text(x.statut_libelle || ''));
+                          $t.eq(3).text(x.resultat || 'En attente');
+                      });
+                  }).fail(function () {
+                      $('#patientExamBody').html('<div class="alert alert-danger mb-0">'
+                          + "Les examens n'ont pas pu être chargés.</div>");
+                  });
+              });
+
+              // « Voir » un examen terminé : la fenêtre de détail PARTAGÉE, en
+              // LECTURE SEULE — la même que celle du médecin.
+              $(document).on('click', '.btn-voir-examen', function () {
+                  var lignes = window.__examensPatient || [];
+                  var x = lignes[$(this).data('index')];
+                  if (x) { window.ouvrirDetailExamen(x); }
+              });
+
+            /*
+              $(document).on("change", ".qte", function () {
+
+                    var idcode=$(this).closest('tr').find('.idcode').text()
+                    var qte=$(this).closest('tr').find('.qte').val()
+				    $.ajax({
+                        url: '{% url 'gestionstock:etatbesoin2' %}',
+                        type: 'POST',
+                         data:{
+                        'csrfmiddlewaretoken': '{{ csrf_token }}',
+                        'idcode': idcode,
+                        'qte': qte
+                    },
+                        async: false,
+                        success: function (data) {
+
+
+                        },error:function (data) {
+
+                            }
+                        });
+
+				});
+            */
+    });
+
+    // ═══════════════════════════════════════════════════════════════════════
+    // PANNEAU DU LABORATOIRE (tâche 107, §1.C)
+    // ═══════════════════════════════════════════════════════════════════════
+    //
+    // TOUT CE BLOC EST INERTE À L'IMAGERIE : `#laboPane` n'est pas rendu par le
+    // gabarit pour cette famille, et chaque fonction sort immédiatement si le
+    // panneau est absent. Aucun `if` de famille n'est donc nécessaire dans les
+    // gestionnaires — l'absence du panneau suffit, et elle est décidée par le
+    // SERVEUR, pas par le navigateur.
+
+    var LABO_LIBELLES_MOTIF = {
+        '': '— Résultat fourni —'
+        {% for code, libelle in motifs_non_realise %}
+        ,'{{ code }}': '{{ libelle|escapejs }}'
+        {% endfor %}
+    };
+
+    function laboEsc(t) {
+        return String(t == null ? '' : t)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function laboMsgBox(txt, type) {
+        var $z = $('#laboMsg');
+        if (!txt) { $z.addClass('d-none').empty(); return; }
+        $z.removeClass('d-none').empty().append(
+            $('<div></div>').addClass('alert alert-' + (type || 'danger') + ' py-2 mb-2')
+                            .text(txt));
+    }
+
+    function laboCode() { return $('#besoins').val() || ''; }
+
+    // L'OPTION DE MOTIF D'UNE LIGNE. La liste vient du RÉFÉRENTIEL
+    // (`MOTIFS_NON_REALISE`), rendu par la vue — aucune valeur n'est écrite en
+    // dur ici, et le serveur refuse de toute façon un code qu'il ne connaît pas.
+    function laboOptionsMotif(choisi) {
+        var h = '';
+        $.each(LABO_LIBELLES_MOTIF, function (code, libelle) {
+            h += '<option value="' + laboEsc(code) + '"'
+               + (String(code) === String(choisi) ? ' selected' : '') + '>'
+               + laboEsc(libelle) + '</option>';
+        });
+        return h;
+    }
+
+    // LES EXAMENS, GROUPÉS PAR TYPE (§1.C). Le regroupement se fait ICI, sur le
+    // `type_demande_id` que le serveur attache à chaque demande : il n'est pas
+    // recalculé depuis le catalogue, si bien qu'un examen reclassé au
+    // référentiel continue de s'afficher sous le type qui a été PRESCRIT.
+    function laboAfficherGroupes(d) {
+        var lignes = d.data || [];
+        if (!lignes.length) {
+            $('#laboGroupes').html('<div class="alert alert-light border mb-0">'
+                + 'Aucun examen à afficher pour cette prescription.</div>');
+            $('#laboResume').text('');
+            return;
+        }
+
+        var ordre = [], groupes = {};
+        $.each(lignes, function (i, x) {
+            var cle = String(x.type_demande_id || '');
+            if (!groupes[cle]) {
+                // LA CATÉGORIE DU TYPE (tâche 108, §1) accompagne le libellé du
+                // groupe, comme sur le compte rendu : le technicien travaille la
+                // même classification qu'il imprimera, et deux types homonymes
+                // de deux catégories restent discernables.
+                groupes[cle] = {libelle: x.type_libelle || 'Examens sans type',
+                                categorie: x.type_categorie || '',
+                                lignes: []};
+                ordre.push(cle);
+            }
+            groupes[cle].lignes.push(x);
+        });
+
+        var h = '';
+        $.each(ordre, function (i, cle) {
+            var g = groupes[cle];
+            h += '<div class="card mb-3"><div class="card-header bg-light py-2">'
+               + '<strong>' + laboEsc(g.libelle) + '</strong>';
+            if (g.categorie) {
+                h += ' <span class="badge badge-secondary">'
+                   + laboEsc(g.categorie) + '</span>';
+            }
+
+            // LES INFORMATIONS DE LA DEMANDE (§1.C) : « consulter les
+            // informations Clinique et But associées à la demande ». Elles sont
+            // portées par les lignes du groupe — toutes identiques, puisque le
+            // modal les a saisies une fois pour le type. On affiche donc la
+            // première non vide, sans les répéter sur chaque ligne.
+            var comment = '', but = '';
+            $.each(g.lignes, function (j, y) {
+                if (!comment && y.com) { comment = y.com; }
+                if (!but && y.but) { but = y.but; }
+            });
+            if (comment) {
+                h += '<div class="small text-muted font-weight-normal">Clinique : '
+                   + laboEsc(comment) + '</div>';
+            }
+            if (but) {
+                h += '<div class="small text-muted font-weight-normal">But : '
+                   + laboEsc(but) + '</div>';
+            }
+            h += '</div><div class="card-body p-0"><div class="table-responsive">'
+               + '<table class="table table-sm table-bordered mb-0">'
+               + '<thead class="thead-light"><tr>'
+               + '<th style="width:26%">Examen</th>'
+               + '<th>Résultat</th>'
+               + '<th style="width:18%">Plage de référence</th>'
+               + '<th style="width:18%">Non réalisé</th>'
+               + '<th style="width:70px"></th>'
+               + '</tr></thead><tbody>';
+
+            $.each(g.lignes, function (j, x) {
+                // LE STATUT EST RAPPELÉ, mais il n'est plus modifiable ligne à
+                // ligne : c'est la validation du RAPPORT qui fait passer
+                // l'ensemble à « Réalisé » (§2.C). Le badge dit donc où en est
+                // la ligne, il ne l'actionne pas.
+                var cls = x.statut === 'REALISE' ? 'badge-success'
+                        : x.statut === 'EN_COURS' ? 'badge-warning' : 'badge-secondary';
+                var valCls = x.validation_statut === 'VALIDE' ? 'badge-success'
+                        : x.validation_statut === 'SOUMIS' ? 'badge-info'
+                        : x.validation_statut === 'REFUSE' ? 'badge-danger' : 'badge-light';
+                var verrou = (x.verrouille && !LABO_PEUT_VALIDER) ? ' readonly' : '';
+                h += '<tr data-examen="' + laboEsc(x.id) + '">'
+                   + '<td>' + laboEsc(x.nom_examen)
+                   + '<div class="small"><span class="badge ' + cls + '">'
+                   + laboEsc(x.statut_libelle) + '</span> '
+                   + '<span class="badge ' + valCls + '">'
+                   + laboEsc(x.validation_libelle) + '</span>'
+                   + (x.motif_refus
+                      ? '<div class="text-danger">' + laboEsc(x.motif_refus) + '</div>'
+                      : '')
+                   + '</div></td>'
+                   + '<td><textarea class="form-control form-control-sm labo-res" '
+                   + verrou + ' rows="2" placeholder="Valeur mesurée, compte rendu…">'
+                   + laboEsc(x.resultat) + '</textarea>'
+                   // L'INTERPRÉTATION PAR EXAMEN est CONSERVÉE (§3.C) : elle
+                   // existe en base depuis la tâche 71, et la tâche demande de ne
+                   // pas la perdre. Elle voyage donc avec la ligne, en champ
+                   // caché, exactement comme dans la fenêtre d'imagerie.
+                   + '<input type="hidden" class="labo-interp" value="'
+                   + laboEsc(x.interpretation) + '"></td>'
+                   // LA PLAGE DE RÉFÉRENCE (§1.C) : `Examens.val_normal`, lu au
+                   // catalogue et affiché TEL QUEL — la tâche précise de ne pas
+                   // le renommer. Vide quand l'examen n'en a pas.
+                   + '<td class="small text-muted">' + laboEsc(x.val_normal || '')
+                   + '</td>'
+                   // MOTIF DE NON-RÉALISATION (§1.C) : « si un examen ne peut pas
+                   // être réalisé, le technicien doit pouvoir lui attribuer un
+                   // statut explicite ». Un menu du référentiel, et une précision
+                   // libre — le serveur refuse tout code hors liste.
+                   + '<td><select class="form-control form-control-sm labo-motif"'
+                   + (verrou ? ' disabled' : '') + '>'
+                   + laboOptionsMotif(x.motif_non_realise || '') + '</select>'
+                   + '<input type="text" class="form-control form-control-sm mt-1 labo-precision" '
+                   + 'maxlength="200" placeholder="Précision (facultative)" value="'
+                   + laboEsc(x.precision_non_realise) + '"></td>'
+                   + '<td class="text-center">'
+                   + (x.complet
+                      ? '<span class="text-success" title="Résultat ou motif renseigné">'
+                        + '<i class="fa fa-check-circle"></i></span>'
+                      : '<span class="text-danger" title="Ni résultat ni motif">'
+                        + '<i class="fa fa-exclamation-circle"></i></span>')
+                   + (x.validation_statut !== 'BROUILLON'
+                      ? ' <button type="button" class="btn btn-link btn-sm p-0 labo-historique"'
+                        + ' data-examen="' + laboEsc(x.id) + '" title="Historique de validation">'
+                        + '<i class="fa fa-history"></i></button>'
+                      : '')
+                   + '</td></tr>';
+            });
+            h += '</tbody></table></div></div></div>';
+        });
+        $('#laboGroupes').html(h);
+        laboMajResume(d);
+    }
+
+    // LE RÉSUMÉ : ce qui reste à compléter, et le prix de la prescription.
+    function laboMajResume(d) {
+        var lignes = (d && d.data) || [];
+        var manquants = $.grep(lignes, function (x) { return !x.complet; });
+        var texte = lignes.length + ' examen(s)';
+        if (d && d.prix_total !== undefined && parseFloat(d.prix_total) > 0) {
+            texte += ' — prix : ' + laboEsc(d.prix_total) + ' $';
+        }
+        if (manquants.length) {
+            texte += ' — ' + manquants.length + ' incomplet(s)';
+            $('#laboResume').removeClass('text-muted').addClass('text-danger').text(texte);
+        } else {
+            texte += ' — tous complets';
+            $('#laboResume').removeClass('text-danger').addClass('text-muted').text(texte);
+        }
+    }
+
+    function laboCharger() {
+        if (!$('#laboPane').length) { return; }
+        var code = laboCode();
+        if (!code) {
+            $('#laboGroupes').html('<div class="alert alert-light border mb-0">'
+                + 'Choisissez une prescription dans la liste ci-dessus.</div>');
+            $('#laboResume').text('');
+            return;
+        }
+        $('#laboGroupes').html('<p class="text-muted mb-0">Chargement…</p>');
+        $.getJSON('{% url "centremedical:getlabo" %}',
+                  {examen: code, famille: '{{ famille }}'}, function (d) {
+            if (d.error) { laboMsgBox(d.error); return; }
+            laboAfficherGroupes(d);
+            var r = d.rapport || {};
+            $('#laboRapInterp').val(r.interpretation || '');
+            $('#laboRapObs').val(r.observations || '');
+            $('#laboRapConcl').val(r.conclusion || '');
+            // LA CATÉGORIE DE LA DEMANDE (tâche 111) — AFFICHÉE, JAMAIS SAISIE.
+            // Elle est masquée quand la demande n'en porte pas : les demandes
+            // antérieures à cette tâche n'en ont pas, et un badge « — » laisserait
+            // croire à une catégorie vide plutôt qu'à son absence.
+            var $cat = $('#laboCategorieDemande');
+            if(r.categorie_demande){
+                $cat.text('Catégorie : ' + r.categorie_demande).removeClass('d-none');
+            } else {
+                $cat.addClass('d-none').empty();
+            }
+        }).fail(function () {
+            $('#laboGroupes').html('<div class="alert alert-danger mb-0">'
+                + "Les examens n'ont pas pu être chargés.</div>");
+        });
+    }
+
+    // LES LIGNES POSTÉES, dans l'ordre du DOM. Les quatre listes sont
+    // PARALLÈLES et lues par INDEX côté serveur — c'est le contrat existant de
+    // `Labo`, conservé tel quel.
+    function laboPoster(action, $btn, suite, extra) {
+        if (!$('#laboPane').length) { return; }
+        var code = laboCode();
+        if (!code) { laboMsgBox("Choisissez d'abord une prescription."); return; }
+
+        var fd = new FormData();
+        fd.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+        fd.append('scriptCode', code);
+        fd.append('action', action);
+        if (extra) { $.each(extra, function (k, v) { fd.append(k, v); }); }
+        fd.append('patient', $('#patient').val() || '');
+        $('#laboGroupes tbody tr[data-examen]').each(function () {
+            var $t = $(this);
+            fd.append('examen[]', $t.data('examen'));
+            fd.append('resultat[]', $t.find('.labo-res').val() || '');
+            fd.append('interpretation[]', $t.find('.labo-interp').val() || '');
+            fd.append('motif[]', $t.find('.labo-motif').val() || '');
+            fd.append('precision[]', $t.find('.labo-precision').val() || '');
+        });
+        // LES TROIS CHAMPS DU RAPPORT voyagent avec CHAQUE envoi : enregistrer
+        // un résultat ne doit pas effacer un rapport déjà rédigé.
+        fd.append('rapport_interpretation', $('#laboRapInterp').val() || '');
+        fd.append('rapport_observations', $('#laboRapObs').val() || '');
+        fd.append('rapport_conclusion', $('#laboRapConcl').val() || '');
+
+        $btn.prop('disabled', true);
+        $.ajax({
+            url: '{% url "centremedical:labo" %}',
+            type: 'POST',
+            data: fd,
+            processData: false,
+            contentType: false,
+            success: function (data) {
+                $btn.prop('disabled', false);
+                if (data && data.ok) {
+                    // LES LISTES SONT REMPLACÉES PAR DES VALEURS VIDES tant que
+                    // le champ n'est pas rendu : un examen absent de l'écran ne
+                    // doit pas être réécrit par un envoi partiel.
+                    laboMsgBox(data.message || "L'opération est effectuée.", 'success');
+                    if (suite) { suite(); }
+                    laboCharger();
+                } else {
+                    laboMsgBox((data && (data.error || data.message)) || "L'opération a échoué.");
+                }
+            },
+            error: function (xhr) {
+                $btn.prop('disabled', false);
+                laboMsgBox((xhr.responseJSON && xhr.responseJSON.error)
+                           || "L'opération a échoué. La saisie est conservée.");
+            }
+        });
+    }
+
+    $(document).on('click', '#laboEnregistrer', function () {
+        // UN RÉSULTAT NON VIDE EFFACE LE MOTIF, et c'est voulu : le serveur
+        // applique la même règle. On prévient AVANT l'envoi, plutôt que de
+        // laisser le technicien découvrir après coup que son motif a disparu.
+        var conflit = 0;
+        $('#laboGroupes tbody tr[data-examen]').each(function () {
+            var $t = $(this);
+            if (($t.find('.labo-res').val() || '').trim()
+                && $t.find('.labo-motif').val()) { conflit++; }
+        });
+        if (conflit) {
+            laboMsgBox("Sur " + conflit + " ligne(s), un motif est choisi alors qu'un "
+                       + "résultat est saisi. Le résultat l'emporte et le motif sera "
+                       + "effacé — retirez l'un ou l'autre si ce n'est pas voulu.",
+                       'warning');
+        }
+        laboPoster('enregistrer', $(this));
+    });
+
+    // ENREGISTRER LE RAPPORT SEUL (§3.C) : les trois champs sont facultatifs, et
+    // les écrire ne touche NI les résultats NI les statuts. C'est ce qui permet
+    // de rédiger la conclusion en plusieurs fois.
+    $(document).on('click', '#laboRapportEnregistrer', function () {
+        laboPoster('rapport', $(this));
+    });
+
+    // SOUMETTRE LE RAPPORT — geste du laborantin, même contrôle de complétude
+    // que la validation. Il rend les examens REALISE + SOUMIS, donc visibles
+    // dans « À valider ».
+    $(document).on('click', '#laboSoumettreRapport', function () {
+        var manquants = [];
+        $('#laboGroupes tbody tr[data-examen]').each(function () {
+            var $t = $(this);
+            var res = ($t.find('.labo-res').val() || '').trim();
+            var motif = $t.find('.labo-motif').val() || '';
+            if (!res && !motif) { manquants.push($t.find('td').eq(0).text().trim()); }
+        });
+        if (manquants.length) {
+            laboMsgBox("Soumission impossible : " + manquants.length
+                       + " examen(s) sans résultat ni motif — "
+                       + manquants.join(', ') + '.');
+            return;
+        }
+        laboPoster('soumettre_rapport', $(this), function () {
+            swal('Rapport soumis !', 'Les résultats sont en attente de validation.',
+                 'success');
+        });
+    });
+
+    // VALIDER LE RAPPORT (§1.C et §2.C). Le serveur exige un résultat ou un
+    // motif sur CHAQUE examen ; on l'annonce AVANT, avec les noms, plutôt que de
+    // laisser le refus arriver après le clic.
+    $(document).on('click', '#laboValiderRapport', function () {
+        var manquants = [];
+        $('#laboGroupes tbody tr[data-examen]').each(function () {
+            var $t = $(this);
+            var res = ($t.find('.labo-res').val() || '').trim();
+            var motif = $t.find('.labo-motif').val() || '';
+            if (!res && !motif) { manquants.push($t.find('td').eq(0).text().trim()); }
+        });
+        if (manquants.length) {
+            laboMsgBox("Validation impossible : " + manquants.length
+                       + " examen(s) sans résultat ni motif — "
+                       + manquants.join(', ') + '.');
+            return;
+        }
+        laboPoster('valider_rapport', $(this), function () {
+            swal(LABO_PEUT_VALIDER ? 'Rapport validé !' : 'Rapport soumis !',
+                 LABO_PEUT_VALIDER
+                    ? 'Les résultats sont validés définitivement.'
+                    : 'Les résultats sont soumis au validateur.',
+                 'success');
+        });
+    });
+
+    // RETOUR POUR CORRECTION — réservé au validateur. Motif obligatoire.
+    $(document).on('click', '#laboRefuserRapport', function () {
+        var motif = prompt('Motif du retour pour correction (obligatoire) :');
+        if (!motif || !motif.trim()) { return; }
+        laboPoster('refuser', $(this), null, {motif_refus: motif.trim()});
+    });
+
+    $(document).on('click', '#laboImprimer', function () {
+        var code = laboCode();
+        if (!code) { laboMsgBox("Choisissez d'abord une prescription."); return; }
+        window.open('{% url "centremedical:rapport_labo_pdf" "CODE" %}'
+                        .replace('CODE', encodeURIComponent(code))
+                    + '?famille={{ famille }}', '_blank');
+    });
+
+    // LE PANNEAU SE CHARGE À L'OUVERTURE, comme le tableau de l'écran
+    // d'imagerie : sans prescription choisie, il affiche l'invitation à en
+    // choisir une — rien n'est pré-sélectionné dans la liste, et c'est le
+    // comportement d'origine.
+    $(document).ready(function () { laboCharger(); });
+
+    document.addEventListener("DOMContentLoaded", function () {
+      const selectElement = document.getElementById("besoins");
+      const seenValues = new Set();
+  
+      // Parcourir les options et supprimer les doublons
+      for (let i = selectElement.options.length - 1; i >= 0; i--) {
+          const option = selectElement.options[i];
+          if (seenValues.has(option.value) && option.value !== "") {
+              selectElement.remove(i);
+          } else {
+              seenValues.add(option.value);
+          }
+      }
+  });
+            function affiche()
+    {
+
+    try{
+    // LE TABLEAU DATATABLES N'EXISTE PAS AU LABORATOIRE (tâche 107, §1.C) : sa
+    // carte n'est pas rendue, et le panneau groupé le remplace. Sans cette
+    // sortie, `DataTable()` sur un sélecteur vide lèverait à chaque changement de
+    // prescription — l'erreur est avalée par le `try` juste en dessous, mais
+    // l'appel resterait inutile à chaque fois.
+    if(!$('#dataTable').length){ return; }
+    var oTABLE=$('#dataTable').DataTable({
+    "bProcessing":true,
+    "sAjaxSource":"{% url 'centremedical:getlabo' %}?examen="+$('#besoins').val()+"&famille={{ famille }}",
+	"drawCallback": function(settings) {
+		   //do whatever
+		},
+		"initComplete":function( settings, json){
+            //alert(58)
+            // call your function here
+			//oTABLE.column(3).data().cell;
+        },
+    "columns":[
+
+    {"data":'id'},
+    {"data":'nom_examen'},
+    {% comment %}MÉDECIN DEMANDEUR : qui a prescrit cet examen. Le laboratoire en a
+    besoin pour rappeler le prescripteur — et pour savoir à qui s'adresser quand
+    le commentaire de la demande est ambigu. La donnée est déjà là
+    (`ExamEffectuez.user`) : la liste ne la montrait pas.{% endcomment %}
+    {"data":'medecin'},
+    // Statut en lecture seule : il ne change que par les deux gestes de la
+    // modale, soit EN COURS, soit RÉALISÉ. Un statut modifiable ici laisserait
+    // le laboratoire déclarer un examen fait sans passer par la validation.
+    {"data":'statut_libelle','render':function (data, type, row) {
+        var cls = row.statut === 'REALISE' ? 'badge-success'
+                : row.statut === 'EN_COURS' ? 'badge-warning' : 'badge-secondary';
+        return '<span class="badge ' + cls + '">' + data + '</span>';
+    }},
+    {"data":'com'},
+    {"data":'val_normal'},
+    // TÂCHE 71 — LA SAISIE N'EST PLUS DANS LA LIGNE.
+    //
+    // Deux `<input type="text">` minuscules ne permettaient pas d'écrire un
+    // compte rendu, et l'interprétation n'avait même pas de champ : elle
+    // restait toujours vide. La colonne ne montre donc plus qu'un ÉTAT, et
+    // l'action « Saisir les résultats » ouvre la modale — c'est elle qui poste.
+    {"data":'resultat','render':function (data, type, row) {
+        var saisi = !!(row.resultat || row.interpretation || row.fichier);
+        var etat = saisi
+            ? '<span class="badge badge-info"><i class="fa fa-check"></i> Saisi</span>'
+            : '<span class="text-muted">—</span>';
+        return etat
+             + ' <button type="button" class="btn btn-sm btn-primary btn-saisir-resultat ml-2"'
+             + ' data-id="' + row.id + '">'
+             + '<i class="fa fa-pen"></i> Saisir les résultats</button>';
+    }},
+
+    /*{"data":'dateop'},
+    {"data":'location__designation'},
+    {"data":'locationfour__designation'}
+  */
+    ],
+
+    "bDestroy":true
+    });
+
+    }catch(e){}
+    }
+
+     function impresson(bon){
+		    $('#besoins').find('[value="' + bon + '"]').remove()
+       
+		   //$('#besoins').val("").change();
+
+/*
+                            $('#btnv').attr('class','spinner-border spinner-border-sm mr-2');
+                            var cmp=0;
+
+    $.ajax({
+    url: '{% url 'gestionstock:fac' %}',
+    type: 'POST',
+     data:{
+         'csrfmiddlewaretoken': '{{ csrf_token }}',
+         'bon': bon
+     },
+    success: function(d){
+
+       if(d=="true"){
+        $('#btnv').attr('class','');
+         //window.open('{{ MEDIA_URL }}fac.pdf');
+          {#//pdf#}
+                                    var iframe = document.createElement('iframe');
+                                    // iframe.id = 'pdfIframe'
+                                    iframe.className='pdfIframe'
+                                    document.body.appendChild(iframe);
+                                    iframe.style.display = 'none';
+                                    iframe.onload = function () {
+                                        setTimeout(function () {
+                                            iframe.focus();
+                                            iframe.contentWindow.print(0);
+                                            // document.body.removeChild(iframe)
+                                        }, 1);
+                                    };
+                                    //add --kiosk --kiosk-printing icone chrome
+                                    //add --kiosk-printing icone chrome
+                                    iframe.src = "{{ MEDIA_URL }}facx.pdf";
+
+                                //pdf
+         }
+         //location.reload();
+
+    },
+    error: function(request, status, err) {
+        $('#btnv').attr('class','');
+        alert((status == "timeout") ? "Timeout" : "error: " + request + status + err);
+    }
+     });*/
+
+
+}
+
+	/*
+  function qtestock(article,emb){
+    	 $.ajax({
+                        url: '{% url 'gestionstock:getstock' %}',
+                        type: 'GET',
+			 			data:{
+                        'emb': emb,
+                        'article': article
+                    		},
+                        async: true,
+                        success: function (data) {
+                        	return data.qte
+
+                        },error:function (data) {
+							return 'Error'
+                            }
+                        });
+	}
+  */
+ </script>
+
+{% comment %}FENÊTRE DE DÉTAIL + VISIONNEUSE D'IMAGE (tâche 74) — EN DEHORS de la
+balise `<script>` ci-dessus.
+
+L'include porte SA PROPRE balise `<script>`. L'imbriquer dans une autre la lui
+ferait fermer prématurément : le navigateur prendrait le balisage de la modale
+pour du JavaScript, s'arrêterait à la première erreur, et TOUT LE RESTE du script
+s'afficherait comme du texte sur la page — c'est exactement le bug observé.{% endcomment %}
+{% include 'includes/detail_examen_resultat.html' %}
+
+ {% endblock %}

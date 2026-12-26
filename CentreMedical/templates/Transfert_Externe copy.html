@@ -1,0 +1,327 @@
+ {% extends 'main.html' %}
+{% load static %}
+
+
+{% block style %}
+            <link href="{% static 'assets/vendor_components/select2/dist/css/select2.min.css' %}" rel="stylesheet">
+            {% comment %} <link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet"> {% endcomment %}
+
+        {% endblock %}
+ {% block title %}
+
+
+         
+            <h3>
+        Mise à Jour Produits
+        </h3>
+        <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item" aria-current="page">Produit</li>
+       
+        </ol>
+
+          {% endblock %}
+
+{% block content %}
+
+<div class="col-4" style="float: right">
+
+			  <div class="box" style="background-color: white;color:black;font-weight: bold">
+
+    {% comment %} <div class="box-body">
+        <div class="row">
+            <div class="col-sm-4">
+                <label>Stock <span id="stn1"></span></label>
+                <input type="text" id="st1" readonly class="form-control" >
+            </div>
+            <div class="col-sm-4">
+                <label>Stock <span id="stn2"></span></label>
+                <input type="text" id="st2" readonly class="form-control" >
+            </div>
+            <div class="col-sm-4">
+                <label>Stock <span id="stn3"></span></label>
+                <input type="text" id="st3" readonly class="form-control" >
+            </div>
+        </div>
+    </div> {% endcomment %}
+    </div>
+    </div>
+
+	<div class="col-12 container-fluid">
+        {% block page %}
+        <h1 class="h3 mb-2 text-gray-800">Transfert Externe</h1>
+        {% endblock %}
+								
+			  <div class="box  " style="color:#fff;">
+				 
+				<div class="box-body">
+                    <form method="post" class=" row text-dark">
+            {% csrf_token %} <!-- Ajoutez ceci si vous utilisez Django pour éviter les attaques CSRF -->
+
+            <!-- Champ Consultation -->
+            <div class="col-sm-3">
+                <label for="patient" class="form-label">Patient :</label>
+                <select class="form-select select2" id="patient" name="patient" required>
+                    <!-- <option value="">Sélectionnez un médecin</option> -->
+                    {% for t in consult %}
+                        <option value="{{ t.id }}">{{ t.patient.nom }}</option> <!-- Supposons que 'nom' est un champ dans votre modèle Medecin -->
+                    {% endfor %}
+                </select>
+                <div class="invalid-feedback">
+                    Veuillez sélectionner un Patient.
+                </div>
+            </div>
+            <div class="col-sm-3">
+                <label for="medecin" class="form-label">Hopital :</label>
+                <select class="form-select select2" id="medecin" name="hopital" required>
+                    <!-- <option value="">Sélectionnez un médecin</option> -->
+                    {% for t in transf %}
+                        <option value="{{ t.id }}">{{ t.Nom }}</option> <!-- Supposons que 'nom' est un champ dans votre modèle Medecin -->
+                    {% endfor %}
+                </select>
+                <div class="invalid-feedback">
+                    Veuillez sélectionner un médecin.
+                </div>
+            </div>
+
+<div class="col-sm-3">
+                <label for="motif" class="form-label ">motif:</label>
+                <input type="text" class="form-control" id="motif" name="motif" required>
+                <div class="invalid-feedback">
+                    Veuillez saisir un motif.
+                </div>
+            </div>
+
+            <!-- Champ Commentaire -->
+            <div class="col-sm-3">
+                <label for="comment" class="form-label">Commentaire :</label>
+                <textarea class="form-control" id="comment" name="comment" rows="4" required></textarea>
+                <div class="invalid-feedback">
+                    Veuillez saisir un commentaire.
+                </div>
+            </div>
+
+            <!-- Champ Motif -->
+            
+            <!-- Champ Médecin -->
+            
+            <!-- Bouton de soumission -->
+            <div class="my-2 col-sm-4">
+                <button type="submit" class="btn btn-primary">Enregistrer</button>
+            </div>
+        </form>
+                </div>
+            </div>
+				  <!-- /.form group -->
+
+				  <!-- time Picker -->
+            
+	 <div class="card shadow  mt-5">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-primary">Liste de Transfert Externe</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-bordered table-striped" id="dataTable" width="100%" cellspacing="0">
+                                <thead class="bg-primary">
+                                    <tr class="text-white">
+                                        <th>#</th>
+                                        <th>Patient</th>
+                                        <th>Hopital</th>
+                                        <th>Motif</th>
+                                        <th>Commentaire</th>
+                                        <th>Imprimer</th>
+                                        
+                                    </tr>
+                                </thead>
+                                <tfoot class="bg-primary">
+                                    <tr class="text-white">
+                                       <th>#</th>
+                                        <th>Patient</th>
+                                        <th>Hopital</th>
+                                        <th>Motif</th>
+                                        <th>Commentaire</th>
+                                         <th>Imprimer</th>
+    
+                                        
+                                    </tr>
+                                </tfoot>
+                                <tbody>
+                                   {% for i in transf  %}
+                                    <tr>
+                                        <td>{{ i.id }}</td>
+                                     <td>{{ i.consult.patient.nom }}</td>
+                                     <td>{{ i.medecin.Nom }}</td>
+                                      <td>{{ i.motif }}</td>
+                                       <td>{{ i.comment }}</td>
+                                        <td>
+                                            <button type="button" class="btn btn-success detail" >
+                                        Imprimer
+                                     </button>
+                                        </td>
+                                     <tr/>
+                                    {% endfor %}
+                                    
+                                   
+                                 </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+					
+
+ {% endblock %}
+
+ {% block script %}
+
+           {% comment %} <script  src="{% static 'assets/vendor_components/bootstrap-select/dist/js/bootstrap-select.js' %}"></script> {% endcomment %}
+            <script src="{% static 'assets/vendor_components/select2/dist/js/select2.full.js' %}"></script>
+           {% comment %}  <script src="{% static 'assets/vendor_components/datatable/datatables.min.js' %}"></script> {% endcomment %}
+
+            	 <script>
+                    /*(function () {
+            'use strict'
+
+            // Récupérer tous les formulaires auxquels nous voulons appliquer des styles de validation Bootstrap personnalisés
+            var forms = document.querySelectorAll('.needs-validation')
+
+            // Boucle sur les formulaires et empêcher la soumission
+            Array.prototype.slice.call(forms)
+                .forEach(function (form) {
+                    form.addEventListener('submit', function (event) {
+                        if (!form.checkValidity()) {
+                            event.preventDefault()
+                            event.stopPropagation()
+                        }
+
+                        form.classList.add('was-validated')
+                    }, false)
+                })
+        })()*/
+            $(document).ready(function() {
+            $('#dataTable').DataTable()
+            initSelect2();
+             $("form").submit(function(e){
+            //e.preventDefault()
+                $.toast({
+                                        heading: 'Centre Medical',
+                                        text:"Transfert réussi",
+                                        position: 'top-right',
+                                        loaderBg: '#ff6849',
+                                        icon: 'success',
+                                        hideAfter: 3500,
+                                        stack: 6
+                                    });
+
+                setTimeout(function() {
+                 location.reload()
+             },2000)
+
+                        })
+             
+      
+})
+   $(document).on('submit','form', function() {
+    // Récupérer l'id du bouton cliqué
+    var id = $(this).attr('name');
+    const $button = $(this).find('button[type="submit"]'); // Trouve le bouton dans le formulaire
+
+    
+    // Modifier le bouton pour afficher le spinner
+    $button.html(`
+      <div class="spinner-border spinner-border-sm" role="status">
+        <span class="sr-only">Loading...</span>
+      </div>
+      Téléchargement...
+    `).prop('disabled', true);
+$.ajax({
+url: '{% url 'centremedical:rapportpatient' %}',
+type: 'POST',
+ data:{
+     'csrfmiddlewaretoken': '{{ csrf_token }}',
+     'id_patient': $(this).val(),
+ },
+ success: function(d){
+    
+    if(d=="true"){
+        window.open('{{ MEDIA_URL }}dossier_patient.pdf')
+    }
+  
+ },
+error: function(){
+
+}
+})
+})           
+/*              $('#fprm2').submit(function (e) {
+                         e.preventDefault();
+                        // verification()
+                         console.log($(this).serialize())
+						if($('#seuil').val()=="0"){
+							 $.toast({
+                                    heading: 'Gestion de stock',
+                                    text: "Vérifier votre quantité seuil",
+                                    position: 'top-right',
+                                    loaderBg: '#ff6849',
+                                    icon: 'error',
+                                    hideAfter: 3500
+
+                                });
+			              return false;
+			            }
+                         $.ajax({
+                        url: '{% url 'centremedical:createproduit' %}',
+                        type: 'POST',
+                         data:$(this).serialize(),
+                        async: false,
+                        success: function (data) {
+                             $('#msx').show();
+                            if(data.id=="0"){
+
+                                 $.toast({
+                                    heading: 'Gestion de stock',
+                                    text: data.msg,
+                                    position: 'top-right',
+                                    loaderBg: '#ff6849',
+                                    icon: 'error',
+                                    hideAfter: 3500
+
+                                });
+                            }else{
+
+
+                                  $.toast({
+                                        heading: 'Gestion de stock',
+                                        text:data.msg,
+                                        position: 'top-right',
+                                        loaderBg: '#ff6849',
+                                        icon: 'success',
+                                        hideAfter: 3500,
+                                        stack: 6
+                                    });
+                                  effacer();
+                                affiche();
+                            }
+
+                        },error:function (data) {
+
+                            }
+                        });
+
+                        });
+*/
+            /*    $('input').keydown( function(e) {
+                        var key = e.charCode ? e.charCode : e.keyCode ? e.keyCode : 0;
+                        if(key == 13) {
+                            e.preventDefault();
+                            var inputs = $(this).closest('form').find(':input:visible');
+                            inputs.eq( inputs.index(this)+ 1 ).focus();
+                        }
+                    });*/
+
+
+
+
+ </script>
+
+ {% endblock %}

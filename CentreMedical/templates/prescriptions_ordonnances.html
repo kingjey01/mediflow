@@ -1,0 +1,109 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block title %}
+    <h3><i class="fas fa-file-prescription text-primary"></i> Prescriptions / Ordonnances</h3>
+    <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Prescriptions / Ordonnances</li>
+    </ol>
+{% endblock %}
+
+{% block content %}
+<div class="col-12">
+    {% comment %}TÂCHE 56, §4 — L'ESPACE DES PRESCRIPTIONS EXTERNES.
+
+    Il remplace l'accès direct à la page « Ordonance », masqué au §1, et il
+    répond à une autre question que « Mes prescriptions » : non pas « quelles
+    prescriptions ai-je faites », mais « depuis quelle consultation puis-je
+    prescrire, et qu'ai-je déjà transmis à la pharmacie ».
+
+    D'OÙ L'ON PRESCRIT, D'ABORD. Une prescription externe naît d'une
+    consultation, jamais d'une liste — d'où ce premier bloc.
+
+    OUVERTES ET CLÔTURÉES, sur deux onglets. Le §4 ne demandait que les
+    ouvertes ; le demandeur a tranché l'inverse, et la raison est de terrain :
+    une ordonnance se prescrit souvent à la SORTIE du patient, donc après la
+    clôture. Les deux jeux de données viennent du BACKEND (`_consultations`),
+    et chaque onglet garde sa recherche et son paginateur.
+
+    Puis viennent les prescriptions EXTERNES déjà émises, rendues par le bloc
+    partagé `includes/prescriptions_table.html` : mêmes colonnes et mêmes
+    actions que la rubrique « Prescriptions externes » de « Mes prescriptions »,
+    parce que c'est la même liste.{% endcomment %}
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 d-flex flex-wrap justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fa fa-folder-open"></i> Consultations à prescrire
+            </h6>
+            <span class="small text-muted">Choisissez une consultation, puis créez la prescription.</span>
+        </div>
+        <div class="card-body">
+            <ul class="nav nav-tabs mb-3" role="tablist">
+                <li class="nav-item"><a class="nav-link {% if statut != 'TERMINEE' %}active{% endif %}"
+                        data-bs-toggle="tab" href="#ordo-ouvertes" role="tab">
+                    <i class="fa fa-folder-open"></i> Consultations ouvertes ({{ nb_ouvertes }})</a></li>
+                <li class="nav-item"><a class="nav-link {% if statut == 'TERMINEE' %}active{% endif %}"
+                        data-bs-toggle="tab" href="#ordo-cloturees" role="tab">
+                    <i class="fa fa-check-circle"></i> Consultations clôturées ({{ nb_cloturees }})</a></li>
+            </ul>
+            <div class="tab-content">
+                <div class="tab-pane fade {% if statut != 'TERMINEE' %}show active{% endif %}" id="ordo-ouvertes">
+                    {% include 'includes/consultations_a_prescrire.html' with table_id='ordoConsultTable' consultations=consultations_ouvertes vide="Aucune consultation ouverte : il n'y a rien à prescrire pour le moment." %}
+                </div>
+                <div class="tab-pane fade {% if statut == 'TERMINEE' %}show active{% endif %}" id="ordo-cloturees">
+                    {% include 'includes/consultations_a_prescrire.html' with table_id='ordoConsultCloseTable' consultations=consultations_closes vide="Aucune consultation clôturée pour le moment." %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% comment %}PAS DE SECOND TABLEAU ICI, ET C'EST DÉLIBÉRÉ.
+
+    Cet espace a d'abord repris la liste des prescriptions externes, sous le
+    même bloc partagé que la rubrique « Prescriptions externes » de « Mes
+    prescriptions ». C'était une REDITE : la même liste, deux endroits, et deux
+    façons d'y arriver. La liste vit dans « Mes prescriptions », où elle est
+    chez elle ; ici, on ne fait qu'UNE chose — choisir la consultation depuis
+    laquelle prescrire.{% endcomment %}
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+$(document).ready(function(){
+    if (!$.fn.DataTable) { return; }
+    // Mêmes réglages que « Mes prescriptions » : les listes de consultations de
+    // cet écran — et les prescriptions de l'autre — doivent se trier et se
+    // paginer de la même façon. Un seul objet d'options, appliqué aux deux
+    // onglets : elles ne peuvent pas diverger.
+    var OPTIONS = {
+        order: [[0, 'desc']],
+        pageLength: 10,
+        lengthMenu: [10, 25, 50, 100],
+        language: {
+            zeroRecords: "Aucune ligne pour le moment.",
+            search: "Rechercher:",
+            lengthMenu: "Afficher _MENU_ lignes",
+            info: "Affichage _START_ à _END_ sur _TOTAL_",
+            paginate: { first: "Premier", previous: "Précédent", next: "Suivant", last: "Dernier" }
+        }
+    };
+    ['ordoConsultTable', 'ordoConsultCloseTable'].forEach(function(id){
+        var $t = $('#' + id);
+        if ($t.length) { $t.DataTable($.extend({}, OPTIONS)); }
+    });
+    // UN ONGLET MASQUÉ N'A PAS DE LARGEUR : DataTables mesure les colonnes à
+    // l'initialisation, et une table construite dans un panneau caché revient
+    // écrasée quand on l'affiche. On recalcule donc à chaque ouverture d'onglet.
+    $('a[data-bs-toggle="tab"]').on('shown.bs.tab', function(){
+        var cible = $(this).attr('href');
+        if (!cible) { return; }
+        $(cible).find('table').each(function(){
+            if ($.fn.DataTable.isDataTable(this)) { $(this).DataTable().columns.adjust(); }
+        });
+    });
+});
+</script>
+{% endblock %}

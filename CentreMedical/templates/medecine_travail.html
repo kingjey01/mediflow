@@ -1,0 +1,962 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% comment %}TÂCHE 120, §2 — HUB « MÉDECINE DU TRAVAIL ».
+
+DEUX ONGLETS, comme la structure des prescriptions du projet :
+  * Affectations en cours : la file de travail d'aptitude du médecin connecté ;
+  * Fiches de consultation : les fiches DÉJÀ ENREGISTRÉES, sans en créer.
+
+Aucune fiche n'est créée à l'affichage, aucune consultation n'est dupliquée.
+Le bouton « Imprimer » est présent ; la génération du rapport fera l'objet
+d'une tâche distincte et n'est pas développée ici.{% endcomment %}
+
+{% block style %}
+{{ block.super }}
+{% comment %}TÂCHE 134 — `block.super` EST INDISPENSABLE ICI : sans lui, ce
+gabarit remplaçait le bloc du parent et perdait `select2.min.css`. Le JavaScript
+Select2 s'exécutait, mais sans sa feuille de style le `<select>` natif restait
+visible et le widget s'affichait décalé — le sélecteur paraissait cassé.{% endcomment %}
+<style>
+    .mt-onglet { border-bottom: 2px solid transparent; }
+    .mt-onglet.active { border-bottom-color: #4e73df; }
+
+    /* TÂCHE 139 — ALIGNEMENT DES DATATABLES.
+       DataTables calcule les largeurs ; ces règles garantissent que chaque
+       en-tête reste au-dessus de sa colonne et que les cellules ne se
+       chevauchent pas. Le conteneur `.table-responsive` assure le défilement
+       horizontal sur écran réduit. */
+    #mtStatsModalTable { width: 100% !important; table-layout: auto; }
+    #mtStatsModalTable thead th {
+        white-space: nowrap;
+        vertical-align: middle;
+    }
+    #mtStatsModalTable tbody td { vertical-align: middle; }
+    #mtStatsModal .dataTables_wrapper { width: 100%; }
+</style>
+{% endblock %}
+
+{% block title %}
+    <h3><i class="fas fa-briefcase-medical text-primary"></i> Médecine du travail</h3>
+    <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="{% url 'gestionstock:home' %}"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Médecine du travail</li>
+    </ol>
+{% endblock %}
+
+{% block content %}
+<div class="col-12">
+    <div class="alert alert-info d-flex align-items-center" role="alert">
+        <i class="fas fa-briefcase-medical fa-2x mr-3"></i>
+        <div>
+            <strong>Médecine du travail.</strong><br>
+            <small>Le service regroupe deux parcours : <strong>Aptitude physique</strong>
+            et <strong>Consultation médecine du travail</strong>. Utilisez la
+            navigation ci-dessous pour passer de l'un à l'autre.</small>
+        </div>
+    </div>
+
+    {% comment %}NAVIGATION INTERNE AU DOMAINE — le parcours choisi est le
+    contexte de TOUS les sous-onglets, y compris les statistiques et la
+    synthèse.{% endcomment %}
+    <div class="mb-3">
+        <ul class="nav nav-pills">
+            <li class="nav-item">
+                <a class="nav-link {% if not parcours_filtre %}active{% endif %}"
+                   href="?onglet={{ onglet }}">
+                    <i class="fa fa-briefcase-medical"></i> Tous les parcours
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if parcours_filtre == 'aptitude' %}active{% endif %}"
+                   href="?onglet={{ onglet }}&parcours=aptitude">
+                    Aptitude physique
+                </a>
+            </li>
+            <li class="nav-item">
+                <a class="nav-link {% if parcours_filtre == 'travail' %}active{% endif %}"
+                   href="?onglet={{ onglet }}&parcours=travail">
+                    Consultation médecine du travail
+                </a>
+            </li>
+        </ul>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-2">
+            <ul class="nav nav-tabs card-header-tabs">
+                <li class="nav-item">
+                    <a class="nav-link mt-onglet {% if onglet == 'consultations' %}active{% endif %}"
+                       href="?onglet=consultations{% if parcours_filtre %}&amp;parcours={{ parcours_filtre }}{% endif %}">
+                        <i class="fa fa-stethoscope"></i> Affectations en cours
+                        <span class="badge badge-light ml-1">{{ consultations|length }}</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link mt-onglet {% if onglet == 'fiches' %}active{% endif %}"
+                       href="?onglet=fiches{% if parcours_filtre %}&amp;parcours={{ parcours_filtre }}{% endif %}">
+                        <i class="fa fa-file-medical"></i> Fiches de consultation
+                        <span class="badge badge-light ml-1">{{ fiches|length }}</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link mt-onglet {% if onglet == 'statistiques' %}active{% endif %}"
+                       href="?onglet=statistiques{% if parcours_filtre %}&amp;parcours={{ parcours_filtre }}{% endif %}">
+                        <i class="fa fa-chart-bar"></i> Statistiques &amp; Synthèse
+                    </a>
+                </li>
+            </ul>
+        </div>
+        <div class="card-body">
+
+            {% if onglet == 'fiches' %}
+            <!-- ================= FICHES DE CONSULTATION ================= -->
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <div class="text-muted small">
+                    Les fiches déjà enregistrées. Aucune fiche n'est créée par cet écran.
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-bordered table-striped table-hover" id="mtFichesTable"
+                       style="width:100%">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                            <th>Date</th>
+                            <th>Patient</th>
+                            <th>N° consultation</th>
+                            <th>Parcours</th>
+                            <th>Médecin</th>
+                            <th>Statut</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for f in fiches %}
+                        <tr>
+                            <td data-order="{{ f.created_at|date:'Y-m-d H:i:s' }}">
+                                {{ f.created_at|date:"d/m/Y H:i" }}
+                            </td>
+                            <td>{{ f.consultation.patient.nom|default:"—" }}</td>
+                            <td>{{ f.consultation.numero_fiche_affiche|default:"—" }}</td>
+                            <td>
+                                {% if f.parcours == 'TRAVAIL' %}
+                                <span class="badge badge-info">Consultation médecine du travail</span>
+                                {% else %}
+                                <span class="badge badge-primary">Aptitude physique</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% with ref=f.consultation.medecin_du_jour %}
+                                {{ ref.Nom|default:f.consultation.medecin.Nom|default:"—" }}
+                                {% endwith %}
+                            </td>
+                            <td>
+                                <span class="badge {% if f.consultation.statut == 'TERMINEE' %}badge-secondary{% else %}badge-info{% endif %}">
+                                    {{ f.consultation.get_statut_display }}
+                                </span>
+                                {% if f.validee %}
+                                <span class="badge badge-success">Fiche validée</span>
+                                {% else %}
+                                <span class="badge badge-warning">Fiche non validée</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-nowrap">
+                                {% comment %}TÂCHE 132 — une fiche VALIDÉE reste
+                                modifiable ; seule une consultation clôturée ne
+                                l'est plus.{% endcomment %}
+                                {% if f.consultation.statut != 'TERMINEE' %}
+                                <a class="btn btn-sm btn-outline-primary"
+                                   href="{% url 'centremedical:aptitude_physique' %}?consultation_id={{ f.consultation_id }}{% if parcours_filtre %}&amp;parcours={{ parcours_filtre }}{% endif %}">
+                                    <i class="fa fa-edit"></i> Modifier
+                                </a>
+                                {% endif %}
+                                {% if f.consultation.service_soin.code != 'CONSULTATION_TRAVAIL' %}
+                                <a class="btn btn-sm btn-outline-secondary" target="_blank"
+                                   href="{% url 'centremedical:aptitude_physique_imprimer' %}?consultation_id={{ f.consultation_id }}">
+                                    <i class="fa fa-print"></i> Imprimer
+                                </a>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="7" class="text-muted">
+                                Aucune fiche enregistrée pour l'instant.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% elif onglet == 'statistiques' %}
+            <!-- ============ STATISTIQUES & SYNTHÈSE (tâche 133) ============ -->
+            <div id="mtStats">
+                {% comment %}TÂCHE 137 — PÉRIMÈTRE AFFICHÉ. Un médecin voit
+                ses consultations affectées ; le superviseur n'a PAS de
+                périmètre étendu ; seul un administrateur global peut voir
+                toute la structure.{% endcomment %}
+                <div id="mtStatsPortee"
+                     class="alert alert-light border py-2 small mb-2">
+                    Périmètre : mes consultations affectées
+                </div>
+                <div class="text-muted small mb-3">
+                    Les statistiques couvrent <strong>tous les statuts</strong>.
+                    Choisissez « En cours » pour comparer exactement à l'onglet
+                    Affectations en cours (file ouverte) ; « Tous les statuts » correspond
+                    à l'onglet Fiches de consultation.
+                </div>
+                {% comment %}TÂCHE 134 — FILTRES EN LIGNES DE 4 CHAMPS MAX,
+                avec des gouttières régulières et une disposition responsive.
+                Les boutons d'action vivent sur une ligne SÉPARÉE, sous les
+                champs.{% endcomment %}
+                <div class="card shadow-sm mb-3">
+                    <div class="card-body py-3">
+                        <div class="form-row">
+                            <div class="col-12 col-sm-6 col-md-3 mb-3">
+                                <label class="small mb-1" for="mtFiltreCategorie">Catégorie</label>
+                                <select id="mtFiltreCategorie" class="form-control form-control-sm select2">
+                                    <option value="">Toutes</option>
+                                    {% for c in options_statistiques.categories %}
+                                    <option value="{{ c.id }}">{{ c.designation }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-6 col-md-3 mb-3">
+                                <label class="small mb-1" for="mtFiltreLieu">Lieu (succursale)</label>
+                                <select id="mtFiltreLieu" class="form-control form-control-sm select2">
+                                    <option value="">Tous</option>
+                                    {% for l in options_statistiques.lieux %}
+                                    <option value="{{ l.id }}">{{ l.designation }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-6 col-md-3 mb-3">
+                                <label class="small mb-1" for="mtFiltrePeriode">Période</label>
+                                <select id="mtFiltrePeriode" class="form-control form-control-sm select2">
+                                    <option value="">Tout l'historique</option>
+                                    <option value="jour">Aujourd'hui</option>
+                                    <option value="semaine">Cette semaine</option>
+                                    <option value="mois">Ce mois</option>
+                                    <option value="annee">Cette année</option>
+                                    <option value="personnalise">Période personnalisée</option>
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-6 col-md-3 mb-3">
+                                <label class="small mb-1" for="mtFiltreSexe">Sexe</label>
+                                <select id="mtFiltreSexe" class="form-control form-control-sm select2">
+                                    <option value="">Tous</option>
+                                    {% for s in options_statistiques.sexes %}
+                                    <option value="{{ s.code }}">{{ s.libelle }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="col-12 col-sm-6 col-md-3 mb-3">
+                                <label class="small mb-1" for="mtFiltreDebut">Du</label>
+                                <input type="date" id="mtFiltreDebut" class="form-control form-control-sm">
+                            </div>
+                            <div class="col-12 col-sm-6 col-md-3 mb-3">
+                                <label class="small mb-1" for="mtFiltreFin">Au</label>
+                                <input type="date" id="mtFiltreFin" class="form-control form-control-sm">
+                            </div>
+                            <div class="col-12 col-sm-6 col-md-3 mb-3">
+                                <label class="small mb-1" for="mtFiltreAge">Tranche d'âge</label>
+                                <select id="mtFiltreAge" class="form-control form-control-sm select2">
+                                    <option value="">Toutes</option>
+                                    {% for a in options_statistiques.ages %}
+                                    <option value="{{ a.code }}">{{ a.libelle }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-6 col-md-3 mb-3">
+                                <label class="small mb-1" for="mtFiltreProfession">Profession / fonction</label>
+                                <select id="mtFiltreProfession" class="form-control form-control-sm select2">
+                                    <option value="">Toutes</option>
+                                    {% for p in options_statistiques.professions %}
+                                    <option value="{{ p }}">{{ p }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="col-12 col-sm-6 col-md-3 mb-3">
+                                <label class="small mb-1" for="mtFiltreMotif">Motif de visite</label>
+                                <select id="mtFiltreMotif" class="form-control form-control-sm select2">
+                                    <option value="">Tous</option>
+                                    {% for m in options_statistiques.motifs %}
+                                    <option value="{{ m.id }}">{{ m.designation }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-6 col-md-3 mb-3">
+                                <label class="small mb-1" for="mtFiltreDecision">Décision d'aptitude</label>
+                                <select id="mtFiltreDecision" class="form-control form-control-sm select2">
+                                    <option value="">Toutes</option>
+                                    {% for d in options_statistiques.decisions %}
+                                    <option value="{{ d.code }}">{{ d.libelle }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-12 col-sm-6 col-md-3 mb-3">
+                                <label class="small mb-1" for="mtFiltreStatut">Statut de la consultation</label>
+                                <select id="mtFiltreStatut" class="form-control form-control-sm select2">
+                                    <option value="">Tous les statuts</option>
+                                    <option value="EN_COURS">En cours</option>
+                                    <option value="TERMINEE">Terminées</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="d-flex flex-wrap justify-content-center align-items-center
+                                    border-top pt-3 mt-1">
+                            <button type="button" id="mtStatsActualiser"
+                                    class="btn btn-sm btn-primary mx-1 mb-1">
+                                <i class="fa fa-sync"></i> Actualiser
+                            </button>
+                            <button type="button" id="mtStatsReinit"
+                                    class="btn btn-sm btn-outline-secondary mx-1 mb-1">
+                                Réinitialiser
+                            </button>
+                            <a id="mtStatsImprimer" target="_blank" rel="noopener"
+                               class="btn btn-sm btn-outline-dark mx-1 mb-1"
+                               href="{% url 'centremedical:medecine_travail_synthese_imprimer' %}{% if parcours_filtre %}?parcours={{ parcours_filtre }}{% endif %}">
+                                <i class="fa fa-print"></i> Imprimer
+                            </a>
+                            <a id="mtExportIdentites" target="_blank" rel="noopener"
+                               class="btn btn-sm btn-outline-info mx-1 mb-1"
+                               href="{% url 'centremedical:aptitude_rapport_identites' %}{% if parcours_filtre %}?parcours={{ parcours_filtre }}{% endif %}">
+                                <i class="fa fa-id-card"></i> Exporter le rapport des identités
+                            </a>
+                            <a id="mtExportRecommandations" target="_blank" rel="noopener"
+                               class="btn btn-sm btn-outline-info mx-1 mb-1"
+                               href="{% url 'centremedical:aptitude_rapport_recommandations' %}{% if parcours_filtre %}?parcours={{ parcours_filtre }}{% endif %}">
+                                <i class="fa fa-clipboard-list"></i> Exporter le rapport des recommandations
+                            </a>
+                        </div>
+                        <div id="mtStatsErreur" class="text-danger small mt-2"></div>
+                    </div>
+                </div>
+
+                <!-- 1. DÉCISIONS D'APTITUDE -->
+                <h6 class="font-weight-bold text-primary mt-3">
+                    1. Décisions d'aptitude <span class="text-muted small">(fiches validées uniquement)</span>
+                </h6>
+                <div class="row" id="mtStatsDecisions"></div>
+
+                <!-- 2. CATÉGORIES DE PATIENTS / FORMATIONS -->
+                <h6 class="font-weight-bold text-primary mt-4">
+                    2. Catégories de patients et formations professionnelles
+                </h6>
+                <div class="row" id="mtStatsCategories"></div>
+
+                <!-- 3. TROIS CARTES PRINCIPALES (tâches 137 et 139) -->
+                <h6 class="font-weight-bold text-primary mt-4">
+                    3. Effectifs et fiches de consultation
+                </h6>
+                <div class="row" id="mtStatsEffectifs"></div>
+
+                <!-- 4. SEXE, ÂGE, PROFESSION -->
+                <h6 class="font-weight-bold text-primary mt-4">4. Répartition par sexe, âge et profession</h6>
+                <div class="row">
+                    <div class="col-lg-4 mb-3">
+                        <div class="card shadow-sm h-100"><div class="card-body">
+                            <h6 class="card-title">Sexe</h6>
+                            <canvas id="mtChartSexe" height="220"></canvas>
+                        </div></div>
+                    </div>
+                    <div class="col-lg-4 mb-3">
+                        <div class="card shadow-sm h-100"><div class="card-body">
+                            <h6 class="card-title">Tranches d'âge</h6>
+                            <canvas id="mtChartAge" height="220"></canvas>
+                        </div></div>
+                    </div>
+                    <div class="col-lg-4 mb-3">
+                        <div class="card shadow-sm h-100"><div class="card-body">
+                            <h6 class="card-title">Décisions d'aptitude</h6>
+                            <canvas id="mtChartDecisions" height="220"></canvas>
+                        </div></div>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-lg-12 mb-3">
+                        <div class="card shadow-sm"><div class="card-body">
+                            <h6 class="card-title">Profession / fonction (10 premiers)</h6>
+                            <canvas id="mtChartProfessions" height="120"></canvas>
+                        </div></div>
+                    </div>
+                </div>
+
+                <!-- 5. VISITES PAR MOTIF -->
+                <h6 class="font-weight-bold text-primary mt-4">5. Visites médicales par motif</h6>
+                <div class="row">
+                    <div class="col-lg-6 mb-3">
+                        <div class="card shadow-sm h-100"><div class="card-body">
+                            <canvas id="mtChartMotifs" height="220"></canvas>
+                        </div></div>
+                    </div>
+                    <div class="col-lg-6 mb-3">
+                        <div class="card shadow-sm h-100"><div class="card-body">
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered mb-0">
+                                    <thead class="thead-light">
+                                        <tr><th>Motif</th><th class="text-right">Travailleurs</th><th class="text-right">Visites</th></tr>
+                                    </thead>
+                                    <tbody id="mtStatsMotifsCorps"></tbody>
+                                </table>
+                            </div>
+                        </div></div>
+                    </div>
+                </div>
+
+                <!-- 6. ÉVOLUTION -->
+                <h6 class="font-weight-bold text-primary mt-4">6. Évolution des visites dans le temps</h6>
+                <div class="card shadow-sm mb-3"><div class="card-body">
+                    <canvas id="mtChartEvolution" height="110"></canvas>
+                </div></div>
+
+                <!-- LISTES DÉTAILLÉES -->
+                <div class="modal fade" id="mtStatsModal" tabindex="-1" role="dialog">
+                    <div class="modal-dialog modal-xl" role="document">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="mtStatsModalTitre">Liste détaillée</h5>
+                                <button type="button" class="close" data-dismiss="modal" aria-label="Fermer">
+                                    <span aria-hidden="true">&times;</span>
+                                </button>
+                            </div>
+                            <div class="modal-body">
+                                <div class="table-responsive">
+                                    <table class="table table-sm table-bordered table-striped mb-2"
+                                           id="mtStatsModalTable" style="width:100%">
+                                        <thead class="thead-light"></thead>
+                                        <tbody></tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-outline-dark"
+                                        id="mtStatsImprimerListe">
+                                    <i class="fa fa-print"></i> Imprimer
+                                </button>
+                                <button type="button" class="btn btn-secondary"
+                                        data-dismiss="modal">Fermer</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {% else %}
+            <!-- ================= CONSULTATIONS ================= -->
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <div class="text-muted small">
+                    La file de travail : consultations de médecine du travail encore
+                    ouvertes, tous parcours confondus. Cette liste est propre au module ;
+                    elle n'apparaît pas dans l'onglet Traitement des consultations
+                    ordinaires.
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-bordered table-striped table-hover" id="mtConsultTable"
+                       style="width:100%">
+                    <thead class="bg-primary text-white">
+                        <tr>
+                            <th>Date</th>
+                            <th>Patient</th>
+                            <th>N° dossier</th>
+                            <th>Parcours</th>
+                            <th>Médecin</th>
+                            <th>Statut</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in consultations %}
+                        <tr>
+                            <td data-order="{{ c.created_at|date:'Y-m-d H:i:s' }}">
+                                {{ c.created_at|date:"d/m/Y H:i" }}
+                            </td>
+                            <td>{{ c.patient.nom|default:"—" }}</td>
+                            <td>{{ c.numero_fiche_affiche|default:"—" }}</td>
+                            <td>
+                                {% if c.parcours_medecine_travail == 'TRAVAIL' %}
+                                <span class="badge badge-info">Consultation médecine du travail</span>
+                                {% else %}
+                                <span class="badge badge-primary">Aptitude physique</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ c.medecin.Nom|default:"—" }}</td>
+                            <td>
+                                <span class="badge {% if c.statut == 'TERMINEE' %}badge-secondary{% else %}badge-info{% endif %}">
+                                    {{ c.get_statut_display }}
+                                </span>
+                            </td>
+                            <td class="text-nowrap">
+                                <a class="btn btn-sm btn-primary"
+                                   href="{% url 'centremedical:aptitude_physique' %}?consultation_id={{ c.id }}{% if parcours_filtre %}&amp;parcours={{ parcours_filtre }}{% endif %}">
+                                    <i class="fa fa-briefcase-medical"></i>
+                                    {% if c.parcours_medecine_travail == 'TRAVAIL' %}Consultation travail{% else %}Fiche d'aptitude{% endif %}
+                                </a>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="7" class="text-muted">
+                                Aucune consultation de médecine du travail en cours.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+$(function () {
+    if ($.fn.DataTable) {
+        $.each(['#mtConsultTable', '#mtFichesTable'], function (i, sel) {
+            if ($(sel).length) {
+                $(sel).DataTable({
+                    responsive: true,
+                    pageLength: 10,
+                    language: {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'}
+                });
+            }
+        });
+    }
+});
+</script>
+
+{% if onglet == 'statistiques' %}
+{{ stats_initiales|json_script:"mtStatsInitiales" }}
+<script>
+$(function () {
+    var racine = document.getElementById('mtStats');
+    if (!racine) { return; }
+
+    var URL_STATS = "{% url 'centremedical:medecine_travail_statistiques' %}";
+    var URL_LISTE = "{% url 'centremedical:medecine_travail_statistiques_liste' %}";
+    var URL_LISTE_DATATABLE = "{% url 'centremedical:medecine_travail_liste_datatable' %}";
+    var URL_LISTE_IMPRIMER = "{% url 'centremedical:medecine_travail_liste_imprimer' %}";
+    var URL_IMPRIMER = "{% url 'centremedical:medecine_travail_synthese_imprimer' %}";
+    var URL_EXPORT_IDENTITES = "{% url 'centremedical:aptitude_rapport_identites' %}";
+    var URL_EXPORT_RECOMMANDATIONS = "{% url 'centremedical:aptitude_rapport_recommandations' %}";
+    var PARCOURS = "{{ parcours_filtre|default:'' }}";
+    var initiales = JSON.parse(document.getElementById('mtStatsInitiales').textContent);
+    var graphiques = {};
+    var minuteur = null;
+    var COULEURS = ['#4e73df', '#1cc88a', '#36b9cc', '#f6c23e', '#e74a3b',
+                    '#858796', '#5a5c69', '#2e59d9', '#17a673', '#2c9faf'];
+
+    function valeur(id) {
+        var noeud = document.getElementById(id);
+        return noeud ? noeud.value : '';
+    }
+
+    function parametres() {
+        var p = {
+            categorie: valeur('mtFiltreCategorie'),
+            lieu: valeur('mtFiltreLieu'),
+            periode: valeur('mtFiltrePeriode'),
+            date_debut: valeur('mtFiltreDebut'),
+            date_fin: valeur('mtFiltreFin'),
+            sexe: valeur('mtFiltreSexe'),
+            age: valeur('mtFiltreAge'),
+            profession: valeur('mtFiltreProfession'),
+            motif: valeur('mtFiltreMotif'),
+            decision: valeur('mtFiltreDecision'),
+            statut: valeur('mtFiltreStatut'),
+            parcours: PARCOURS
+        };
+        Object.keys(p).forEach(function (cle) {
+            if (!p[cle]) { delete p[cle]; }
+        });
+        return p;
+    }
+
+    function nombre(valeur) {
+        return (valeur === undefined || valeur === null) ? 0 : valeur;
+    }
+
+    // ---- Rendu des cartes et indicateurs ---------------------------------
+    function carte(titre, valeur, couleur) {
+        return $('<div>').addClass('col-6 col-md-3 mb-2').append(
+            $('<div>').addClass('card shadow-sm h-100 border-left-' + couleur).append(
+                $('<div>').addClass('card-body py-2').append(
+                    $('<div>').addClass('text-xs font-weight-bold text-' + couleur
+                                        + ' text-uppercase mb-1').text(titre),
+                    $('<div>').addClass('h4 mb-0 font-weight-bold text-gray-800')
+                              .text(nombre(valeur))
+                )
+            )
+        );
+    }
+
+    function dessiner(id, configuration) {
+        var canvas = document.getElementById(id);
+        if (!canvas || typeof Chart === 'undefined') { return; }
+        if (graphiques[id]) { graphiques[id].destroy(); }
+        graphiques[id] = new Chart(canvas.getContext('2d'), configuration);
+    }
+
+    function graphiqueDoughnut(id, donnees, couleurs) {
+        dessiner(id, {
+            type: 'doughnut',
+            data: {
+                labels: donnees.map(function (d) { return d.libelle; }),
+                datasets: [{
+                    data: donnees.map(function (d) { return d.n; }),
+                    backgroundColor: couleurs || COULEURS,
+                    borderWidth: 1
+                }]
+            },
+            options: {legend: {position: 'bottom'}}
+        });
+    }
+
+    function graphiqueBarres(id, libelles, valeurs, couleur) {
+        dessiner(id, {
+            type: 'bar',
+            data: {
+                labels: libelles,
+                datasets: [{
+                    label: 'Travailleurs',
+                    data: valeurs,
+                    backgroundColor: couleur || '#4e73df'
+                }]
+            },
+            options: {
+                legend: {display: false},
+                scales: {yAxes: [{ticks: {beginAtZero: true, precision: 0}}]}
+            }
+        });
+    }
+
+    // Le lien d'impression porte les MÊMES filtres que l'écran : le PDF et la
+    // page ne peuvent pas diverger.
+    function majLienImpression() {
+        var requete = $.param(parametres());
+        var suffixe = requete ? '?' + requete : '';
+        $('#mtStatsImprimer').attr('href', URL_IMPRIMER + suffixe);
+        $('#mtExportIdentites').attr('href', URL_EXPORT_IDENTITES + suffixe);
+        $('#mtExportRecommandations').attr(
+            'href', URL_EXPORT_RECOMMANDATIONS + suffixe);
+    }
+
+    function carteListe(titre, valeur, couleur, type) {
+        var $col = carte(titre, valeur, couleur);
+        $col.find('.card').addClass('mtCarteListe')
+            .attr('data-type', type).css('cursor', 'pointer');
+        return $col;
+    }
+
+    function rendre(donnees) {
+        $('#mtStatsErreur').text('');
+        majLienImpression();
+        $('#mtStatsPortee').text(donnees.portee || '');
+        var effectifs = donnees.effectifs || {};
+
+        // 1. Décisions
+        var couleursDecision = ['#1cc88a', '#36b9cc', '#f6c23e', '#e74a3b'];
+        var $decisions = $('#mtStatsDecisions').empty();
+        (donnees.decisions || []).forEach(function (d, i) {
+            var $col = carte(d.libelle, d.travailleurs,
+                             ['success', 'info', 'warning', 'danger'][i] || 'primary');
+            $col.find('.card').css('cursor', 'pointer').addClass('mtDecisionCarte')
+                .attr('data-decision', d.code);
+            $decisions.append($col);
+        });
+
+        // 2. Catégories — TOUTES celles de la société, y compris à zéro.
+        var $categories = $('#mtStatsCategories').empty();
+        (donnees.categories || []).forEach(function (c) {
+            var $col = $('<div>').addClass('col-6 col-md-4 col-xl-3 mb-2').append(
+                $('<div>').addClass('card shadow-sm h-100 mtCategorieCarte')
+                    .attr('data-categorie', c.id).css('cursor', 'pointer').append(
+                        $('<div>').addClass('card-body py-2').append(
+                            $('<div>').addClass('font-weight-bold text-truncate')
+                                      .attr('title', c.designation).text(c.designation),
+                            // TÂCHE 137, §3 — LE LIBELLÉ EST « TRAVAILLEURS ».
+                            // Les consultations de la catégorie ne sont pas
+                            // affichées ici : elles ne doivent pas se
+                            // confondre avec le nombre de personnes.
+                            $('<div>').addClass('small text-muted').text(
+                                'Travailleurs : ' + nombre(c.travailleurs))
+                        )
+                    )
+            );
+            $categories.append($col);
+        });
+
+        // 3. TROIS CARTES PRINCIPALES (tâche 137, §4) — « Travailleurs
+        // examinés » est supprimée : elle n'apportait pas d'information
+        // distincte et se confondait avec le total des travailleurs.
+        var $effectifs = $('#mtStatsEffectifs').empty();
+        $effectifs.append(
+            carteListe('Voir les affectations', effectifs.affectations,
+                       'primary', 'affectations'),
+            carteListe('Voir les fiches de consultation', effectifs.fiches,
+                       'success', 'fiches'),
+            carteListe('Voir les visites', effectifs.visites,
+                       'warning', 'visites')
+        );
+
+        // 4. Graphiques
+        graphiqueDoughnut('mtChartSexe', donnees.sexe || []);
+        // Les décisions portent `travailleurs`, les autres séries `n` : on
+        // normalise avant le graphique plutôt que de dupliquer la fonction.
+        graphiqueDoughnut(
+            'mtChartDecisions',
+            (donnees.decisions || []).map(function (d) {
+                return {libelle: d.libelle, n: d.travailleurs};
+            }),
+            couleursDecision);
+
+        var ages = donnees.ages || [];
+        dessiner('mtChartAge', {
+            type: 'bar',
+            data: {
+                labels: ages.map(function (a) { return a.libelle; }),
+                datasets: [{label: 'Travailleurs',
+                            data: ages.map(function (a) { return a.n; }),
+                            backgroundColor: '#36b9cc'}]
+            },
+            options: {legend: {display: false},
+                      scales: {xAxes: [{ticks: {autoSkip: false}}],
+                               yAxes: [{ticks: {beginAtZero: true, precision: 0}}]}}
+        });
+
+        var professions = (donnees.professions || []).slice(0, 10);
+        graphiqueBarres('mtChartProfessions',
+                        professions.map(function (p) { return p.profession; }),
+                        professions.map(function (p) { return p.n; }),
+                        '#1cc88a');
+
+        // 5. Motifs
+        var motifs = donnees.motifs || [];
+        dessiner('mtChartMotifs', {
+            type: 'bar',
+            data: {
+                labels: motifs.map(function (m) { return m.designation; }),
+                datasets: [{label: 'Visites',
+                            data: motifs.map(function (m) { return m.visites; }),
+                            backgroundColor: '#f6c23e'}]
+            },
+            options: {legend: {display: false},
+                      scales: {xAxes: [{ticks: {autoSkip: false}}],
+                               yAxes: [{ticks: {beginAtZero: true, precision: 0}}]}}
+        });
+        var $corps = $('#mtStatsMotifsCorps').empty();
+        motifs.forEach(function (m) {
+            $corps.append(
+                $('<tr>').append(
+                    $('<td>').text(m.designation),
+                    $('<td>').addClass('text-right').text(nombre(m.travailleurs)),
+                    $('<td>').addClass('text-right').text(nombre(m.visites))
+                )
+            );
+        });
+
+        // 6. Évolution
+        var evolution = donnees.evolution || [];
+        dessiner('mtChartEvolution', {
+            type: 'line',
+            data: {
+                labels: evolution.map(function (e) { return e.mois; }),
+                datasets: [{
+                    label: 'Visites',
+                    data: evolution.map(function (e) { return e.n; }),
+                    borderColor: '#4e73df',
+                    backgroundColor: 'rgba(78, 115, 223, 0.12)',
+                    fill: true,
+                    tension: 0.3
+                }]
+            },
+            options: {legend: {display: false},
+                      scales: {yAxes: [{ticks: {beginAtZero: true, precision: 0}}]}}
+        });
+    }
+
+    // ---- Chargement -------------------------------------------------------
+    function charger() {
+        var p = parametres();
+        $.getJSON(URL_STATS, p)
+            .done(rendre)
+            .fail(function (xhr) {
+                var message = (xhr.responseJSON && xhr.responseJSON.error)
+                    || "Le calcul des statistiques a échoué.";
+                $('#mtStatsErreur').text(message);
+            });
+    }
+
+    // ---- Listes détaillées : DataTable server-side ------------------------
+    // Les colonnes sont les MÊMES que celles du PDF : la liste affichée et le
+    // document imprimé ne peuvent pas diverger.
+    var COLONNES = {
+        travailleurs: [
+            {data: 'nom', title: 'Nom'},
+            {data: 'sexe', title: 'Sexe'},
+            {data: 'age', title: 'Âge'},
+            {data: 'categorie', title: 'Catégorie'},
+            {data: 'profession', title: 'Profession'}
+        ],
+        // UNE LIGNE PAR AFFECTATION = une consultation affectée au médecin.
+        affectations: [
+            {data: 'date', title: 'Date'},
+            {data: 'patient', title: 'Patient'},
+            {data: 'numeFiche', title: 'N° dossier'},
+            {data: 'medecin', title: 'Médecin'},
+            {data: 'statut', title: 'Statut'},
+            {data: 'decision', title: 'Décision'}
+        ],
+        fiches: [
+            {data: 'date', title: 'Date'},
+            {data: 'patient', title: 'Patient'},
+            {data: 'numeFiche', title: 'N° dossier'},
+            {data: 'medecin', title: 'Médecin'},
+            {data: 'statut', title: 'Statut de la fiche'},
+            {data: 'decision', title: 'Décision'}
+        ],
+        visites: [
+            {data: 'date', title: 'Date'},
+            {data: 'heure', title: 'Heure'},
+            {data: 'patient', title: 'Patient'},
+            {data: 'motif', title: 'Motif'},
+            {data: 'medecin', title: 'Médecin'}
+        ]
+    };
+    // Ancien nom conservé pour une page restée ouverte avant le déploiement.
+    COLONNES.consultations = COLONNES.affectations;
+
+    var etatListe = {type: 'affectations', extra: {}};
+    var tableListe = null;
+
+    function libelleListe(type) {
+        if (type === 'visites') { return 'Visites médicales'; }
+        if (type === 'fiches') { return 'Fiches de consultation'; }
+        if (type === 'affectations' || type === 'consultations') {
+            return 'Affectations';
+        }
+        return 'Travailleurs';
+    }
+
+    function filtresListe() {
+        var p = parametres();
+        p.type = etatListe.type;
+        Object.keys(etatListe.extra || {}).forEach(function (cle) {
+            p[cle] = etatListe.extra[cle];
+        });
+        return p;
+    }
+
+    function construireTableListe(type) {
+        if (tableListe) { tableListe.destroy(); tableListe = null; }
+        // SQUELETTE neuf : DataTables construit l'en-tête À PARTIR des colonnes
+        // déclarées, ce qui garantit que chaque en-tête reste au-dessus de SA
+        // colonne. On ne réutilise jamais un en-tête généré précédemment.
+        var $table = $('#mtStatsModalTable');
+        $table.empty().append('<thead></thead><tbody></tbody>');
+        tableListe = $table.DataTable({
+            serverSide: true,
+            processing: true,
+            // `autoWidth` laisse DataTables calculer les largeurs d'après le
+            // contenu. Pas de `scrollX` : il crée une SECONDE table d'en-tête,
+            // et c'est cette duplication qui décalait les colonnes.
+            autoWidth: true,
+            ordering: true,
+            order: [],
+            ajax: {
+                url: URL_LISTE_DATATABLE,
+                data: function (d) {
+                    var p = filtresListe();
+                    p.draw = d.draw;
+                    p.start = d.start;
+                    p.length = d.length;
+                    p.q = (d.search && d.search.value) ? d.search.value : '';
+                    return p;
+                }
+            },
+            columns: COLONNES[type] || [],
+            pageLength: 10,
+            lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
+            searchDelay: 300,
+            language: {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'}
+        });
+    }
+
+    function ouvrirListe(type, extra) {
+        if (type === 'consultations') { type = 'affectations'; }
+        etatListe = {type: type, extra: extra || {}};
+        $('#mtStatsModalTitre').text(libelleListe(type));
+        var $modal = $('#mtStatsModal');
+        // INITIALISER APRÈS L'OUVERTURE COMPLÈTE : dans une modale encore
+        // masquée, la largeur vaut 0 px et DataTables répartit mal les
+        // colonnes. `columns.adjust()` recale après la transition.
+        var construire = function () {
+            construireTableListe(etatListe.type);
+            if (tableListe) { tableListe.columns.adjust(); }
+        };
+        if ($modal.hasClass('show')) {
+            construire();
+        } else {
+            $modal.off('shown.bs.modal.mtListe')
+                  .one('shown.bs.modal.mtListe', construire);
+            $modal.modal('show');
+        }
+    }
+
+    // IMPRESSION : mêmes filtres, même recherche, TOUS les résultats.
+    $('#mtStatsImprimerListe').on('click', function () {
+        var p = filtresListe();
+        if (tableListe) {
+            var recherche = tableListe.search();
+            if (recherche) { p.q = recherche; }
+        }
+        var requete = $.param(p);
+        window.open(URL_LISTE_IMPRIMER + (requete ? '?' + requete : ''), '_blank');
+    });
+
+    // Les trois cartes principales ouvrent chacune leur liste détaillée.
+    $(document).on('click', '.mtCarteListe', function () {
+        ouvrirListe($(this).data('type'));
+    });
+    $(document).on('click', '.mtCategorieCarte', function () {
+        ouvrirListe('travailleurs', {categorie: $(this).data('categorie')});
+    });
+    $(document).on('click', '.mtDecisionCarte', function () {
+        ouvrirListe('fiches', {decision: $(this).data('decision')});
+    });
+
+    // ---- Filtres ----------------------------------------------------------
+    $('#mtFiltreCategorie, #mtFiltreLieu, #mtFiltrePeriode, #mtFiltreSexe, '
+      + '#mtFiltreAge, #mtFiltreProfession, #mtFiltreMotif, '
+      + '#mtFiltreDecision, #mtFiltreStatut, #mtFiltreDebut, #mtFiltreFin').on('change', function () {
+        clearTimeout(minuteur);
+        minuteur = setTimeout(charger, 350);
+    });
+    $('#mtStatsActualiser').on('click', charger);
+    $('#mtStatsReinit').on('click', function () {
+        $(this).closest('.card').find('select').val('');
+        $('#mtFiltreDebut, #mtFiltreFin').val('');
+        charger();
+    });
+
+    // SELECT2 — bibliothèque déjà chargée par la page principale (tâche 134).
+    // Portée limitée au panneau : aucune autre liste de l'écran n'est changée.
+    if (typeof initSelect2 === 'function') {
+        initSelect2('#mtStats');
+    }
+
+    // Le premier jeu de chiffres arrive AVEC la page : aucun appel réseau
+    // supplémentaire au chargement.
+    rendre(initiales);
+});
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,250 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block title %}
+<h3><i class="fas fa-file-medical-alt text-primary"></i> Rapport des consommations</h3>
+<ol class="breadcrumb" style="background: transparent">
+    <li class="breadcrumb-item"><a href="{% url 'gestionstock:home' %}"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+    <li class="breadcrumb-item">Pharmacie</li>
+    <li class="breadcrumb-item active">Rapport des consommations</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+<div class="col-12">
+    <div class="card shadow mb-3">
+        <div class="card-header py-2"><h6 class="m-0 font-weight-bold text-primary">
+            <i class="fas fa-filter"></i> Filtres du rapport
+        </h6></div>
+        <div class="card-body">
+            <form method="get">
+                <div class="form-row">
+                    <div class="form-group col-lg-3 col-md-6 mb-2">
+                        <label class="small mb-1">Date de début</label>
+                        <input type="date" name="date_debut" class="form-control form-control-sm"
+                               value="{{ filtres.debut|date:'Y-m-d' }}">
+                    </div>
+                    <div class="form-group col-lg-3 col-md-6 mb-2">
+                        <label class="small mb-1">Date de fin</label>
+                        <input type="date" name="date_fin" class="form-control form-control-sm"
+                               value="{{ filtres.fin|date:'Y-m-d' }}">
+                    </div>
+                    <div class="form-group col-lg-3 col-md-6 mb-2">
+                        <label class="small mb-1">Médecin prescripteur</label>
+                        <select name="medecin" class="form-control form-control-sm">
+                            <option value="">Tous</option>
+                            {% for m in medecins %}
+                            <option value="{{ m.medecin_prescripteur_id }}"
+                                    {% if filtres.medecin_id == m.medecin_prescripteur_id %}selected{% endif %}>
+                                Dr {{ m.medecin_prescripteur__Nom }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group col-lg-3 col-md-6 mb-2">
+                        <label class="small mb-1">Agent déclarant</label>
+                        <select name="agent" class="form-control form-control-sm">
+                            <option value="">Tous</option>
+                            {% for a in agents %}
+                            <option value="{{ a.user_id }}"
+                                    {% if filtres.agent_id == a.user_id %}selected{% endif %}>
+                                {{ a.user__first_name }} {{ a.user__last_name }}{% if not a.user__first_name %} {{ a.user__username }}{% endif %}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group col-lg-3 col-md-6 mb-2">
+                        <label class="small mb-1">Patient</label>
+                        <select name="patient" class="form-control form-control-sm select2">
+                            <option value="">Tous</option>
+                            {% for p in patients %}
+                            <option value="{{ p.patient_id }}"
+                                    {% if filtres.patient_id == p.patient_id %}selected{% endif %}>
+                                {{ p.patient__nom }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group col-lg-3 col-md-6 mb-2">
+                        <label class="small mb-1">Site / succursale</label>
+                        <select name="site" class="form-control form-control-sm">
+                            <option value="">Tous</option>
+                            {% for s in sites %}
+                            <option value="{{ s.sirccussal_id }}"
+                                    {% if filtres.site_id == s.sirccussal_id %}selected{% endif %}>
+                                {{ s.sirccussal__designation }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group col-lg-3 col-md-6 mb-2">
+                        <label class="small mb-1">Consultation</label>
+                        <select name="consultation" class="form-control form-control-sm">
+                            <option value="">Toutes</option>
+                            {% for c in consultations %}
+                            <option value="{{ c.consultation_id }}"
+                                    {% if filtres.consultation_id == c.consultation_id %}selected{% endif %}>
+                                {{ c.consultation__numeFiche|default:c.consultation_id }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group col-lg-3 col-md-6 mb-2">
+                        <label class="small mb-1">Catégorie du patient</label>
+                        <select name="categorie" class="form-control form-control-sm">
+                            <option value="">Toutes</option>
+                            <option value="externe" {% if filtres.categorie == 'externe' %}selected{% endif %}>Externe / sans catégorie</option>
+                            {% for c in categories %}
+                            <option value="{{ c.id }}" {% if filtres.categorie == c.id|stringformat:'s' %}selected{% endif %}>
+                                {{ c.designation }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="form-group col-lg-3 col-md-6 mb-2">
+                        <label class="small mb-1">Produit</label>
+                        <select name="produit" class="form-control form-control-sm select2">
+                            <option value="">Tous</option>
+                            {% for p in produits %}
+                            <option value="{{ p.article }}"
+                                    {% if filtres.produit_id == p.article %}selected{% endif %}>
+                                {{ p.designation }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">
+                    <i class="fa fa-filter"></i> Appliquer
+                </button>
+                <a href="{% url 'centremedical:consommations_rapport_page' %}"
+                   class="btn btn-outline-secondary btn-sm">Réinitialiser</a>
+            </form>
+        </div>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-start mb-2">
+        <div class="small text-muted">
+            Période : {{ labels.periode }} — Médecin : {{ labels.medecin }}
+            — Agent : {{ labels.agent }} — Patient : {{ labels.patient }}
+            — Site : {{ labels.site }} — Consultation : {{ labels.consultation }}
+            — Catégorie : {{ labels.categorie }} — Produit : {{ labels.produit }}
+        </div>
+        <a href="{% url 'centremedical:consommations_rapport_pdf' %}{% if query_string %}?{{ query_string }}{% endif %}"
+           target="_blank" class="btn btn-danger btn-sm">
+            <i class="fa fa-print"></i> Imprimer
+        </a>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-2"><h6 class="m-0 font-weight-bold text-primary">
+            Synthèse par produit
+        </h6></div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-sm table-striped mb-0" id="consoRapportResume">
+                    <thead class="thead-light"><tr>
+                        <th>Produit</th><th>Conditionnement</th>
+                        <th class="text-right">Qté déclarée</th>
+                        <th class="text-right">Qté sortie</th>
+                        <th class="text-right">Valeur USD</th>
+                        <th class="text-right">Valeur CDF</th>
+                    </tr></thead>
+                    <tbody>
+                        {% for l in resume %}
+                        <tr>
+                            <td>{{ l.produit }}</td>
+                            <td>{{ l.conditionnement }}</td>
+                            <td class="text-right">{{ l.quantite|floatformat:'-3' }}</td>
+                            <td class="text-right">{{ l.sortie|floatformat:'-3' }}</td>
+                            <td class="text-right">{{ l.valeur_usd|floatformat:2 }} USD</td>
+                            <td class="text-right">{{ l.valeur_cdf|floatformat:2 }} CDF</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="text-muted">Aucune consommation.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot>
+                        <tr class="font-weight-bold bg-light">
+                            <td>TOTAL</td><td></td>
+                            <td class="text-right">{{ totaux.quantite|floatformat:'-3' }}</td>
+                            <td></td>
+                            <td class="text-right">{{ totaux.valeur_usd|floatformat:2 }} USD</td>
+                            <td class="text-right">{{ totaux.valeur_cdf|floatformat:2 }} CDF</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-2"><h6 class="m-0 font-weight-bold text-primary">
+            Détail des consommations
+        </h6></div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered table-sm" id="consoRapportDetail" style="width:100%">
+                    <thead class="thead-light"><tr>
+                        <th>Date</th><th>Référence</th>
+                        <th>Patient / Consultation-Local</th><th>Catégorie</th>
+                        <th>Médecin prescripteur</th><th>Déclaré par</th>
+                        <th>Produit</th><th>Conditionnement</th>
+                        <th class="text-right">Qté</th><th>Statut</th>
+                        <th class="text-right">Valeur USD</th>
+                        <th class="text-right">Valeur CDF</th>
+                    </tr></thead>
+                    <tbody>
+                        {% for l in lignes %}
+                        <tr>
+                            <td>{{ l.date }}</td>
+                            <td>{{ l.reference }}</td>
+                            <td>{{ l.patient_ou_consultation_local }}</td>
+                            <td>{{ l.categorie }}</td>
+                            <td>{{ l.medecin }}</td>
+                            <td>{{ l.agent }}</td>
+                            <td>{{ l.produit }}</td>
+                            <td>{{ l.conditionnement }}</td>
+                            <td class="text-right">{{ l.quantite|floatformat:'-3' }}</td>
+                            <td>{{ l.statut }}</td>
+                            <td class="text-right">{{ l.valeur_usd|floatformat:2 }} USD</td>
+                            <td class="text-right">{{ l.valeur_cdf|floatformat:2 }} CDF</td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="12" class="text-center text-muted">Aucune consommation pour ces filtres.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+{{ block.super }}
+<script>
+$(function () {
+    var langue = {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'};
+    if ($.fn.DataTable && $('#consoRapportResume').length) {
+        $('#consoRapportResume').DataTable({
+            pageLength: 25,
+            lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'Tous']],
+            language: langue,
+            autoWidth: false,
+            order: [],
+            columnDefs: [{targets: -1, orderable: false}]
+        });
+    }
+    if ($.fn.DataTable && $('#consoRapportDetail').length) {
+        $('#consoRapportDetail').DataTable({
+            pageLength: 25,
+            lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'Tous']],
+            language: langue,
+            autoWidth: false,
+            order: []
+        });
+    }
+});
+</script>
+{% endblock %}

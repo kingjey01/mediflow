@@ -1,0 +1,658 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% comment %}SUIVI DES TRAITEMENTS — ÉCRAN MÉDECIN (tâche 53, §5 à §9).
+
+LECTURE SEULE, et le gabarit en est la première garantie : aucun bouton
+d'administration, aucun champ de motif, aucun sélecteur d'état. Le médecin
+consulte ; c'est l'infirmière qui administre, depuis SON écran.
+
+§8 et §9 — UNE CARTE PAR PATIENT. Les cartes étaient auparavant construites par
+prescription : un patient suivi pour deux traitements apparaissait deux fois,
+sans que rien ne dise que c'était la même personne. Chaque carte de patient
+contient désormais ses prescriptions.
+
+Les données viennent de la MÊME construction que l'écran infirmier
+(`_groupes_suivi`) : les statuts, moments et progressions ne sont pas
+recalculés ici, donc les deux écrans ne peuvent pas se contredire.
+{% endcomment %}
+
+{% block style %}
+<style>
+    {% comment %}PASTILLE DE MOMENT — MISE EN PAGE RESPONSIVE.
+
+    Elle était en `inline-flex`, qui ne passe JAMAIS à la ligne : avec un motif,
+    un nom d'infirmière et une observation, son contenu débordait de la colonne
+    et se faisait couper. `flex` + `flex-wrap` + `width:100%` la fait occuper la
+    largeur disponible et renvoyer à la ligne ce qui ne tient pas — un moment
+    par ligne, ce qui se lit d'autant mieux qu'il porte beaucoup de texte.
+
+    `min-width:0` est indispensable : sans lui, un enfant de grille refuse de
+    rétrécir sous la taille de son contenu, et le débordement revient malgré le
+    `flex-wrap`. `overflow-wrap:anywhere` coupe les chaînes sans espace (un nom
+    composé, une référence) qui feraient autrement éclater la pastille.{% endcomment %}
+    .moment-chip { display:flex; flex-wrap:wrap; align-items:center; gap:6px;
+                   width:100%; max-width:100%; min-width:0; box-sizing:border-box;
+                   border-radius:10px; padding:6px 12px; margin:3px 0;
+                   font-weight:600; white-space:normal; overflow-wrap:anywhere; }
+    /* Les badges et mentions INTÉRIEURS se replient eux aussi, au lieu de
+       rester d'un seul tenant et de repousser la pastille hors de la colonne. */
+    .moment-chip .badge, .moment-chip small { white-space:normal; }
+    /* La colonne qui les contient doit pouvoir rétrécir : même raison que
+       `min-width:0` ci-dessus, un cran plus haut. */
+    .moments-col { min-width:0; }
+
+    {% comment %}`.rp-text` (troncature à deux lignes) n'est PLUS définie ici :
+    elle voyage avec le tableau partagé
+    (`includes/rapports_infirmiers_table.html`), pour que les deux écrans qui
+    l'affichent ne puissent pas appliquer des règles différentes.{% endcomment %}
+    /* Fenêtre de détail : z-index SOUS la barre supérieure (1045), sinon elle
+       recouvre le menu utilisateur et on ne peut plus le fermer. */
+    .rp-mask { position:fixed; inset:0; background:rgba(0,0,0,.55); z-index:1040;
+               display:none; align-items:center; justify-content:center; }
+    .rp-box { background:#fff; color:#212529; border-radius:8px; width:94%;
+              max-width:760px; max-height:86vh; display:flex; flex-direction:column;
+              box-shadow:0 5px 25px rgba(0,0,0,.35); }
+    .rp-head { display:flex; justify-content:space-between; align-items:center;
+               padding:12px 16px; background:#4A6FA5; color:#fff;
+               border-radius:8px 8px 0 0; font-weight:600; }
+    .rp-x { background:none; border:0; color:#fff; font-size:26px; line-height:1; cursor:pointer; }
+    .rp-body { padding:16px; overflow:auto; }
+    .rp-foot { padding:12px 16px; text-align:right; border-top:1px solid #eee; }
+    .rp-body p { margin:0; white-space:pre-wrap; word-break:break-word; }
+    .st-attente { background:#e2e3e5; color:#41464b; }
+    .st-effectue { background:#d1e7dd; color:#0f5132; }
+    .st-noneffectue { background:#f8d7da; color:#842029; }
+    .st-cours { background:#cff4fc; color:#055160; }
+    .progress { height:14px; }
+    .patient-card > .card-header { background:#e7eefc; }
+    .presc-bloc { border-left:3px solid #c7d4e8; padding-left:10px; margin-bottom:12px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="col-12">
+    <div class="card shadow mb-4">
+        <div class="card-header py-3 d-flex flex-wrap justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-stethoscope"></i> Suivi des traitements — médecin
+                <span class="badge badge-secondary ml-2" title="Cet écran ne permet aucune modification">
+                    <i class="fa fa-eye"></i> lecture seule
+                </span>
+            </h6>
+            <form method="get" class="form-inline">
+                <label class="mr-2 mb-0"><strong>Date :</strong></label>
+                <input type="date" name="date" value="{{ date }}" class="form-control form-control-sm mr-2">
+                <button class="btn btn-sm btn-primary">Afficher</button>
+            </form>
+        </div>
+        <div class="card-body">
+            <div class="input-group mb-3" style="max-width:460px;">
+                <span class="input-group-text"><i class="fa fa-search"></i></span>
+                <input type="text" id="rechercheGlobal" class="form-control"
+                       placeholder="Rechercher un patient, un traitement… (filtre les 5 vues)">
+            </div>
+            <div id="globalEmpty" class="alert alert-warning d-none">Aucun résultat pour cette recherche.</div>
+
+            {% comment %}TÂCHE 55 — QUATRE VUES DE SUIVI, EN DEUX RÉGIMES.
+
+            Les deux premières ne montrent que ce qui VIT encore : un traitement
+            allé à son terme n'attend plus aucun acte, et sa présence noyait la
+            vue de travail. Les deux suivantes remontent TOUT, terminés compris,
+            du plus récent au plus ancien.
+
+            Un traitement terminé quitte donc les vues actives et se retrouve dans
+            l'historique — il n'est jamais perdu, et ses statuts déjà enregistrés
+            (effectué, non effectué, hors délai, repris avec motif) restent
+            lisibles là où ils vivent.{% endcomment %}
+            <ul class="nav nav-tabs mb-3" role="tablist">
+                <li class="nav-item"><a class="nav-link active" data-bs-toggle="tab" href="#tab-patient" role="tab">
+                    Par patient — en cours ({{ nb_patients }})</a></li>
+                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-jour" role="tab">
+                    Vue globale du jour</a></li>
+                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-historique-patient" role="tab">
+                    <i class="fa fa-history"></i> Historique par patient ({{ nb_patients_histo }})</a></li>
+                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-historique-global" role="tab">
+                    <i class="fa fa-list-ul"></i> Vue globale historique ({{ nb_lignes_histo }})</a></li>
+                <li class="nav-item"><a class="nav-link" data-bs-toggle="tab" href="#tab-rapports" role="tab">
+                    <i class="fa fa-clipboard-list"></i> Rapport des prises en charge ({{ nb_rapports }})</a></li>
+            </ul>
+
+            <div class="tab-content">
+                {% comment %}ONGLET 1 — UNE CARTE PAR PATIENT, TRAITEMENTS EN COURS
+                SEULEMENT (tâche 53 §8/§9 pour le regroupement, tâche 55 pour le
+                filtrage).
+
+                Le rendu de la carte est dans un bloc partagé, parce que
+                l'onglet « Historique par patient » montre exactement la même
+                carte : seules les données passées diffèrent.{% endcomment %}
+                <div class="tab-pane fade show active" id="tab-patient">
+                    {% if patients|length > 1 %}
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="text-muted small" data-role="count"></span>
+                        <div>
+                            <button type="button" class="btn btn-outline-secondary btn-sm car-prev" data-car="carPatients">‹ Précédent</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm car-next" data-car="carPatients">Suivant ›</button>
+                        </div>
+                    </div>
+                    {% endif %}
+                    <div id="carPatients">
+                    {% include 'includes/suivi_patient_cards.html' with patients=patients vide="Aucun traitement en cours pour vos patients." %}
+                    </div>
+                </div>
+
+                {% comment %}ONGLET 2 — état de la journée, par moment.{% endcomment %}
+                <div class="tab-pane fade" id="tab-jour">
+                    {% if moments|length > 1 %}
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="text-muted small" data-role="count"></span>
+                        <div>
+                            <button type="button" class="btn btn-outline-secondary btn-sm car-prev" data-car="carMoments">‹ Précédent</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm car-next" data-car="carMoments">Suivant ›</button>
+                        </div>
+                    </div>
+                    {% endif %}
+                    <div id="carMoments">
+                    {% for mo in moments %}
+                    <div class="moment-card mb-3">
+                        <div class="card h-100">
+                            <div class="card-header py-2
+                                {% if mo.etat == 'COMPLET' %}bg-success text-white
+                                {% elif mo.etat == 'INCOMPLET' %}bg-warning text-dark
+                                {% elif mo.etat == 'EN_ATTENTE' %}bg-secondary text-white
+                                {% else %}bg-info text-white{% endif %}">
+                                <strong>{{ mo.libelle|upper }}</strong> — <span data-role="prog">{{ mo.progression }}</span>
+                                {% if mo.etat == 'COMPLET' %} ✓ COMPLET{% elif mo.etat == 'INCOMPLET' %} ⚠ INCOMPLET{% elif mo.etat == 'EN_ATTENTE' %} ○ EN ATTENTE{% else %} … EN COURS{% endif %}
+                            </div>
+                            <div class="card-body py-2">
+                                <div class="progress mb-2"><div class="progress-bar" data-role="bar" style="width: {{ mo.pct }}%;"></div></div>
+                                <div class="small text-muted mb-1" data-role="counts">Prévu {{ mo.prevu }} · Effectué {{ mo.effectue }} · Non effectué {{ mo.non_effectue }} · En attente {{ mo.en_attente }}</div>
+                                {% for ligne in mo.lignes %}
+                                <div class="mom-ligne" data-search="{{ ligne.patient|lower }} {{ ligne.medicament|lower }}" data-statut="{{ ligne.statut|default:'EN_ATTENTE' }}">
+                                    <strong>{{ ligne.medicament }}</strong>
+                                    <span class="badge {% if ligne.statut == 'EFFECTUE' %}badge-success{% elif ligne.statut == 'NON_EFFECTUE' %}badge-danger{% else %}badge-light{% endif %}">
+                                        {{ ligne.statut|default:'EN_ATTENTE' }}</span>
+                                    <small class="text-muted">{{ ligne.patient }}</small>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                    {% empty %}<div class="alert alert-light">Aucune administration prévue ce jour.</div>{% endfor %}
+                    </div>
+                </div>
+
+                {% comment %}ONGLET 3 — HISTORIQUE PAR PATIENT (tâche 55, §2).
+
+                TOUT le dossier de traitement de chaque patient : prescriptions
+                terminées comme en cours, traitements effectués, non effectués,
+                hors délai, repris avec motif. Et pas seulement ce que CE médecin
+                a prescrit — un confrère qui a repris le patient compte aussi,
+                sans quoi « l'évolution complète du patient » ne serait qu'une
+                copie de la vue active.
+
+                C'est la MÊME carte que l'onglet 1 (bloc partagé), et le même
+                objet métier : seules les données diffèrent.{% endcomment %}
+                <div class="tab-pane fade" id="tab-historique-patient">
+                    {% if patients_histo|length > 1 %}
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="text-muted small" data-role="count"></span>
+                        <div>
+                            <button type="button" class="btn btn-outline-secondary btn-sm car-prev" data-car="carPatientsHisto">‹ Précédent</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm car-next" data-car="carPatientsHisto">Suivant ›</button>
+                        </div>
+                    </div>
+                    {% endif %}
+                    <div id="carPatientsHisto">
+                    {% include 'includes/suivi_patient_cards.html' with patients=patients_histo vide="Aucun historique de traitement pour vos patients." %}
+                    </div>
+                </div>
+
+                {% comment %}ONGLET 4 — VUE GLOBALE HISTORIQUE (tâche 55, §4).
+
+                Le même jeu de données que l'onglet 3, mais À PLAT : une carte par
+                prescription, dans l'ordre du serveur (`-date_prescription`), du
+                plus récent au plus ancien. C'est la lecture chronologique de
+                l'ensemble des traitements, sans regroupement par patient.
+
+                PAS DE CARROUSEL ICI, à dessein : c'est une liste chronologique
+                qu'on parcourt au défilement, comme l'onglet du jour de l'écran
+                infirmier. Afficher une seule carte à la fois n'aurait plus de
+                sens.{% endcomment %}
+                <div class="tab-pane fade" id="tab-historique-global">
+                    {% include 'includes/suivi_groupes_lecture.html' with groupes=groupes_histo vide="Aucun traitement dans l'historique." %}
+                </div>
+
+                {% comment %}ONGLET 5 — RAPPORTS DES PRISES EN CHARGE.
+
+                Toutes les observations consignées par les infirmières sur les
+                prescriptions de ce médecin (D / A / R). Elles viennent de
+                `RapportSurveillanceInfirmiere`, la même source que la page
+                « Rapports infirmiers » : aucune donnée n'est recopiée ni
+                recalculée ici, et le détail comme l'impression sont ceux qui
+                existent déjà.{% endcomment %}
+                <div class="tab-pane fade" id="tab-rapports">
+                    {% comment %}LE MÊME TABLEAU QUE LA PAGE « RAPPORTS INFIRMIERS »,
+                    par un bloc partagé. Ma version précédente avait ses propres
+                    colonnes et ses propres classes : texte long non coupé,
+                    colonnes décalées, présentation qui ne correspondait plus à
+                    l'original. Une seule définition, donc plus de divergence.{% endcomment %}
+                    {% include 'includes/rapports_infirmiers_table.html' with liste=rapports %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% comment %}Modale « détails / historique » — LECTURE SEULE, comme sur l'écran
+infirmier : elle montre l'origine du traitement, ses administrations déjà
+réalisées et leurs motifs. Aucune action n'y figure.{% endcomment %}
+<div class="modal fade" id="ligneDetailModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title"><i class="fa fa-info-circle"></i> Détail du traitement</h5>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body" id="ligneDetailBody"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% comment %}Fenêtre de DÉTAIL d'un rapport de prise en charge. Même source que la
+page « Rapports infirmiers » : `rapport_infirmier_detail`, qui applique déjà le
+cloisonnement par société. Aucune donnée n'est recopiée ici.{% endcomment %}
+<div id="rpDetail" class="rp-mask" style="display:none;" onclick="if(event.target===this){rpClose();}">
+    <div class="rp-box">
+        <div class="rp-head">
+            <span><i class="fa fa-eye"></i> Détail du rapport de prise en charge</span>
+            <button type="button" class="rp-x" onclick="rpClose()" aria-label="Fermer">&times;</button>
+        </div>
+        <div class="rp-body" id="rpDetailBody">
+            <div class="text-center py-4"><i class="fa fa-spinner fa-spin fa-2x"></i></div>
+        </div>
+        <div class="rp-foot">
+            <button type="button" class="btn btn-secondary" onclick="rpClose()">Fermer</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+$(function(){
+    // --- Carrousel : 1 élément -> normal ; >= 2 -> navigation ‹ ›.
+    function initCarousel(id){
+        var $c = $('#' + id);
+        var $items = $c.children('.patient-card, .moment-card');
+        var n = $items.length;
+        var idx = 0;
+        var $count = $c.closest('.tab-pane').find('[data-role="count"]');
+        function show(){
+            $items.hide().eq(idx).show();
+            if ($count.length) $count.text('Élément ' + (idx + 1) + ' / ' + n);
+        }
+        var $pane = $c.closest('.tab-pane');
+        $pane.find('.car-prev[data-car="' + id + '"]').on('click', function(e){
+            e.preventDefault(); if (n > 1) { idx = (idx - 1 + n) % n; show(); }
+        });
+        $pane.find('.car-next[data-car="' + id + '"]').on('click', function(e){
+            e.preventDefault(); if (n > 1) { idx = (idx + 1) % n; show(); }
+        });
+        if (n <= 1) { $items.show(); if ($count.length) $count.text(''); }
+        else { show(); }
+    }
+    {% comment %}LES CARROUSELS NE CONCERNENT QUE LES VUES DE TRAVAIL. Les deux
+    onglets d'historique défilent : une liste chronologique de dizaines de cartes
+    ne se parcourt pas une par une. Le carrousel de l'historique par patient est
+    néanmoins conservé, parce qu'il a la forme des cartes patient de l'onglet 1.{% endcomment %}
+    var CARROUSELS = ['carPatients', 'carMoments', 'carPatientsHisto'];
+    // LA RECHERCHE CIBLE LES ONGLETS, ET NON UN CONTENEUR DE CARROUSEL (tâche 55).
+    //
+    // Elle interrogeait `#carPatients` : les cartes des onglets d'historique ne
+    // sont PAS dans ce conteneur, donc elles n'auraient jamais été filtrées — et
+    // la recherche aurait annoncé « aucun résultat » alors que la carte était
+    // bien là. Même correction, et même raison, que sur l'écran infirmier
+    // (`PANNEAUX_CARTES` dans suivi_traitements.html).
+    var PANNEAUX_CARTES = ['#tab-patient', '#tab-historique-patient', '#tab-historique-global'];
+    CARROUSELS.forEach(initCarousel);
+
+    // --- Mémo des valeurs d'origine de la vue du jour (pour réinitialiser) ---
+    $('#tab-jour .moment-card').each(function(){
+        var $c = $(this);
+        $c.data('orig-prog', $c.find('[data-role="prog"]').text());
+        $c.data('orig-counts', $c.find('[data-role="counts"]').text());
+        $c.data('orig-width', $c.find('[data-role="bar"]').css('width'));
+    });
+
+    function setCarouselActive(active){
+        CARROUSELS.forEach(function(id){
+            var $c = $('#' + id);
+            var pane = $c.closest('.tab-pane');
+            pane.find('.car-prev, .car-next').toggle(active);
+            pane.find('[data-role="count"]').toggle(active);
+            if (active) { initCarousel(id); }
+        });
+    }
+
+    // --- Recherche globale synchronisée sur les 5 rubriques ---
+    function applyFilter(){
+        var q = ($('#rechercheGlobal').val() || '').toLowerCase().trim();
+        var any = false;
+
+        // 1) LES CARTES, DANS LES TROIS ONGLETS QUI EN PORTENT. On interroge les
+        // PANNEAUX et non un carrousel : les onglets d'historique affichent des
+        // `.groupe-card` (vue à plat) ou des `.patient-card` hors de tout
+        // carrousel, et les oublier ferait dire « aucun résultat » à tort.
+        PANNEAUX_CARTES.forEach(function(sel){
+            $(sel).find('.patient-card, .groupe-card').each(function(){
+                var ok = !q || ($(this).data('search') || '').indexOf(q) > -1;
+                $(this).toggle(ok); if (ok) any = true;
+            });
+        });
+
+        // 2) Vue globale du jour (cartes moments) — filtre les lignes + recalcule
+        $('#tab-jour').find('.moment-card').each(function(){
+            var $c = $(this);
+            var vis = 0;
+            $c.find('.mom-ligne').each(function(){
+                var ok = !q || ($(this).data('search') || '').indexOf(q) > -1;
+                $(this).toggle(ok); if (ok) vis++;
+            });
+            if (q) {
+                $c.toggle(vis > 0); if (vis > 0) any = true;
+                var eff = 0, non = 0, att = 0;
+                $c.find('.mom-ligne:visible').each(function(){
+                    var s = $(this).data('statut') || 'EN_ATTENTE';
+                    if (s === 'EFFECTUE') eff++; else if (s === 'NON_EFFECTUE') non++; else att++;
+                });
+                var tot = eff + non + att;
+                $c.find('[data-role="prog"]').text(eff + ' / ' + tot);
+                $c.find('[data-role="counts"]').text('Prévu ' + tot + ' · Effectué ' + eff + ' · Non effectué ' + non + ' · En attente ' + att);
+                $c.find('[data-role="bar"]').css('width', (tot ? Math.round(eff / tot * 100) : 0) + '%');
+            } else {
+                $c.show().find('.mom-ligne').show();
+                $c.find('[data-role="prog"]').text($c.data('orig-prog'));
+                $c.find('[data-role="counts"]').text($c.data('orig-counts'));
+                $c.find('[data-role="bar"]').css('width', $c.data('orig-width'));
+                any = true;
+            }
+        });
+
+        // 3) Rapports de prise en charge : DataTable (recherche native)
+        if ($.fn.DataTable && $.fn.DataTable.isDataTable('#rpTable')) {
+            $('#rpTable').DataTable().search(q).draw();
+        } else {
+            $('#rpTable tbody tr').each(function(){
+                var ok = !q || ($(this).text() || '').toLowerCase().indexOf(q) > -1;
+                $(this).toggle(ok); if (ok) any = true;
+            });
+        }
+
+        setCarouselActive(!q);
+        if (q) {
+            var rapportsOk = false;
+            if ($.fn.DataTable && $.fn.DataTable.isDataTable('#rpTable')) {
+                rapportsOk = $('#rpTable tbody tr:visible').filter(function(){ return !$(this).hasClass('dataTables_empty'); }).length > 0;
+            }
+            // « Aucun résultat » ne se prononce que s'il y avait des cartes à
+            // filtrer QUELQUE PART : le compte porte donc sur les trois
+            // panneaux, et non sur le seul carrousel de l'onglet 1.
+            var cartes = 0;
+            PANNEAUX_CARTES.forEach(function(sel){
+                cartes += $(sel).find('.patient-card, .groupe-card').length;
+            });
+            $('#globalEmpty').toggleClass('d-none', !(!any && !rapportsOk && cartes > 0));
+        } else {
+            $('#globalEmpty').addClass('d-none');
+        }
+    }
+
+    $('#rechercheGlobal').on('input', applyFilter);
+
+    if ($.fn.DataTable && $('#rpTable').length) {
+        $('#rpTable').DataTable({ pageLength: 10, language: {
+            search: "Rechercher:",
+            info: "Affichage _START_ à _END_ sur _TOTAL_",
+            emptyTable: "Aucun rapport de prise en charge pour vos consultations.",
+            paginate: { previous: "Précédent", next: "Suivant" }
+        } });
+    }
+    applyFilter();
+
+    // ---- « Détails / historique » : LECTURE SEULE -----------------------
+    //
+    // `ldEsc` N'EST PLUS ICI (tâche 63, §1). Elle est remontée en portée
+    // GLOBALE, au-dessus de `rpClose`, parce que `rpOpenDetail` — qui est
+    // globale, les boutons l'appelant par `onclick` — s'en sert aussi. Enfermée
+    // dans ce bloc, elle levait un `ReferenceError` DANS le rappel de succès de
+    // `$.getJSON` : la fenêtre de détail restait sur son roulement, sans message,
+    // puisque la requête avait pourtant répondu 200. Une seule définition, à
+    // l'endroit où les deux appelants la voient.
+    function ldLigne(cle, valeur){
+        return '<tr><th width="35%">' + cle + '</th><td>' + valeur + '</td></tr>';
+    }
+    // Le backend renvoie les dates au format ISO (« 2026-09-30 »). Affichées en
+    // jj/mm/aaaa, comme partout ailleurs — même helper que l'écran infirmier.
+    function ldDateFr(iso){
+        var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso == null ? '' : iso));
+        return m ? (m[3] + '/' + m[2] + '/' + m[1]) : '';
+    }
+    var LD_CONSTANTES = [
+        ['temperature', 'Température', '°C'], ['tention', 'Tension', 'mmHg'],
+        ['pouls', 'Pouls', 'bpm'], ['saturation', 'SpO₂', '%'],
+        ['frequence_respiratoire', 'Fréq. respiratoire', '/min'], ['poids', 'Poids', 'kg'],
+        ['taille', 'Taille', 'cm'], ['niveau_douleur', 'Douleur', '/10'],
+        ['niveau_urgence', 'Urgence', ''], ['etat_general', 'État général', '']
+    ];
+    var LD_URGENCES = { 'FAIBLE': 'Faible', 'MOYEN': 'Moyen', 'ELEVE': 'Élevé' };
+    function ldConstantes(c){
+        var cellules = [];
+        $.each(LD_CONSTANTES, function(i, x){
+            var v = (c || {})[x[0]];
+            if(v === null || v === undefined || String(v).trim() === ''){ return; }
+            v = String(v);
+            if(x[0] === 'niveau_urgence'){ v = LD_URGENCES[v] || v; }
+            cellules.push('<div class="col-6 col-md-4 mb-1"><small class="text-muted">' +
+                ldEsc(x[1]) + '</small><br><strong>' + ldEsc(v) +
+                (x[2] ? ' ' + ldEsc(x[2]) : '') + '</strong></div>');
+        });
+        if(!cellules.length){
+            return '<small class="text-muted">Aucune constante ressaisie à cette venue.</small>';
+        }
+        return '<div class="row">' + cellules.join('') + '</div>';
+    }
+
+    $(document).on('click', '.ligne-detail', function(){
+        var id = $(this).data('ligne');
+        $('#ligneDetailBody').html('<div class="text-center py-4"><i class="fa fa-spinner fa-spin fa-2x"></i></div>');
+        $('#ligneDetailModal').modal('show');
+        $.getJSON('{% url "centremedical:ligne_traitement_detail" %}', {ligne_id: id}, function(d){
+            if(d.error){
+                $('#ligneDetailBody').html('<div class="alert alert-danger mb-0">' + ldEsc(d.error) + '</div>');
+                return;
+            }
+            var l = d.ligne || {}, c = d.consultation || {}, p = d.prescription || {};
+            var h = '<table class="table table-sm table-bordered mb-3">' +
+                ldLigne('Patient', ldEsc((d.patient || {}).nom) +
+                    ((d.patient || {}).age ? ' <small class="text-muted">(' + ldEsc(d.patient.age) + ')</small>' : '')) +
+                ldLigne('Profession', ldEsc((d.patient || {}).profession) || '<span class="text-muted">—</span>') +
+                ldLigne('Groupe sanguin', (d.patient || {}).groupe_sanguin
+                    ? '<span class="badge badge-danger">' + ldEsc(d.patient.groupe_sanguin) + '</span>'
+                    : '<span class="text-muted">—</span>') +
+                ldLigne('N° fiche', ldEsc(c.fiche) || '—') +
+                ldLigne('Consultation', 'n° ' + ldEsc(c.id) +
+                    (c.debut ? ' — ouverte le ' + ldEsc(c.debut) : '') +
+                    (c.statut ? ' <span class="badge badge-secondary">' + ldEsc(c.statut) + '</span>' : '')) +
+                ldLigne('Motif initial', ldEsc(c.motif_initial) || '—') +
+                ldLigne('Médecin', ldEsc(c.medecin) || '—') +
+                ldLigne('Venue concernée', d.passage
+                    ? 'Venue ' + (d.passage.numero || '?') + ' — ' + ldEsc(d.passage.date) +
+                      (d.passage.heure ? ' à ' + ldEsc(d.passage.heure) : '') +
+                      (d.passage.motif ? ' <span class="badge badge-info">' + ldEsc(d.passage.motif) + '</span>' : '')
+                    : '<span class="text-muted">antérieure au suivi des venues</span>') +
+                ldLigne('Signes vitaux de la venue', d.passage
+                    ? ldConstantes(d.passage.constantes)
+                    : '<span class="text-muted">non disponibles : prescription antérieure au suivi des venues</span>') +
+                ldLigne('Étape de consultation', d.etape
+                    ? '<span class="badge badge-info">' + ldEsc(d.etape) + '</span>' +
+                      (d.etape_date ? ' <small class="text-muted">terminée le ' + ldEsc(d.etape_date) + '</small>' : '')
+                    : '<span class="text-muted">—</span>') +
+                ldLigne('Prescription', (p.id ? 'n° ' + ldEsc(p.id) + ' — ' + ldEsc(p.date) : '—') +
+                    (p.type_traitement ? ' <span class="badge badge-light">' + ldEsc(p.type_traitement) + '</span>' : '') +
+                    (p.emplacement ? ' <span class="badge badge-secondary">' + ldEsc(p.emplacement) + '</span>' : '')) +
+            '</table>';
+
+            var suivi = l.suivi || {};
+            h += '<h6>Traitement</h6><table class="table table-sm table-bordered mb-3">' +
+                ldLigne('Médicament / article', '<strong>' + ldEsc(l.medicament) + '</strong>') +
+                ldLigne('Posologie / dose', ldEsc(l.posologie) || '—') +
+                ldLigne('Quantité', ldEsc(l.quantite) || '—') +
+                ldLigne('Moments d\'administration', (l.moments || []).length
+                    ? ldEsc(l.moments.join(', ')) : '—') +
+                ldLigne('Durée', ldEsc(l.duree_jours) + ' jour(s)') +
+                // DÉBUT ET FIN DE LA FENÊTRE, à côté de la durée : le médecin
+                // relit ici SA prescription telle qu'elle est appliquée — un
+                // début différé ou un intervalle ne se déduisent pas de la date
+                // de prescription. Mêmes libellés que l'écran infirmier.
+                ldLigne('Début du traitement',
+                    ldEsc(ldDateFr(suivi.date_debut)) || '<span class="text-muted">—</span>') +
+                ldLigne('Fin du traitement',
+                    ldEsc(ldDateFr(suivi.date_fin)) || '<span class="text-muted">—</span>') +
+                ldLigne('Commentaire', ldEsc(l.remarques) || '<span class="text-muted">—</span>') +
+                ldLigne('Statut du traitement',
+                    ldEsc(suivi.libelle) + ' — ' + ldEsc(suivi.geres) + '/' + ldEsc(suivi.total) +
+                    ' jour(s) géré(s), reste ' + ldEsc(suivi.restants)) +
+            '</table>';
+
+            var prog = l.progression || {};
+            h += '<h6>Historique des administrations (' + ((l.administrations || []).length) + ')</h6>';
+            if((l.administrations || []).length){
+                h += '<table class="table table-sm table-bordered mb-3"><thead class="thead-light"><tr>' +
+                     '<th>Date</th><th>Moment</th><th>Statut</th><th>Par</th><th>Motif / observation</th>' +
+                     '</tr></thead><tbody>' +
+                     l.administrations.map(function(a){
+                         var note = [a.motif, a.observation].filter(function(s){ return !!s; }).join(' — ');
+                         return '<tr><td>' + ldEsc(a.date) + '</td><td>' + ldEsc(a.moment_libelle) + '</td>' +
+                                '<td>' + ldEsc(a.statut) + (a.le ? '<br><small class="text-muted">' + ldEsc(a.le) + '</small>' : '') + '</td>' +
+                                '<td>' + (ldEsc(a.par) || '—') + '</td>' +
+                                '<td>' + (ldEsc(note) || '—') + '</td></tr>';
+                     }).join('') + '</tbody></table>' +
+                     '<p class="small text-muted">Effectué : ' + (prog.effectue || 0) + ' / attendu : ' + (prog.attendu || 0) +
+                     ' — reste ' + (prog.restant || 0) + '.</p>';
+            } else {
+                h += '<div class="alert alert-light mb-3">Aucun acte enregistré pour ce traitement à ce jour.</div>';
+            }
+
+            if((p.autres_lignes || []).length){
+                h += '<h6>Autres traitements de la même prescription</h6><table class="table table-sm table-bordered">' +
+                     '<thead class="thead-light"><tr><th>Traitement</th><th>Moments</th><th>Durée</th></tr></thead><tbody>' +
+                     p.autres_lignes.map(function(x){
+                         return '<tr><td>' + ldEsc(x.medicament) + '</td><td>' +
+                                ((x.moments || []).length ? ldEsc(x.moments.join(', ')) : '—') +
+                                '</td><td>' + ldEsc(x.duree_jours) + ' j</td></tr>';
+                     }).join('') + '</tbody></table>';
+            }
+            $('#ligneDetailBody').html(h);
+        }).fail(function(){
+            $('#ligneDetailBody').html('<div class="alert alert-danger mb-0">' +
+                'Impossible de charger le détail du traitement.</div>');
+        });
+    });
+});
+
+// ---- Détail d'un RAPPORT DE PRISE EN CHARGE -------------------------------
+//
+// Fonctions GLOBALES, et non enfermées dans `$(function(){})` : les boutons les
+// appellent par `onclick`, qui les cherche sur `window`. Même contrat que la
+// page « Rapports infirmiers » — même endpoint, même cloisonnement par société.
+// ÉCHAPPEMENT HTML — UNE SEULE DÉFINITION, EN PORTÉE GLOBALE (tâche 63, §1).
+//
+// Elle était enfermée dans le bloc `$(function(){…})` ci-dessus, alors que DEUX
+// appelants en ont besoin : le gestionnaire « Détails / historique » (interne au
+// bloc) et `rpOpenDetail` (globale, plus bas). Ce dernier levait donc
+// `ReferenceError: ldEsc is not defined` — DANS le rappel de succès de
+// `$.getJSON`. La ligne qui écrit le contenu n'était jamais atteinte, et
+// `.fail()` ne se déclenchait pas puisque la requête avait répondu 200 : la
+// fenêtre restait sur son roulement, sans le moindre message d'erreur.
+//
+// Ici, les deux la voient. Même convention que `rpClose` / `rpOpenDetail`
+// juste en dessous, et même contrat que la page « Rapports infirmiers ».
+function ldEsc(txt){
+    return String(txt == null ? '' : txt)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function rpClose(){
+    var el = document.getElementById('rpDetail');
+    if (el) el.style.display = 'none';
+}
+
+function rpOpenDetail(id){
+    var mask = document.getElementById('rpDetail');
+    if (mask) mask.style.display = 'flex';
+    document.getElementById('rpDetailBody').innerHTML =
+        '<div class="text-center py-4"><i class="fa fa-spinner fa-spin fa-2x"></i></div>';
+    $.getJSON('{% url "centremedical:rapport_infirmier_detail" %}', {id: id}, function(d){
+        if (d.error){
+            document.getElementById('rpDetailBody').innerHTML =
+                '<div class="alert alert-danger mb-0">' + d.error + '</div>';
+            return;
+        }
+        // UNE ERREUR ICI NE DOIT PLUS ÊTRE MUETTE (tâche 63, §1).
+        //
+        // Une exception levée dans ce rappel laissait la fenêtre sur son
+        // roulement : la requête avait répondu 200, donc `.fail()` ne se
+        // déclenchait pas, et rien n'expliquait pourquoi le contenu manquait.
+        // C'est exactement ainsi que `ldEsc` hors portée est resté invisible.
+        // On construit donc le contenu dans un `try`, et un échec s'ANNONCE.
+        try {
+            var h = '<table class="table table-sm table-bordered mb-3">' +
+                '<tr><th width="38%">Patient</th><td>' + (d.patient || '—') +
+                    (d.age ? ' <span title="Né(e) le ' + d.date_nais + '">(' + d.age + ')</span>' : '') +
+                '</td></tr>' +
+                '<tr><th>Numéro de lit</th><td>' + (d.lit || 'Non applicable') + '</td></tr>' +
+                '<tr><th>Date / Heure</th><td>' + (d.date || '—') + '</td></tr>' +
+                '<tr><th>Nom + Signature (infirmière)</th><td>' + (d.infirmiere || '—') + '</td></tr>' +
+                '<tr><th>Médecin prescripteur</th><td>' + (d.medecin || '—') + '</td></tr>' +
+                '</table>' +
+                '<h6 class="mt-2"><b>D / Données, informations, risque</b></h6><p>' + (d.donnees || '—') + '</p>' +
+                '<h6 class="mt-2"><b>A / Actions</b></h6><p>' + (d.actions || '—') + '</p>' +
+                '<h6 class="mt-2"><b>R / Résultats</b></h6><p>' + (d.resultats || '—') + '</p>';
+
+            // PRESCRIPTION MÉDICALE ASSOCIÉE.
+            //
+            // L'infirmière la voyait dans le détail de son côté, le médecin non : le
+            // même rapport, ouvert depuis deux écrans, ne montrait pas la même
+            // chose. Or c'est le lien qui donne son sens à l'observation — on
+            // surveille un patient POUR un traitement donné.
+            //
+            // Le texte est échappé ici, contrairement à la page « Rapports
+            // infirmiers » : `white-space: pre-wrap` conserve les retours à la ligne
+            // du médecin sans avoir à les interpréter comme du HTML.
+            if (d.prescription){
+                h += '<h6 class="mt-3"><b>Prescription médicale associée'
+                   + (d.prescription_id ? ' (n° ' + ldEsc(d.prescription_id) + ')' : '')
+                   + '</b></h6>' +
+                     '<p class="mb-1"><i>Dr. ' + ldEsc(d.medecin || '—') + '</i></p>' +
+                     '<p style="white-space:pre-wrap">' + ldEsc(d.prescription) + '</p>';
+            }
+            document.getElementById('rpDetailBody').innerHTML = h;
+        } catch (e) {
+            document.getElementById('rpDetailBody').innerHTML =
+                '<div class="alert alert-danger mb-0">Le rapport a été chargé, mais son '
+                + 'affichage a échoué : ' + ldEsc(e && e.message ? e.message : e) + '</div>';
+        }
+    }).fail(function(){
+        document.getElementById('rpDetailBody').innerHTML =
+            '<div class="alert alert-danger mb-0">Impossible de charger le rapport.</div>';
+    });
+}
+</script>
+{% endblock %}

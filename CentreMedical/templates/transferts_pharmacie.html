@@ -1,0 +1,322 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block style %}
+{{ block.super }}
+<style>
+    .trf-quantite { font-weight: 600; }
+    #consoPhTable td:last-child, #consoPhTable th:last-child {
+        white-space: nowrap;
+    }
+    #consoPhTable .trf-actions {
+        display: flex;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: .25rem;
+    }
+    /* HISTORIQUES : les libellés longs passent à la ligne dans leur cellule. */
+    #trfTable td, #etatProduitsTable td, #trfPhTable td,
+    #consoPhTable td:not(.trf-actions) {
+        white-space: normal !important;
+        overflow-wrap: anywhere;
+        word-break: break-word;
+        vertical-align: top;
+    }
+    #trfTable th, #etatProduitsTable th, #trfPhTable th,
+    #consoPhTable th { white-space: normal; }
+</style>
+{% endblock %}
+
+{% block title %}
+<h3><i class="fas fa-exchange-alt text-primary"></i> Transferts aux services</h3>
+<ol class="breadcrumb" style="background: transparent">
+    <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+    <li class="breadcrumb-item active">Transferts aux services</li>
+</ol>
+{% endblock %}
+
+{% block content %}
+<div class="col-12">
+    <div class="mb-3">
+        <a href="{% url 'centremedical:pharmatie' %}" class="btn btn-outline-secondary">
+            <i class="fa fa-arrow-left"></i> Retour à la pharmacie
+        </a>
+    </div>
+    <div class="alert alert-info">
+        <strong>Transferts et consommations des services.</strong>
+        Valider un transfert rend la quantité disponible dans le service
+        <strong>sans diminuer le stock</strong>. C'est la validation des
+        consommations qui crée la sortie définitive — une seule fois.
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">
+            <i class="fas fa-truck-loading"></i> Demandes de transfert
+        </h6></div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-bordered table-sm" id="trfPhTable">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Service</th>
+                            <th>Produit</th>
+                            <th class="text-right">Demandé</th>
+                            <th class="text-right">Transféré</th>
+                            <th class="text-right">Consommé</th>
+                            <th class="text-right">Restant</th>
+                            <th>Date</th>
+                            <th>Statut</th>
+                            <th style="width:260px">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for t in transferts %}
+                        <tr>
+                            <td>{{ t.service.designation|default:"—" }}</td>
+                            <td><strong>{{ t.article.designation|default:"—" }}</strong></td>
+                            <td class="text-right trf-quantite">{{ t.quantite_demandee|floatformat:"-3" }}</td>
+                            <td class="text-right trf-quantite">{{ t.quantite_transferee|floatformat:"-3" }}</td>
+                            <td class="text-right">
+                                {{ t.quantite_consommee|floatformat:"-3" }}
+                                {% if t.quantite_consommee_en_attente %}
+                                <small class="text-muted d-block">
+                                    {{ t.quantite_consommee_en_attente|floatformat:"-3" }} en attente
+                                </small>
+                                {% endif %}
+                            </td>
+                            <td class="text-right trf-quantite">{{ t.quantite_restante|floatformat:"-3" }}</td>
+                            <td data-order="{{ t.date_demande|date:'Y-m-d H:i:s' }}">{{ t.date_demande|date:"d/m/Y H:i"|default:"—" }}</td>
+                            <td>
+                                <span class="badge {% if t.statut == 'TRANSFERE' %}badge-success{% elif t.statut == 'DEMANDE' %}badge-warning{% else %}badge-secondary{% endif %}">
+                                    {{ t.get_statut_display }}
+                                </span>
+                                {% if t.motif_refus %}
+                                <small class="text-danger d-block">{{ t.motif_refus }}</small>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if t.statut == 'DEMANDE' %}
+                                <form class="form-inline trfPhValider" data-id="{{ t.id }}">
+                                    {% csrf_token %}
+                                    <input type="number" min="0.01" step="any"
+                                           class="form-control form-control-sm mr-1" name="quantite"
+                                           style="width:95px" value="{{ t.quantite_demandee|floatformat:'-3' }}" required>
+                                    <button type="submit" class="btn btn-success btn-sm mr-1">
+                                        <i class="fa fa-check"></i> Transférer
+                                    </button>
+                                    <button type="button" class="btn btn-outline-danger btn-sm trfPhRefuser"
+                                            data-id="{{ t.id }}">
+                                        <i class="fa fa-times"></i>
+                                    </button>
+                                </form>
+                                {% else %}
+                                <span class="text-muted small">—</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="9" class="text-center text-muted">Aucune demande de transfert.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow mb-4">
+        <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">
+            <i class="fas fa-clipboard-check"></i> Consommations en attente de validation
+        </h6></div>
+        <div class="card-body">
+            <div class="d-flex justify-content-end mb-2">
+                <button type="button" id="consoPhValiderSelection"
+                        class="btn btn-success btn-sm">
+                    <i class="fas fa-check-double"></i> Valider les consommations sélectionnées
+                </button>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-bordered table-sm" id="consoPhTable">
+                    <thead class="thead-light">
+                        <tr>
+                            <th style="width:34px"><input type="checkbox" id="consoPhSelectAll" title="Tout sélectionner"></th>
+                            <th>Service</th>
+                            <th>Produit</th>
+                            <th class="text-right">Quantité consommée</th>
+                            <th>Patient / Consultation-Local</th>
+                            <th>Catégorie du patient</th>
+                            <th>Déclaré par</th>
+                            <th>Date</th>
+                            <th style="width:170px">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in consommations %}
+                        <tr>
+                            <td><input type="checkbox" class="conso-ph-check" value="{{ c.id }}"></td>
+                            <td>{{ c.transfert.service.designation|default:"—" }}</td>
+                            <td>{{ c.article.designation|default:"—" }}</td>
+                            <td class="text-right trf-quantite">{{ c.quantite|floatformat:"-3" }}</td>
+                            <td>{{ c.patient_ou_consultation_local }}</td>
+                            <td>{{ c.patient.categorie_affichage|default:"—" }}</td>
+                            <td>{{ c.user.get_full_name|default:c.user.username|default:"—" }}</td>
+                            <td data-order="{{ c.date|date:'Y-m-d H:i:s' }}">{{ c.date|date:"d/m/Y H:i" }}</td>
+                            <td>
+                                <div class="trf-actions">
+                                    <button type="button" class="btn btn-success btn-sm consoValider"
+                                            data-id="{{ c.id }}">
+                                        <i class="fa fa-check"></i> Valider
+                                    </button>
+                                    <button type="button" class="btn btn-outline-danger btn-sm consoRefuser"
+                                            data-id="{{ c.id }}">
+                                        <i class="fa fa-times"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="9" class="text-center text-muted">Aucune consommation en attente.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+{{ block.super }}
+<script>
+function trfPhCsrf() {
+    return $('input[name=csrfmiddlewaretoken]').first().val();
+}
+function trfPhErreur(xhr) {
+    swal("Erreur", (xhr.responseJSON && xhr.responseJSON.error) || "L'opération a échoué.", "error");
+}
+$(document).on('submit', '.trfPhValider', function (e) {
+    e.preventDefault();
+    var $f = $(this);
+    $.ajax({
+        url: '{% url "centremedical:transfert_pharmacie_valider" %}',
+        type: 'POST',
+        headers: {'X-CSRFToken': trfPhCsrf(), 'X-Requested-With': 'XMLHttpRequest'},
+        contentType: 'application/json',
+        data: JSON.stringify({
+            transfert_id: $f.data('id'),
+            quantite: $f.find('[name=quantite]').val()
+        }),
+        success: function () { window.location.reload(); },
+        error: trfPhErreur
+    });
+});
+$(document).on('click', '.trfPhRefuser', function () {
+    var id = $(this).data('id');
+    var motif = prompt("Motif du refus du transfert :");
+    if (!motif) { return; }
+    $.ajax({
+        url: '{% url "centremedical:transfert_pharmacie_refuser" %}',
+        type: 'POST',
+        headers: {'X-CSRFToken': trfPhCsrf(), 'X-Requested-With': 'XMLHttpRequest'},
+        contentType: 'application/json',
+        data: JSON.stringify({transfert_id: id, motif: motif}),
+        success: function () { window.location.reload(); },
+        error: trfPhErreur
+    });
+});
+$(document).on('click', '.consoValider', function () {
+    var id = $(this).data('id');
+    $.ajax({
+        url: '{% url "centremedical:consommation_accessoire_valider" %}',
+        type: 'POST',
+        headers: {'X-CSRFToken': trfPhCsrf(), 'X-Requested-With': 'XMLHttpRequest'},
+        data: JSON.stringify({id: id}),
+        contentType: 'application/json',
+        success: function () { window.location.reload(); },
+        error: trfPhErreur
+    });
+});
+$(document).on('click', '.consoRefuser', function () {
+    var id = $(this).data('id');
+    var motif = prompt("Motif du refus de la consommation :");
+    if (!motif) { return; }
+    $.ajax({
+        url: '{% url "centremedical:consommation_accessoire_refuser" %}',
+        type: 'POST',
+        headers: {'X-CSRFToken': trfPhCsrf(), 'X-Requested-With': 'XMLHttpRequest'},
+        data: JSON.stringify({id: id, motif: motif}),
+        contentType: 'application/json',
+        success: function () { window.location.reload(); },
+        error: trfPhErreur
+    });
+});
+
+// DATATABLES — TOUTES les lignes sont rendues par le serveur (aucune tranche
+// de 500), puis filtrées et paginées côté client. Aucun chargement partiel.
+$(function () {
+    var commun = {
+        pageLength: 25,
+        lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'Tous']],
+        language: {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'},
+        autoWidth: false
+    };
+    if ($.fn.DataTable && $('#trfPhTable').length) {
+        $('#trfPhTable').DataTable($.extend({}, commun, {
+            order: [[6, 'desc']],
+            columnDefs: [{targets: -1, orderable: false}]
+        }));
+    }
+    if ($.fn.DataTable && $('#consoPhTable').length) {
+        $('#consoPhTable').DataTable($.extend({}, commun, {
+            order: [[7, 'desc']],
+            columnDefs: [{targets: -1, orderable: false}]
+        }));
+    }
+
+    $('#consoPhSelectAll').on('change', function () {
+        $('.conso-ph-check').prop('checked', $(this).is(':checked'));
+    });
+    $('#consoPhValiderSelection').on('click', function () {
+        var ids = $('.conso-ph-check:checked').map(function () { return $(this).val(); }).get();
+        if (!ids.length) {
+            swal('Information', 'Sélectionnez au moins une consommation.', 'info');
+            return;
+        }
+        swal({
+            title: 'Valider les consommations sélectionnées ?',
+            text: ids.length + ' consommation(s) seront validées.',
+            type: 'warning', showCancelButton: true,
+            confirmButtonText: 'Valider', cancelButtonText: 'Annuler'
+        }, function (ok) {
+            if (!ok) { return; }
+            $.ajax({
+                url: '{% url "centremedical:consommations_valider_groupe" %}',
+                type: 'POST',
+                headers: {'X-CSRFToken': trfPhCsrf(), 'X-Requested-With': 'XMLHttpRequest'},
+                contentType: 'application/json',
+                data: JSON.stringify({ids: ids}),
+                success: function (d) {
+                    if (!d || !d.ok) {
+                        swal('Erreur', (d && d.error) || 'Échec.', 'error');
+                        return;
+                    }
+                    var texte = d.message;
+                    if (d.erreurs && d.erreurs.length) {
+                        texte += '<br><br><strong>Non validées :</strong><br>'
+                              + d.erreurs.map(function (e) {
+                                    return '#' + e.id + ' — ' + e.error;
+                                }).join('<br>');
+                    }
+                    swal({title: 'Validation groupée', html: true, text: texte,
+                          type: d.erreurs.length ? 'warning' : 'success'});
+                    window.location.reload();
+                },
+                error: function (xhr) {
+                    swal('Erreur', (xhr.responseJSON && xhr.responseJSON.error)
+                         || "L'opération a échoué.", 'error');
+                }
+            });
+        });
+    });
+});
+</script>
+{% endblock %}

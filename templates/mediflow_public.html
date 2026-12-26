@@ -1,0 +1,2398 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mediflow — ERP de Gestion de Centre Hospitalier</title>
+
+    <!-- Police Google Fonts : Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+    <!-- CDN Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ["Plus Jakarta Sans", "sans-serif"],
+                    },
+                    colors: {
+                        mfIndigo: "#5553E8",
+                        mfViolet: "#6C63FF",
+                        mfLavender: "#F4F5FF",
+                    },
+                },
+            },
+        };
+    </script>
+
+    <!-- CSS complet définissant tous les styles visuels MediFlow -->
+    <style>
+        body {
+            font-family: "Plus Jakarta Sans", sans-serif;
+            background-color: #F4F5FF;
+            color: #1E202C;
+            overflow-x: hidden;
+            margin: 0;
+            padding: 0;
+        }
+
+        .sidebar-pill {
+            background: linear-gradient(180deg, #5553E8 0%, #6C63FF 55%, #4A48D8 100%);
+            box-shadow: 0 18px 40px -12px rgba(85, 83, 232, 0.35);
+        }
+
+        .nav-item {
+            transition: all 0.2s ease;
+            border-radius: 16px;
+            color: rgba(255, 255, 255, 0.78);
+            cursor: pointer;
+        }
+
+        .nav-item:hover {
+            color: #FFFFFF;
+            background: rgba(255, 255, 255, 0.14);
+        }
+
+        .nav-item.active {
+            background: #FFFFFF;
+            color: #5553E8;
+            font-weight: 700;
+            box-shadow: 0 8px 20px -4px rgba(30, 32, 44, 0.18);
+        }
+
+        .sub-nav-item {
+            transition: all 0.18s ease;
+            border-radius: 12px;
+            color: rgba(255, 255, 255, 0.78);
+            cursor: pointer;
+        }
+
+        .sub-nav-item:hover {
+            color: #FFFFFF;
+            background: rgba(255, 255, 255, 0.14);
+        }
+
+        .sub-nav-item.active {
+            background: #FFFFFF;
+            color: #5553E8;
+            font-weight: 700;
+        }
+
+        .report-card {
+            background: #FFFFFF;
+            border-radius: 22px;
+            box-shadow: 0 10px 30px -10px rgba(85, 83, 232, 0.08);
+            border: 1px solid rgba(235, 238, 252, 0.95);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .report-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 16px 34px -12px rgba(85, 83, 232, 0.15);
+        }
+
+        .add-report-card {
+            background: #F9FAFF;
+            border: 1.5px dashed #7D7BFA;
+            border-radius: 22px;
+            transition: all 0.2s ease;
+        }
+
+        .add-report-card:hover {
+            background: #EEF0FF;
+            border-color: #5553E8;
+        }
+
+        .calendar-card {
+            background: #FFFFFF;
+            border-radius: 24px;
+            box-shadow: 0 10px 30px -10px rgba(85, 83, 232, 0.08);
+            border: 1px solid rgba(235, 238, 252, 0.95);
+        }
+
+        .event-pill {
+            border-radius: 14px;
+            padding: 8px 12px;
+            color: #FFFFFF;
+            box-shadow: 0 8px 18px -6px rgba(30, 32, 44, 0.2);
+            transition: transform 0.18s ease, filter 0.18s ease;
+            cursor: pointer;
+        }
+
+        .event-pill:hover {
+            transform: translateY(-2px);
+            filter: brightness(1.04);
+        }
+
+        .toggle-track {
+            transition: background-color 0.2s ease;
+        }
+
+        .toggle-thumb {
+            transition: transform 0.2s ease;
+        }
+
+        input:checked + .toggle-track {
+            background-color: #5553E8;
+        }
+
+        input:checked + .toggle-track .toggle-thumb {
+            transform: translateX(20px);
+        }
+
+        @keyframes fadeSlideIn {
+            from {
+                opacity: 0;
+                transform: translateY(8px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .view-enter {
+            animation: fadeSlideIn 0.25s ease forwards;
+        }
+    </style>
+</head>
+<body class="w-full min-h-screen bg-[#F4F5FF] text-[#1E202C]">
+
+    <!-- ===================================================================== -->
+    <!-- 1. VUE PUBLIQUE "MEDIFLOW" (VUE PAR DÉFAUT AU CHARGEMENT)            -->
+    <!-- ===================================================================== -->
+    <section id="publicView" class="w-full min-h-screen flex flex-col justify-between view-enter">
+        <div>
+            <!-- Barre supérieure -->
+            <header class="w-full bg-white/95 backdrop-blur border-b border-[#E6E9FA] sticky top-0 z-30">
+                <div class="w-full px-4 sm:px-8 lg:px-12 py-3.5 flex items-center justify-between gap-4">
+                    <!-- Logo Mediflow -->
+                    <button type="button" onclick="showPublicView()" class="flex items-center gap-3 text-left cursor-pointer">
+                        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#5553E8] to-[#6C63FF] text-white flex items-center justify-center shadow-md shadow-[#5553E8]/25">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                                <path d="M12 5v14M5 12h14" stroke-linecap="round" />
+                            </svg>
+                        </div>
+                        <div>
+                            <span class="block text-[18px] font-extrabold tracking-tight text-[#1E202C] leading-none">Mediflow</span>
+                            <span class="block text-[11px] font-semibold text-[#5553E8] mt-0.5">ERP Hospitalier Intégré</span>
+                        </div>
+                    </button>
+
+                    <!-- Navigation épurée (4 liens) -->
+                    <nav class="hidden md:flex items-center gap-7 text-[13px] font-semibold text-[#646982]">
+                        <a href="#sec-accueil" class="hover:text-[#5553E8] transition-colors whitespace-nowrap">Accueil</a>
+                        <a href="#sec-parcours" class="hover:text-[#5553E8] transition-colors whitespace-nowrap">Parcours</a>
+                        <a href="#sec-services" class="hover:text-[#5553E8] transition-colors whitespace-nowrap">Services</a>
+                        <a href="#sec-plans" class="hover:text-[#5553E8] transition-colors whitespace-nowrap">Plans</a>
+                    </nav>
+
+                    <!-- Bouton Se connecter -->
+                    <div class="flex items-center gap-2.5">
+                        <button type="button" onclick="showLoginView()" class="bg-[#5553E8] hover:bg-[#4543D6] active:scale-[0.98] text-white text-[13px] font-bold px-5 py-2.5 rounded-full shadow-lg shadow-[#5553E8]/25 transition-all cursor-pointer flex items-center gap-2">
+                            <span>Se connecter</span>
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </button>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Section Héro / Accueil MediFlow avec encart médecins à gauche et photographie d'arrière-plan -->
+            <div id="sec-accueil" class="w-full px-4 sm:px-8 lg:px-12 pt-6 pb-8 scroll-mt-20">
+                <div class="w-full rounded-[30px] bg-gradient-to-br from-[#5553E8] via-[#5E5BF0] to-[#6C63FF] text-white p-6 sm:p-10 lg:p-12 shadow-[0_24px_60px_-15px_rgba(85,83,232,0.35)] relative overflow-hidden">
+                    <!-- Image de fond hospitalière subtile -->
+                    <img
+                        src="https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=1600&q=75"
+                        alt=""
+                        aria-hidden="true"
+                        onerror="this.style.display='none'"
+                        class="w-full h-full object-cover opacity-10 mix-blend-luminosity absolute inset-0 pointer-events-none"
+                    />
+                    <div class="w-72 h-72 rounded-full border-[30px] border-white/10 absolute -top-24 -right-20 pointer-events-none"></div>
+                    <div class="w-48 h-48 rounded-full bg-white/10 blur-2xl absolute -bottom-16 left-16 pointer-events-none"></div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative z-10">
+                        <!-- Colonne gauche : Encart photos de médecins + accroche principale -->
+                        <div class="lg:col-span-7 space-y-5">
+                            <div class="flex flex-wrap items-center gap-3 bg-white/15 backdrop-blur-sm border border-white/20 rounded-2xl p-2.5 pr-4 w-fit">
+                                <div class="flex -space-x-2.5 items-center">
+                                    <div class="w-10 h-10 rounded-full ring-2 ring-[#5553E8] bg-[#EEF0FF] overflow-hidden flex items-center justify-center relative">
+                                        <img
+                                            src="https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=200&q=80"
+                                            alt="Médecin spécialiste"
+                                            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                                            class="w-full h-full object-cover object-top"
+                                        />
+                                        <span class="hidden w-full h-full items-center justify-center text-[11px] font-extrabold text-[#5553E8]">DR</span>
+                                    </div>
+                                    <div class="w-10 h-10 rounded-full ring-2 ring-[#5553E8] bg-[#E8F8FA] overflow-hidden flex items-center justify-center relative">
+                                        <img
+                                            src="https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?auto=format&fit=crop&w=200&q=80"
+                                            alt="Praticien hospitalier"
+                                            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                                            class="w-full h-full object-cover object-top"
+                                        />
+                                        <span class="hidden w-full h-full items-center justify-center text-[11px] font-extrabold text-[#2596A8]">MC</span>
+                                    </div>
+                                    <div class="w-10 h-10 rounded-full ring-2 ring-[#5553E8] bg-[#FFF0F4] overflow-hidden flex items-center justify-center relative">
+                                        <img
+                                            src="https://images.unsplash.com/photo-1594824476967-48c8b964273f?auto=format&fit=crop&w=200&q=80"
+                                            alt="Médecin clinicien"
+                                            onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                                            class="w-full h-full object-cover object-top"
+                                        />
+                                        <span class="hidden w-full h-full items-center justify-center text-[11px] font-extrabold text-[#E8436E]">SA</span>
+                                    </div>
+                                </div>
+                                <div>
+                                    <span class="block text-[11.5px] font-extrabold text-white leading-tight">Équipe médicale &amp; praticiens connectés</span>
+                                    <span class="block text-[10.5px] text-white/80">Dossiers patients, consultations, laboratoire &amp; pharmacie</span>
+                                </div>
+                            </div>
+
+                            <h1 class="text-[28px] sm:text-[38px] lg:text-[42px] font-extrabold leading-[1.14] tracking-tight">
+                                MediFlow — Gestion intégrée de votre centre hospitalier
+                            </h1>
+
+                            <p class="text-white/90 text-[14px] sm:text-[15.5px] leading-relaxed max-w-2xl">
+                                Unifiez le parcours de soins : dossiers patients, rendez-vous, suivi des consultations planifiées, consultations cliniques et spécialisées, médecine du travail, prise en charge médicale, imagerie, laboratoire et pharmacie.
+                            </p>
+
+                            <div class="flex flex-wrap items-center gap-3.5 pt-1">
+                                <button type="button" onclick="showLoginView()" class="bg-white text-[#5553E8] hover:bg-[#F4F5FF] font-extrabold text-[13.5px] px-6 py-3.5 rounded-2xl shadow-xl transition-all cursor-pointer flex items-center gap-2">
+                                    <span>Se connecter</span>
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+                                        <path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round" />
+                                    </svg>
+                                </button>
+                                <a href="#sec-parcours" class="bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold text-[13.5px] px-6 py-3.5 rounded-2xl transition-all">
+                                    Découvrir le parcours
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- Colonne droite : Visuel éditorial hospitalier -->
+                        <div class="lg:col-span-5">
+                            <div class="rounded-[24px] overflow-hidden border border-white/20 bg-white/10 backdrop-blur-sm shadow-2xl">
+                                <div class="h-56 sm:h-64 w-full bg-[#4341C9] relative overflow-hidden">
+                                    <img
+                                        src="https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=1000&q=80"
+                                        alt="Coordination médicale et soins hospitaliers MediFlow"
+                                        onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                                        class="w-full h-full object-cover object-top"
+                                    />
+                                    <div class="hidden w-full h-full items-center justify-center flex-col gap-2 text-white/80 p-6 text-center">
+                                        <svg class="w-10 h-10" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                            <path d="M4.5 12.75l6 6 9-13.5" stroke-linecap="round" stroke-linejoin="round" />
+                                        </svg>
+                                        <span class="text-xs font-bold">Coordination Hospitalière MediFlow</span>
+                                    </div>
+                                </div>
+                                <div class="p-4 sm:p-5 bg-[#4644CE]/90 flex items-center justify-between gap-4">
+                                    <div>
+                                        <span class="block text-[11px] uppercase tracking-wider font-bold text-[#9CE6ED]">Continuité ERP</span>
+                                        <span class="block text-[14px] font-extrabold text-white mt-0.5">Accueil, consultations, examens &amp; délivrance</span>
+                                    </div>
+                                    <span class="px-3 py-1 rounded-full bg-white/15 text-[11px] font-bold text-white whitespace-nowrap">Temps réel</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- =============================================================== -->
+            <!-- PARCOURS CLINIQUE : 01 DOSSIER PATIENT & RDV + CONSULTATIONS    -->
+            <!-- =============================================================== -->
+            <div id="sec-parcours" class="w-full px-4 sm:px-8 lg:px-12 py-6 space-y-8 scroll-mt-20">
+
+                <!-- Section 01 : Dossier patient et rendez-vous -->
+                <article class="bg-white rounded-[28px] border border-[#E6E9FA] shadow-[0_14px_38px_-14px_rgba(85,83,232,0.1)] p-6 sm:p-8 lg:p-10 relative overflow-hidden">
+                    <img
+                        src="https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=1200&q=60"
+                        alt=""
+                        aria-hidden="true"
+                        onerror="this.style.display='none'"
+                        class="w-full h-full object-cover opacity-[0.04] absolute inset-0 pointer-events-none"
+                    />
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative z-10">
+                        <div class="lg:col-span-6 space-y-4">
+                            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EEF0FF] text-[#5553E8] text-[12px] font-extrabold">
+                                <span>01</span>
+                                <span>Dossier patient et rendez-vous</span>
+                            </div>
+                            <h2 class="text-[24px] sm:text-[30px] font-extrabold text-[#1E202C] leading-tight">
+                                Dossier patient unifié &amp; planification des rendez-vous
+                            </h2>
+                            <p class="text-[14.5px] text-[#646982] leading-relaxed">
+                                Centralisez l’identité, l’historique médical, les antécédents, les allergies et les documents cliniques de chaque patient au sein d’une fiche unique accessible de l’accueil jusqu’au bloc et à la pharmacie.
+                            </p>
+                            <p class="text-[14.5px] text-[#646982] leading-relaxed">
+                                Gérez les prises de rendez-vous par praticien, créneau et unité de soins avec suivi des arrivées, rappels et réduction des temps d’attente.
+                            </p>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                                <div class="rounded-2xl bg-[#F8F9FF] border border-[#E6E9FA] p-3.5">
+                                    <span class="block text-[13px] font-extrabold text-[#1E202C]">Dossier médical complet</span>
+                                    <span class="block text-[12px] text-[#646982] mt-0.5">Antécédents, prescriptions, comptes rendus et constantes.</span>
+                                </div>
+                                <div class="rounded-2xl bg-[#F8F9FF] border border-[#E6E9FA] p-3.5">
+                                    <span class="block text-[13px] font-extrabold text-[#1E202C]">Agenda &amp; rendez-vous</span>
+                                    <span class="block text-[12px] text-[#646982] mt-0.5">Créneaux par service, files d’attente et statuts en direct.</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-6">
+                            <div class="rounded-[24px] overflow-hidden border border-[#E6E9FA] bg-[#F4F5FF] h-64 sm:h-72 lg:h-80 relative">
+                                <img
+                                    src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=1100&q=80"
+                                    alt="Patiente suivie lors de son rendez-vous médical"
+                                    onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                                    class="w-full h-full object-cover object-top"
+                                />
+                                <div class="hidden w-full h-full items-center justify-center flex-col gap-2 text-[#5553E8] p-6 text-center">
+                                    <span class="text-sm font-extrabold">01 • Dossier patient &amp; rendez-vous</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </article>
+
+                <!-- Section 02 : Suivi des consultations planifiées & consultations cliniques -->
+                <article class="bg-white rounded-[28px] border border-[#E6E9FA] shadow-[0_14px_38px_-14px_rgba(85,83,232,0.1)] p-6 sm:p-8 lg:p-10">
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                        <div class="lg:col-span-6 order-2 lg:order-1">
+                            <div class="rounded-[24px] overflow-hidden border border-[#E6E9FA] bg-[#F4F5FF] h-64 sm:h-72 lg:h-80 relative">
+                                <img
+                                    src="https://images.unsplash.com/photo-1666214280557-f1b5022eb634?auto=format&fit=crop&w=1100&q=80"
+                                    alt="Suivi des consultations planifiées et consultations cliniques"
+                                    onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                                    class="w-full h-full object-cover object-top"
+                                />
+                                <div class="hidden w-full h-full items-center justify-center flex-col gap-2 text-[#5553E8] p-6 text-center">
+                                    <span class="text-sm font-extrabold">02 • Suivi des consultations planifiées</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-6 order-1 lg:order-2 space-y-4">
+                            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#E6F7F9] text-[#1D8A99] text-[12px] font-extrabold">
+                                <span>02</span>
+                                <span>Suivi des consultations planifiées</span>
+                            </div>
+                            <h2 class="text-[24px] sm:text-[30px] font-extrabold text-[#1E202C] leading-tight">
+                                Suivi des consultations planifiées &amp; consultations cliniques
+                            </h2>
+                            <p class="text-[14.5px] text-[#646982] leading-relaxed">
+                                Pilotez les consultations programmées, les visites de contrôle et les consultations cliniques générales avec visibilité sur l’état d’avancement de chaque patient : en attente, en consultation, en examen complémentaire ou clôturée.
+                            </p>
+                            <p class="text-[14.5px] text-[#646982] leading-relaxed">
+                                Chaque acte clinique alimente directement les ordonnances, demandes d’examens et prochains rendez-vous sans ressaisie manuelle.
+                            </p>
+                            <div class="flex flex-wrap gap-2 pt-1">
+                                <span class="px-3.5 py-1.5 rounded-full bg-[#F4F5FF] text-[#5553E8] text-[12px] font-bold">Consultations planifiées</span>
+                                <span class="px-3.5 py-1.5 rounded-full bg-[#F4F5FF] text-[#5553E8] text-[12px] font-bold">Consultations cliniques</span>
+                                <span class="px-3.5 py-1.5 rounded-full bg-[#F4F5FF] text-[#5553E8] text-[12px] font-bold">Suivi post-visite</span>
+                            </div>
+                        </div>
+                    </div>
+                </article>
+
+                <!-- Section 03 : Consultations spécialisées avec onglets interactifs -->
+                <article class="bg-white rounded-[28px] border border-[#E6E9FA] shadow-[0_14px_38px_-14px_rgba(85,83,232,0.1)] p-6 sm:p-8 lg:p-10 space-y-6">
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#F1F3FC] pb-5">
+                        <div class="space-y-1.5">
+                            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFF0F4] text-[#D63362] text-[12px] font-extrabold">
+                                <span>03</span>
+                                <span>Consultations spécialisées</span>
+                            </div>
+                            <h2 class="text-[24px] sm:text-[28px] font-extrabold text-[#1E202C] leading-tight">
+                                Consultations spécialisées pluridisciplinaires
+                            </h2>
+                        </div>
+
+                        <!-- Onglets interactifs de spécialités -->
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" data-spec="cardiologie" onclick="selectSpecialtyTab('cardiologie')" class="spec-tab-btn px-3.5 py-2 rounded-xl text-[12px] font-bold bg-[#5553E8] text-white shadow-sm cursor-pointer transition-all">
+                                Cardiologie
+                            </button>
+                            <button type="button" data-spec="pediatrie" onclick="selectSpecialtyTab('pediatrie')" class="spec-tab-btn px-3.5 py-2 rounded-xl text-[12px] font-bold bg-[#F4F5FF] text-[#646982] hover:text-[#5553E8] cursor-pointer transition-all">
+                                Pédiatrie
+                            </button>
+                            <button type="button" data-spec="gynecologie" onclick="selectSpecialtyTab('gynecologie')" class="spec-tab-btn px-3.5 py-2 rounded-xl text-[12px] font-bold bg-[#F4F5FF] text-[#646982] hover:text-[#5553E8] cursor-pointer transition-all">
+                                Gynécologie
+                            </button>
+                            <button type="button" data-spec="ophtalmologie" onclick="selectSpecialtyTab('ophtalmologie')" class="spec-tab-btn px-3.5 py-2 rounded-xl text-[12px] font-bold bg-[#F4F5FF] text-[#646982] hover:text-[#5553E8] cursor-pointer transition-all">
+                                Ophtalmologie
+                            </button>
+                            <button type="button" data-spec="neurologie" onclick="selectSpecialtyTab('neurologie')" class="spec-tab-btn px-3.5 py-2 rounded-xl text-[12px] font-bold bg-[#F4F5FF] text-[#646982] hover:text-[#5553E8] cursor-pointer transition-all">
+                                Neurologie
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                        <div class="lg:col-span-6 space-y-4">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span id="specialtyBadge" class="px-3 py-1 rounded-full bg-[#EEF0FF] text-[#5553E8] text-[11.5px] font-extrabold">
+                                    Pôle Cardiologie
+                                </span>
+                                <span id="specialtyFollowupTag" class="px-3 py-1 rounded-full bg-[#E6F7F9] text-[#1D8A99] text-[11.5px] font-bold">
+                                    Suivi cardiologique programmé
+                                </span>
+                            </div>
+                            <h3 id="specialtyActiveTitle" class="text-[21px] sm:text-[24px] font-extrabold text-[#1E202C]">
+                                Cardiologie &amp; Exploration Cardiovasculaire
+                            </h3>
+                            <p id="specialtyActiveDesc" class="text-[14.5px] text-[#646982] leading-relaxed">
+                                Évaluation cardiovasculaire approfondie, suivi de l’hypertension et des pathologies cardiaques, coordination des explorations (ECG, échocardiographie) et réévaluation thérapeutique planifiée.
+                            </p>
+                        </div>
+
+                        <div class="lg:col-span-6">
+                            <div class="rounded-[24px] overflow-hidden border border-[#E6E9FA] bg-[#F4F5FF] h-60 sm:h-72 relative">
+                                <img
+                                    id="specialtyActiveImage"
+                                    src="https://images.unsplash.com/photo-1551076805-e1869033e561?auto=format&fit=crop&w=900&q=80"
+                                    alt="Consultation spécialisée en cardiologie"
+                                    onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                                    class="w-full h-full object-cover object-top"
+                                />
+                                <div class="hidden w-full h-full items-center justify-center flex-col gap-2 text-[#5553E8] p-6 text-center">
+                                    <span class="text-sm font-extrabold">Consultation spécialisée</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </article>
+            </div>
+
+            <!-- =============================================================== -->
+            <!-- SERVICES : MÉDECINE DU TRAVAIL, PRISE EN CHARGE, IMAGERIE, LABO & PHARMACIE -->
+            <!-- =============================================================== -->
+            <div id="sec-services" class="w-full px-4 sm:px-8 lg:px-12 py-6 space-y-8 scroll-mt-20">
+
+                <!-- Section 04 : Médecine du travail & Prise en charge des soins médicaux -->
+                <article class="bg-white rounded-[28px] border border-[#E6E9FA] shadow-[0_14px_38px_-14px_rgba(85,83,232,0.1)] p-6 sm:p-8 lg:p-10">
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                        <div class="lg:col-span-6 order-2 lg:order-1">
+                            <div class="rounded-[24px] overflow-hidden border border-[#E6E9FA] bg-[#F4F5FF] h-64 sm:h-72 lg:h-80 relative">
+                                <img
+                                    src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=1100&q=80"
+                                    alt="Suivi de médecine du travail et prise en charge médicale"
+                                    onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                                    class="w-full h-full object-cover object-top"
+                                />
+                                <div class="hidden w-full h-full items-center justify-center flex-col gap-2 text-[#5553E8] p-6 text-center">
+                                    <span class="text-sm font-extrabold">Médecine du travail &amp; Prise en charge</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-6 order-1 lg:order-2 space-y-4">
+                            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EEF0FF] text-[#5553E8] text-[12px] font-extrabold">
+                                <span>04</span>
+                                <span>Médecine du travail &amp; Prise en charge des soins médicaux</span>
+                            </div>
+                            <h2 class="text-[24px] sm:text-[30px] font-extrabold text-[#1E202C] leading-tight">
+                                Médecine du travail et prise en charge des soins médicaux
+                            </h2>
+                            <p class="text-[14.5px] text-[#646982] leading-relaxed">
+                                Gérez les visites d’embauche, visites périodiques, aptitudes professionnelles, prévention des risques et dossiers entreprises au sein du pôle <strong>médecine du travail</strong>.
+                            </p>
+                            <p class="text-[14.5px] text-[#646982] leading-relaxed">
+                                Automatisez la <strong>prise en charge des soins médicaux</strong> : couvertures assurantielles, conventions employeurs, plafonds, tickets modérateurs et facturation claire pour chaque prestation.
+                            </p>
+                        </div>
+                    </div>
+                </article>
+
+                <!-- Section dédiée 05 : Imagerie médicale -->
+                <article id="sec-imagerie" class="bg-white rounded-[28px] border border-[#E6E9FA] shadow-[0_14px_38px_-14px_rgba(85,83,232,0.1)] p-6 sm:p-8 lg:p-10 relative overflow-hidden scroll-mt-20">
+                    <img
+                        src="https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=1200&q=60"
+                        alt=""
+                        aria-hidden="true"
+                        onerror="this.style.display='none'"
+                        class="w-full h-full object-cover opacity-[0.04] absolute inset-0 pointer-events-none"
+                    />
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative z-10">
+                        <div class="lg:col-span-6 space-y-4">
+                            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EEF0FF] text-[#5553E8] text-[12px] font-extrabold">
+                                <span>05</span>
+                                <span>Imagerie médicale</span>
+                            </div>
+                            <h2 class="text-[24px] sm:text-[30px] font-extrabold text-[#1E202C] leading-tight">
+                                Imagerie médicale : radiologie, échographie &amp; comptes rendus
+                            </h2>
+                            <p class="text-[14.5px] text-[#646982] leading-relaxed">
+                                Organisez la prescription, la programmation et le suivi des examens d’<strong>imagerie médicale</strong> (radiologie, échographie, scanner) avec rattachement direct des comptes rendus et clichés au dossier patient.
+                            </p>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                                <div class="rounded-2xl bg-[#F8F9FF] border border-[#E6E9FA] p-3.5">
+                                    <span class="block text-[13px] font-extrabold text-[#1E202C]">Programmation &amp; salles</span>
+                                    <span class="block text-[12px] text-[#646982] mt-0.5">Planification des examens et suivi de passage patient.</span>
+                                </div>
+                                <div class="rounded-2xl bg-[#F8F9FF] border border-[#E6E9FA] p-3.5">
+                                    <span class="block text-[13px] font-extrabold text-[#1E202C]">Comptes rendus intégrés</span>
+                                    <span class="block text-[12px] text-[#646982] mt-0.5">Validation radiologique et accès immédiat pour le clinicien.</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-6">
+                            <div class="rounded-[24px] overflow-hidden border border-[#E6E9FA] bg-[#F4F5FF] h-64 sm:h-72 lg:h-80 relative">
+                                <img
+                                    src="https://images.unsplash.com/photo-1516549655169-df83a0774514?auto=format&fit=crop&w=1100&q=80"
+                                    alt="Plateau d'imagerie médicale hospitalière"
+                                    onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                                    class="w-full h-full object-cover"
+                                />
+                                <div class="hidden w-full h-full items-center justify-center flex-col gap-2 text-[#5553E8] p-6 text-center">
+                                    <span class="text-sm font-extrabold">05 • Imagerie médicale</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </article>
+
+                <!-- Section dédiée 06 : Laboratoire (prélèvements et analyses biologiques) -->
+                <article id="sec-laboratoire" class="bg-white rounded-[28px] border border-[#E6E9FA] shadow-[0_14px_38px_-14px_rgba(85,83,232,0.1)] p-6 sm:p-8 lg:p-10 relative overflow-hidden scroll-mt-20">
+                    <img
+                        src="https://images.unsplash.com/photo-1581595220892-b0739db3ba8c?auto=format&fit=crop&w=1200&q=60"
+                        alt=""
+                        aria-hidden="true"
+                        onerror="this.style.display='none'"
+                        class="w-full h-full object-cover opacity-[0.04] absolute inset-0 pointer-events-none"
+                    />
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative z-10">
+                        <div class="lg:col-span-6 order-2 lg:order-1">
+                            <div class="rounded-[24px] overflow-hidden border border-[#E6E9FA] bg-[#F4F5FF] h-64 sm:h-72 lg:h-80 relative">
+                                <img
+                                    src="https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&w=1100&q=80"
+                                    alt="Laboratoire médical : prélèvements et analyses biologiques"
+                                    onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                                    class="w-full h-full object-cover object-top"
+                                />
+                                <div class="hidden w-full h-full items-center justify-center flex-col gap-2 text-[#1D8A99] p-6 text-center">
+                                    <span class="text-sm font-extrabold">06 • Laboratoire (Prélèvements &amp; Analyses)</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-6 order-1 lg:order-2 space-y-4">
+                            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#E6F7F9] text-[#1D8A99] text-[12px] font-extrabold">
+                                <span>06</span>
+                                <span>Laboratoire • Prélèvements &amp; Analyses biologiques</span>
+                            </div>
+                            <h2 class="text-[24px] sm:text-[30px] font-extrabold text-[#1E202C] leading-tight">
+                                Laboratoire : gestion des prélèvements et analyses biologiques
+                            </h2>
+                            <p class="text-[14.5px] text-[#646982] leading-relaxed">
+                                Assurez la traçabilité complète des <strong>prélèvements</strong> (sang, urines, prélèvements ciblés), l’exécution des <strong>analyses biologiques</strong> sur paillasse et la validation des bilans transmis au prescripteur.
+                            </p>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                                <div class="rounded-2xl bg-[#F8F9FF] border border-[#E6E9FA] p-3.5">
+                                    <span class="block text-[13px] font-extrabold text-[#1E202C]">Prélèvements tracés</span>
+                                    <span class="block text-[12px] text-[#646982] mt-0.5">Identification des échantillons et suivi de réception.</span>
+                                </div>
+                                <div class="rounded-2xl bg-[#F8F9FF] border border-[#E6E9FA] p-3.5">
+                                    <span class="block text-[13px] font-extrabold text-[#1E202C]">Analyses &amp; résultats</span>
+                                    <span class="block text-[12px] text-[#646982] mt-0.5">Validation biologique et mise à disposition rapide.</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </article>
+
+                <!-- Section dédiée 07 : Pharmacie hospitalière -->
+                <article id="sec-pharmacie" class="bg-white rounded-[28px] border border-[#E6E9FA] shadow-[0_14px_38px_-14px_rgba(85,83,232,0.1)] p-6 sm:p-8 lg:p-10 relative overflow-hidden scroll-mt-20">
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center relative z-10">
+                        <div class="lg:col-span-6 space-y-4">
+                            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#FFF0F4] text-[#D63362] text-[12px] font-extrabold">
+                                <span>07</span>
+                                <span>Pharmacie hospitalière</span>
+                            </div>
+                            <h2 class="text-[24px] sm:text-[30px] font-extrabold text-[#1E202C] leading-tight">
+                                Pharmacie hospitalière : ordonnances, stocks &amp; dispensation
+                            </h2>
+                            <p class="text-[14.5px] text-[#646982] leading-relaxed">
+                                Centralisez la réception des ordonnances médicales, le suivi des stocks pharmaceutiques, la gestion des lots et dates de péremption ainsi que la dispensation sécurisée aux patients et services.
+                            </p>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                                <div class="rounded-2xl bg-[#F8F9FF] border border-[#E6E9FA] p-3.5">
+                                    <span class="block text-[13px] font-extrabold text-[#1E202C]">Stocks &amp; approvisionnement</span>
+                                    <span class="block text-[12px] text-[#646982] mt-0.5">Seuils d’alerte, traçabilité des lots et mouvements de stock.</span>
+                                </div>
+                                <div class="rounded-2xl bg-[#F8F9FF] border border-[#E6E9FA] p-3.5">
+                                    <span class="block text-[13px] font-extrabold text-[#1E202C]">Dispensation &amp; prise en charge</span>
+                                    <span class="block text-[12px] text-[#646982] mt-0.5">Délivrance liée à l’ordonnance et à la couverture patient.</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-6">
+                            <div class="rounded-[24px] overflow-hidden border border-[#E6E9FA] bg-[#F4F5FF] h-64 sm:h-72 lg:h-80 relative">
+                                <img
+                                    src="https://images.unsplash.com/photo-1587854692152-cbe660dbde88?auto=format&fit=crop&w=1100&q=80"
+                                    alt="Pharmacie hospitalière et gestion des médicaments"
+                                    onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
+                                    class="w-full h-full object-cover object-top"
+                                />
+                                <div class="hidden w-full h-full items-center justify-center flex-col gap-2 text-[#D63362] p-6 text-center">
+                                    <span class="text-sm font-extrabold">07 • Pharmacie hospitalière</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </article>
+            </div>
+
+            <!-- =============================================================== -->
+            <!-- PLANS D'ABONNEMENT MEDIFLOW ($250 / $300 / $350 PAR MOIS)        -->
+            <!-- =============================================================== -->
+            <div id="sec-plans" class="w-full px-4 sm:px-8 lg:px-12 py-6 scroll-mt-20">
+                <section class="bg-white rounded-[28px] border border-[#E6E9FA] shadow-[0_14px_38px_-14px_rgba(85,83,232,0.1)] p-6 sm:p-8 lg:p-10 space-y-6">
+                    <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                        <div class="space-y-2 max-w-2xl">
+                            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EEF0FF] text-[#5553E8] text-[12px] font-extrabold">
+                                <span>08</span>
+                                <span>Plans Mensuels — Centres Hospitaliers &amp; Entreprises</span>
+                            </div>
+                            <h2 class="text-[24px] sm:text-[30px] font-extrabold text-[#1E202C] leading-tight">
+                                Choisissez le plan MediFlow adapté à votre établissement
+                            </h2>
+                            <p class="text-[14px] text-[#646982] leading-relaxed">
+                                Trois formules mensuelles claires pour déployer MediFlow selon le périmètre de votre structure. Sélectionnez un plan pour afficher ses détails et contacter notre équipe.
+                            </p>
+                        </div>
+                        <a href="#sec-contact" class="text-[13px] font-bold text-[#5553E8] hover:underline whitespace-nowrap">
+                            Besoin d’un accompagnement ? Contactez-nous →
+                        </a>
+                    </div>
+
+                    <!-- Grille des 3 plans mensuels -->
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <!-- Plan 1 : $250 / mois -->
+                        <div id="plan-card-250" class="plan-card rounded-[24px] border border-[#E6E9FA] bg-[#F9FAFF] p-6 flex flex-col justify-between gap-6 transition-all">
+                            <div class="space-y-4">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[12px] font-extrabold uppercase tracking-wider text-[#5553E8]">Plan Essentiel</span>
+                                    <span class="px-2.5 py-1 rounded-full bg-white border border-[#E0E4FA] text-[11px] font-bold text-[#646982]">Clinique</span>
+                                </div>
+                                <div class="flex items-baseline gap-1.5">
+                                    <span class="text-[34px] font-extrabold text-[#1E202C] tracking-tight">$250</span>
+                                    <span class="text-[13px] font-semibold text-[#787D95]">/ mois</span>
+                                </div>
+                                <p class="text-[13px] text-[#646982] leading-relaxed">
+                                    Gestion des dossiers patients, rendez-vous, suivi des consultations planifiées et consultations cliniques.
+                                </p>
+                                <ul class="space-y-2 text-[12.5px] text-[#3C4056] pt-3 border-t border-[#E6E9FA]">
+                                    <li>• Dossiers patients &amp; agenda de rendez-vous</li>
+                                    <li>• Suivi des consultations planifiées &amp; cliniques</li>
+                                    <li>• Tableau de bord &amp; support standard</li>
+                                </ul>
+                            </div>
+
+                            <div class="space-y-2.5">
+                                <button
+                                    type="button"
+                                    onclick="selectPlan('$250 / mois', 'Plan Essentiel', 'Dossiers patients, rendez-vous, suivi des consultations planifiées et consultations cliniques.')"
+                                    class="w-full py-3 px-4 rounded-2xl bg-[#5553E8] hover:bg-[#4543D6] text-white text-[13px] font-bold shadow-md shadow-[#5553E8]/20 transition-all cursor-pointer"
+                                >
+                                    Choisir ce plan ($250/mois)
+                                </button>
+                                <a href="#sec-contact" class="block text-center text-[12px] font-bold text-[#5553E8] hover:underline py-1">
+                                    Nous contacter pour plus de détails
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- Plan 2 : $300 / mois -->
+                        <div id="plan-card-300" class="plan-card rounded-[24px] border-2 border-[#5553E8] bg-white p-6 flex flex-col justify-between gap-6 shadow-md transition-all">
+                            <div class="space-y-4">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[12px] font-extrabold uppercase tracking-wider text-[#5553E8]">Plan Hospitalier</span>
+                                    <span class="px-2.5 py-1 rounded-full bg-[#EEF0FF] text-[11px] font-bold text-[#5553E8]">Recommandé</span>
+                                </div>
+                                <div class="flex items-baseline gap-1.5">
+                                    <span class="text-[34px] font-extrabold text-[#1E202C] tracking-tight">$300</span>
+                                    <span class="text-[13px] font-semibold text-[#787D95]">/ mois</span>
+                                </div>
+                                <p class="text-[13px] text-[#646982] leading-relaxed">
+                                    Inclut les consultations spécialisées, la médecine du travail et la prise en charge des soins médicaux.
+                                </p>
+                                <ul class="space-y-2 text-[12.5px] text-[#3C4056] pt-3 border-t border-[#E6E9FA]">
+                                    <li>• Tout le périmètre du Plan Essentiel ($250)</li>
+                                    <li>• Consultations spécialisées &amp; médecine du travail</li>
+                                    <li>• Prise en charge des soins médicaux &amp; mutuelles</li>
+                                </ul>
+                            </div>
+
+                            <div class="space-y-2.5">
+                                <button
+                                    type="button"
+                                    onclick="selectPlan('$300 / mois', 'Plan Hospitalier', 'Inclut consultations spécialisées, médecine du travail et prise en charge des soins médicaux.')"
+                                    class="w-full py-3 px-4 rounded-2xl bg-[#5553E8] hover:bg-[#4543D6] text-white text-[13px] font-bold shadow-md shadow-[#5553E8]/25 transition-all cursor-pointer"
+                                >
+                                    Choisir ce plan ($300/mois)
+                                </button>
+                                <a href="#sec-contact" class="block text-center text-[12px] font-bold text-[#5553E8] hover:underline py-1">
+                                    Nous contacter pour plus de détails
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- Plan 3 : $350 / mois -->
+                        <div id="plan-card-350" class="plan-card rounded-[24px] border border-[#E6E9FA] bg-[#F9FAFF] p-6 flex flex-col justify-between gap-6 transition-all">
+                            <div class="space-y-4">
+                                <div class="flex items-center justify-between">
+                                    <span class="text-[12px] font-extrabold uppercase tracking-wider text-[#5553E8]">Plan Intégral ERP</span>
+                                    <span class="px-2.5 py-1 rounded-full bg-white border border-[#E0E4FA] text-[11px] font-bold text-[#646982]">Plateau Complet</span>
+                                </div>
+                                <div class="flex items-baseline gap-1.5">
+                                    <span class="text-[34px] font-extrabold text-[#1E202C] tracking-tight">$350</span>
+                                    <span class="text-[13px] font-semibold text-[#787D95]">/ mois</span>
+                                </div>
+                                <p class="text-[13px] text-[#646982] leading-relaxed">
+                                    Suite complète intégrant l’imagerie médicale, le laboratoire (prélèvements &amp; analyses) et la pharmacie.
+                                </p>
+                                <ul class="space-y-2 text-[12.5px] text-[#3C4056] pt-3 border-t border-[#E6E9FA]">
+                                    <li>• Tout le périmètre du Plan Hospitalier ($300)</li>
+                                    <li>• Imagerie médicale, laboratoire &amp; prélèvements</li>
+                                    <li>• Pharmacie hospitalière &amp; support prioritaire</li>
+                                </ul>
+                            </div>
+
+                            <div class="space-y-2.5">
+                                <button
+                                    type="button"
+                                    onclick="selectPlan('$350 / mois', 'Plan Intégral ERP', 'Suite complète avec imagerie médicale, laboratoire (prélèvements & analyses) et pharmacie.')"
+                                    class="w-full py-3 px-4 rounded-2xl bg-[#5553E8] hover:bg-[#4543D6] text-white text-[13px] font-bold shadow-md shadow-[#5553E8]/20 transition-all cursor-pointer"
+                                >
+                                    Choisir ce plan ($350/mois)
+                                </button>
+                                <a href="#sec-contact" class="block text-center text-[12px] font-bold text-[#5553E8] hover:underline py-1">
+                                    Nous contacter pour plus de détails
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Encart récapitulatif du plan sélectionné -->
+                    <div id="selectedPlanSummary" class="rounded-2xl bg-[#F4F5FF] border border-[#DCE0FA] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <span class="block text-[11px] font-extrabold uppercase tracking-wider text-[#5553E8]">Plan sélectionné</span>
+                            <p id="selectedPlanDetails" class="text-[13.5px] font-bold text-[#1E202C] mt-0.5">
+                                Aucun plan sélectionné — cliquez sur « Choisir ce plan » ($250, $300 ou $350/mois) ou contactez notre équipe.
+                            </p>
+                        </div>
+                        <a href="#sec-contact" class="px-4 py-2.5 rounded-xl bg-white hover:bg-[#EEF0FF] border border-[#DCE0FA] text-[#5553E8] text-[12.5px] font-bold whitespace-nowrap text-center">
+                            Contacter l’équipe
+                        </a>
+                    </div>
+                </section>
+            </div>
+        </div>
+
+        <!-- Section Contact / Pied de page public -->
+        <footer id="sec-contact" class="w-full bg-white border-t border-[#E6E9FA] mt-8 scroll-mt-20">
+            <div class="w-full px-4 sm:px-8 lg:px-12 py-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+                <div class="space-y-1">
+                    <div class="flex items-center gap-2.5">
+                        <span class="text-[16px] font-extrabold text-[#1E202C]">Mediflow</span>
+                        <span class="text-[12px] font-semibold text-[#5553E8]">• Contact &amp; Accès Praticien</span>
+                    </div>
+                    <p class="text-[13px] text-[#646982]">
+                        Direction Médicale &amp; Support ERP — <span class="font-semibold text-[#1E202C]">contact@mediflow-sante.org</span> • +243 81 000 0000
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-3">
+                    <a href="#sec-accueil" class="text-[12.5px] font-semibold text-[#646982] hover:text-[#5553E8] px-3 py-2">Accueil</a>
+                    <a href="#sec-parcours" class="text-[12.5px] font-semibold text-[#646982] hover:text-[#5553E8] px-3 py-2">Parcours</a>
+                    <a href="#sec-services" class="text-[12.5px] font-semibold text-[#646982] hover:text-[#5553E8] px-3 py-2">Services</a>
+                    <a href="#sec-plans" class="text-[12.5px] font-semibold text-[#646982] hover:text-[#5553E8] px-3 py-2">Plans</a>
+                    <button type="button" onclick="showLoginView()" class="bg-[#5553E8] hover:bg-[#4543D6] text-white text-[12.5px] font-bold px-5 py-2.5 rounded-xl shadow-md transition-all cursor-pointer">
+                        Se connecter
+                    </button>
+                </div>
+            </div>
+        </footer>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- 2. PAGE DE CONNEXION ("LOGIN")                                        -->
+    <!-- ===================================================================== -->
+    <section id="loginView" class="hidden w-full min-h-screen bg-[#F4F5FF] items-center justify-center p-4 sm:p-6 lg:p-10 view-enter">
+        <div class="w-full max-w-[1080px] bg-white rounded-[32px] shadow-[0_28px_70px_-15px_rgba(85,83,232,0.25)] overflow-hidden grid grid-cols-1 lg:grid-cols-12 border border-[#E6E9FA]">
+            <!-- Carte gauche indigo avec illustration SVG de Dr. Shabrina (main levée) -->
+            <div class="lg:col-span-6 bg-gradient-to-br from-[#5553E8] via-[#5E5BF0] to-[#6C63FF] p-7 sm:p-10 text-white relative flex flex-col justify-between overflow-hidden">
+                <div class="w-64 h-64 rounded-full border-[26px] border-white/10 absolute -top-20 -right-20 pointer-events-none"></div>
+                <div class="w-40 h-40 rounded-full bg-white/10 blur-2xl absolute -bottom-12 left-10 pointer-events-none"></div>
+
+                <div class="relative z-10 flex items-center justify-between">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                                <path d="M12 5v14M5 12h14" stroke-linecap="round" />
+                            </svg>
+                        </div>
+                        <span class="font-extrabold text-[15px] tracking-wide">MediFlow</span>
+                    </div>
+                    <span class="text-[11px] font-semibold bg-white/15 px-3 py-1 rounded-full">ERP Hospitalier</span>
+                </div>
+
+                <!-- Illustration SVG de Dr. Shabrina (femme levant la main, lunettes rondes, blouse blanche, stéthoscope, presse-papiers bleu clair) sans cadre autour -->
+                <div class="relative z-10 my-5 flex flex-col items-center">
+                    <svg viewBox="0 0 130 136" class="w-44 h-48 sm:w-48 sm:h-52 drop-shadow-xl overflow-visible" aria-label="Dr. Shabrina">
+                        <path d="M44 92 L24 68 L31 62 L51 84 Z" fill="#FFFFFF" />
+                        <path d="M27 65 L19 52" stroke="#FAD0B6" stroke-width="6.5" stroke-linecap="round" />
+                        <circle cx="18" cy="50" r="5" fill="#FAD0B6" />
+                        <path d="M14 48 L10 42M16 46 L14 39M19 46 L19 39M22 47 L25 41" stroke="#FAD0B6" stroke-width="2.1" stroke-linecap="round" />
+
+                        <circle cx="81" cy="36" r="9.5" fill="#232536" />
+                        <path d="M41 52 C41 28, 86 28, 86 52 C88 67, 84 77, 76 79 L49 79 C42 77, 39 67, 41 52 Z" fill="#232536" />
+
+                        <path d="M31 134 C33 96, 47 84, 65 84 C83 84, 97 96, 99 134 Z" fill="#FFFFFF" />
+                        <path d="M54 85 L65 104 L76 85 Z" fill="#46C7E8" />
+
+                        <path d="M48 86 C46 102, 55 110, 65 110 C75 110, 84 102, 82 86" fill="none" stroke="#3B4266" stroke-width="2.6" stroke-linecap="round" />
+                        <circle cx="82" cy="103" r="4.5" fill="#3B4266" />
+
+                        <rect x="65" y="96" width="24" height="30" rx="3.5" fill="#73B7FA" transform="rotate(-6 77 111)" />
+                        <rect x="72" y="93" width="10" height="4.5" rx="1.5" fill="#2D3757" transform="rotate(-6 77 95)" />
+                        <path d="M88 90 L101 80" stroke="#FAD0B6" stroke-width="6.8" stroke-linecap="round" />
+
+                        <rect x="60" y="72" width="10" height="14" rx="5" fill="#F6C4A8" />
+                        <circle cx="65" cy="53" r="18" fill="#FAD0B6" />
+                        <path d="M47 49 C49 36, 81 36, 83 49 C78 43, 70 41, 65 41 C60 41, 52 43, 47 49 Z" fill="#232536" />
+                        <circle cx="57" cy="53" r="5.5" fill="none" stroke="#2D3757" stroke-width="1.9" />
+                        <circle cx="73" cy="53" r="5.5" fill="none" stroke="#2D3757" stroke-width="1.9" />
+                        <line x1="62.5" y1="53" x2="67.5" y2="53" stroke="#2D3757" stroke-width="1.9" />
+                        <circle cx="57" cy="53" r="1.7" fill="#1E202C" />
+                        <circle cx="73" cy="53" r="1.7" fill="#1E202C" />
+                        <path d="M60.5 63 Q65 67 69.5 63" fill="none" stroke="#C97A63" stroke-width="2" stroke-linecap="round" />
+                    </svg>
+
+                    <h2 class="text-[22px] sm:text-[24px] font-extrabold mt-3 text-center">Dr. Shabrina</h2>
+                    <p class="text-white/80 text-[12.5px] text-center max-w-xs mt-1">
+                        Direction médicale &amp; coordination hospitalière MediFlow.
+                    </p>
+                </div>
+
+                <div class="relative z-10 flex flex-wrap items-center justify-center gap-2 text-[11px] font-semibold">
+                    <span class="bg-white/15 border border-white/20 px-3 py-1.5 rounded-full">✓ Dossiers &amp; RDV</span>
+                    <span class="bg-white/15 border border-white/20 px-3 py-1.5 rounded-full">✓ Labo, Imagerie &amp; Pharmacie</span>
+                    <span class="bg-white/15 border border-white/20 px-3 py-1.5 rounded-full">✓ Prise en charge</span>
+                </div>
+            </div>
+
+            <!-- Panneau droit avec formulaire -->
+            <div class="lg:col-span-6 p-7 sm:p-10 lg:p-12 flex flex-col justify-center bg-white">
+                <div class="w-full max-w-md mx-auto">
+                    <div class="mb-6">
+                        <button type="button" onclick="showPublicView()" class="text-[12px] font-bold text-[#5553E8] hover:underline cursor-pointer inline-flex items-center gap-1 mb-4">
+                            <span>← Retour à la page publique Mediflow</span>
+                        </button>
+                        <span class="block text-[11px] font-bold uppercase tracking-wider text-[#5553E8] bg-[#F4F5FF] px-3 py-1 rounded-full w-fit mb-2">
+                            Authentification Clinique
+                        </span>
+                        <h1 class="text-[25px] sm:text-[28px] font-extrabold text-[#1E202C] tracking-tight">
+                            Connexion à Mediflow
+                        </h1>
+                        <p class="text-[13px] text-[#787D95] mt-1">
+                            Accédez au tableau de bord et à la gestion hospitalière.
+                        </p>
+                    </div>
+
+                    {% if messages %}<div class="mb-4 space-y-1">{% for message in messages %}<div class="rounded-xl border border-[#F1C6CC] bg-[#FFF5F6] px-4 py-2.5 text-[12.5px] font-medium text-[#B42335]">{{ message }}</div>{% endfor %}</div>{% endif %}
+                    <form method="post" action="{% url 'gestionstock:check' %}" class="space-y-4">
+                        {% csrf_token %}
+                        <div>
+                            <label for="loginEmail" class="block text-[12px] font-bold text-[#3C4056] mb-1.5">
+                                Email ou identifiant praticien
+                            </label>
+                            <input
+                                id="loginEmail"
+                                name="username"
+                                type="text"
+                                autocomplete="username"
+                                required
+                                class="w-full px-4 py-3 rounded-2xl bg-[#F4F5FF] border border-[#E0E4FA] text-[13px] font-medium text-[#1E202C] focus:outline-none focus:border-[#5553E8] focus:bg-white transition-all"
+                            />
+                        </div>
+
+                        <div>
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label for="loginPassword" class="block text-[12px] font-bold text-[#3C4056]">
+                                    Mot de passe
+                                </label>
+                                <span class="text-[11px] font-semibold text-[#5553E8]">Session sécurisée</span>
+                            </div>
+                            <div class="relative">
+                                <input
+                                    id="loginPassword"
+                                    name="pass"
+                                    type="password"
+                                    autocomplete="current-password"
+                                    required
+                                    class="w-full pl-4 pr-12 py-3 rounded-2xl bg-[#F4F5FF] border border-[#E0E4FA] text-[13px] font-medium text-[#1E202C] focus:outline-none focus:border-[#5553E8] focus:bg-white transition-all"
+                                />
+                                <button
+                                    type="button"
+                                    onclick="togglePasswordVisibility()"
+                                    aria-label="Afficher ou masquer le mot de passe"
+                                    class="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E7389] hover:text-[#5553E8] text-[11.5px] font-bold px-2 py-1 rounded-lg cursor-pointer"
+                                >
+                                    <span id="passwordToggleLabel">Afficher</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between text-[12px] pt-1">
+                            <label class="inline-flex items-center gap-2 text-[#646982] font-medium cursor-pointer">
+                                <input type="checkbox" checked class="rounded border-[#C8CEF2] text-[#5553E8] focus:ring-[#5553E8]" />
+                                <span>Rester connecté</span>
+                            </label>
+                            <button type="button" onclick="showToast('Identifiants démo prêts : cliquez sur Se connecter')" class="text-[#5553E8] font-semibold hover:underline cursor-pointer">
+                                Besoin d’aide ?
+                            </button>
+                        </div>
+
+                        <button
+                            type="submit"
+                            class="w-full bg-[#5553E8] hover:bg-[#4543D6] active:scale-[0.99] text-white font-bold text-[13.5px] py-3.5 rounded-2xl shadow-lg shadow-[#5553E8]/30 transition-all cursor-pointer flex items-center justify-center gap-2 mt-2"
+                        >
+                            <span>Se connecter</span>
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+                                <path d="M5 12h14M13 6l6 6-6 6" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </button>
+                    </form>
+
+                    <div class="mt-6 pt-5 border-t border-[#F0F2FC] flex items-center justify-between text-[12px] text-[#787D95]">
+                        <span>Mediflow ERP v2.4</span>
+                        <button type="button" onclick="showPublicView()" class="font-bold text-[#5553E8] hover:underline cursor-pointer">
+                            Page publique Mediflow
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- 3. VUE "DASHBOARD" PLEINE LARGEUR (SANS COLONNE LATÉRALE DROITE)     -->
+    <!-- ===================================================================== -->
+    <div id="dashboardShell" class="hidden w-full min-h-screen flex flex-col md:flex-row view-enter">
+
+        <!-- Barre latérale gauche en pilule indigo -->
+        <aside class="p-3 md:py-4 md:pl-4 md:pr-0 shrink-0 z-30">
+            <nav class="sidebar-pill w-full md:w-[76px] lg:w-[248px] md:min-h-[calc(100vh-2rem)] rounded-[22px] md:rounded-[28px] py-2.5 px-3 md:py-6 md:px-3 lg:px-4 flex md:flex-col items-center lg:items-stretch justify-between">
+                <div class="w-full">
+                    <!-- Marque en haut sur grand écran -->
+                    <div class="hidden lg:flex items-center gap-3 px-2.5 pb-5 mb-3 border-b border-white/15">
+                        <div class="w-9 h-9 rounded-xl bg-white/20 text-white flex items-center justify-center shrink-0">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                                <path d="M12 5v14M5 12h14" stroke-linecap="round" />
+                            </svg>
+                        </div>
+                        <div class="min-w-0">
+                            <div class="text-white font-extrabold text-[15px] leading-none">MediFlow</div>
+                            <div class="text-white/70 text-[11px] font-medium mt-1 truncate">Dr. Shabrina</div>
+                        </div>
+                    </div>
+
+                    <!-- Onglets principaux -->
+                    <div class="flex md:flex-col items-center lg:items-stretch justify-around sm:justify-center md:justify-start gap-1.5 sm:gap-3 md:gap-2 w-full">
+                        <!-- Dashboard -->
+                        <button type="button" data-nav="Dashboard" onclick="activateMainTab('Dashboard')" class="nav-item active flex items-center justify-center lg:justify-start px-3 lg:px-4 py-2.5 lg:py-3 gap-3.5" title="Dashboard">
+                            <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M11.47 3.84a.75.75 0 011.06 0l8.69 8.69a.75.75 0 101.06-1.06l-8.689-8.69a2.25 2.25 0 00-3.182 0l-8.69 8.69a.75.75 0 001.061 1.06l8.69-8.69z" />
+                                <path d="M12 5.432l8.159 8.159c.03.03.06.058.091.086v6.198c0 1.035-.84 1.875-1.875 1.875H15a.75.75 0 01-.75-.75v-4.5a.75.75 0 00-.75-.75h-3a.75.75 0 00-.75.75V21a.75.75 0 01-.75.75H5.625a1.875 1.875 0 01-1.875-1.875v-6.198a2.29 2.29 0 00.091-.086L12 5.43z" />
+                            </svg>
+                            <span class="hidden lg:inline text-[13.5px] truncate">Dashboard</span>
+                        </button>
+
+                        <!-- Schedule -->
+                        <button type="button" data-nav="Schedule" onclick="activateMainTab('Schedule')" class="nav-item flex items-center justify-center lg:justify-start px-3 lg:px-4 py-2.5 lg:py-3 gap-3.5" title="Schedule">
+                            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+                                <rect x="3" y="4" width="18" height="17" rx="3" />
+                                <path d="M16 2v4M8 2v4M3 9h18" stroke-linecap="round" />
+                            </svg>
+                            <span class="hidden lg:inline text-[13.5px] truncate">Schedule</span>
+                        </button>
+
+                        <!-- Messages -->
+                        <button type="button" data-nav="Messages" onclick="activateMainTab('Messages')" class="nav-item flex items-center justify-center lg:justify-start px-3 lg:px-4 py-2.5 lg:py-3 gap-3.5" title="Messages">
+                            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+                                <rect x="3" y="5" width="18" height="14" rx="3" />
+                                <path d="M4 7l8 6 8-6" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                            <span class="hidden lg:inline text-[13.5px] truncate">Messages</span>
+                        </button>
+
+                        <!-- Patients -->
+                        <button type="button" data-nav="Patients" onclick="activateMainTab('Patients')" class="nav-item flex items-center justify-center lg:justify-start px-3 lg:px-4 py-2.5 lg:py-3 gap-3.5" title="Patients">
+                            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+                                <circle cx="9.5" cy="8" r="3.5" />
+                                <path d="M3.5 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" stroke-linecap="round" />
+                                <path d="M18.5 9v4M16.5 11h4" stroke-linecap="round" />
+                            </svg>
+                            <span class="hidden lg:inline text-[13.5px] truncate">Patients</span>
+                        </button>
+
+                        <!-- Settings avec sous-menu déroulant -->
+                        <div class="w-full">
+                            <button type="button" id="settingsNavBtn" data-nav="Settings" onclick="toggleSettingsMenu()" class="nav-item w-full flex items-center justify-center lg:justify-between px-3 lg:px-4 py-2.5 lg:py-3 gap-2" title="Settings">
+                                <div class="flex items-center gap-3.5 min-w-0">
+                                    <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24">
+                                        <circle cx="12" cy="12" r="3" />
+                                        <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" />
+                                    </svg>
+                                    <span class="hidden lg:inline text-[13.5px] truncate">Settings</span>
+                                </div>
+                                <svg id="settingsChevronIcon" class="hidden lg:block w-4 h-4 shrink-0 transition-transform duration-200 rotate-180" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                    <path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round" />
+                                </svg>
+                            </button>
+
+                            <!-- Sous-menu déroulant à 4 entrées -->
+                            <div id="settingsSubmenu" class="hidden md:flex md:flex-col items-center lg:items-stretch gap-1 mt-1.5 lg:pl-3 lg:pr-1 py-1.5 rounded-2xl bg-black/10">
+                                <button type="button" data-sub="forms" onclick="openSettingsSubSection('forms')" class="sub-nav-item flex items-center justify-center lg:justify-start px-2.5 lg:px-3 py-2 gap-2.5 text-[12px]" title="Form Template">
+                                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path d="M9 12h6M9 16h6M9 8h2M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" stroke-linecap="round" />
+                                    </svg>
+                                    <span class="hidden lg:inline truncate">Form Template</span>
+                                </button>
+
+                                <button type="button" data-sub="tables" onclick="openSettingsSubSection('tables')" class="sub-nav-item flex items-center justify-center lg:justify-start px-2.5 lg:px-3 py-2 gap-2.5 text-[12px]" title="Template DataTable">
+                                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path d="M3 6h18M3 12h18M3 18h18M8 6v12" stroke-linecap="round" />
+                                    </svg>
+                                    <span class="hidden lg:inline truncate">Template DataTable</span>
+                                </button>
+
+                                <button type="button" data-sub="brand" onclick="openSettingsSubSection('brand')" class="sub-nav-item flex items-center justify-center lg:justify-start px-2.5 lg:px-3 py-2 gap-2.5 text-[12px]" title="Brand & Colors">
+                                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <circle cx="12" cy="12" r="9" />
+                                        <circle cx="9.5" cy="10" r="1.2" fill="currentColor" />
+                                        <circle cx="14.5" cy="10" r="1.2" fill="currentColor" />
+                                        <circle cx="12" cy="14.5" r="1.2" fill="currentColor" />
+                                    </svg>
+                                    <span class="hidden lg:inline truncate">Brand &amp; Colors</span>
+                                </button>
+
+                                <button type="button" data-sub="icons" onclick="openSettingsSubSection('icons')" class="sub-nav-item flex items-center justify-center lg:justify-start px-2.5 lg:px-3 py-2 gap-2.5 text-[12px]" title="Icons">
+                                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                                        <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                                        <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                                        <rect x="14" y="14" width="7" height="7" rx="1.5" />
+                                    </svg>
+                                    <span class="hidden lg:inline truncate">Icons</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Logout -->
+                <button type="button" onclick="showLoginView()" class="nav-item flex items-center justify-center lg:justify-start px-3 lg:px-4 py-2.5 lg:py-3 gap-3.5 shrink-0 md:mt-6" title="Logout">
+                    <svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M5 4a2 2 0 00-2 2v12a2 2 0 002 2h6a2 2 0 002-2v-2.5a.75.75 0 00-1.5 0V18a.5.5 0 01-.5.5H5a.5.5 0 01-.5-.5V6a.5.5 0 01.5-.5h6a.5.5 0 01.5.5v2.5a.75.75 0 001.5 0V6a2 2 0 00-2-2H5z" />
+                        <path d="M16.72 8.47a.75.75 0 011.06 0l3 3a.75.75 0 010 1.06l-3 3a.75.75 0 11-1.06-1.06l1.72-1.72H10.5a.75.75 0 010-1.5h7.94l-1.72-1.72a.75.75 0 010-1.06z" />
+                    </svg>
+                    <span class="hidden lg:inline text-[13.5px] truncate">Logout</span>
+                </button>
+            </nav>
+        </aside>
+
+        <!-- Zone principale pleine largeur (sans colonne droite) -->
+        <main class="flex-1 w-full min-w-0 px-4 sm:px-7 xl:px-10 py-5 md:py-7 flex flex-col justify-between">
+            <div>
+                <!-- En-tête Dashboard -->
+                <header class="flex flex-wrap items-center justify-between gap-4 mb-6">
+                    <div>
+                        <h1 id="mainHeaderTitle" class="text-[22px] sm:text-[26px] font-extrabold text-[#1E202C] tracking-tight leading-tight">Dashboard</h1>
+                        <p class="text-[12.5px] font-medium mt-0.5">
+                            <span class="text-[#5553E8] font-semibold">Thursday,</span>
+                            <span class="text-[#8E93AA]">28 Jan 2021</span>
+                        </p>
+                    </div>
+
+                    <!-- Actions rapides : Appointment History + "+ Add Patiens" -->
+                    <div class="flex items-center gap-4 sm:gap-6">
+                        <button type="button" onclick="showToast('Appointment History — 14 rendez-vous suivis aujourd’hui')" class="text-[12.5px] font-medium text-[#787D95] hover:text-[#5553E8] flex items-center gap-1.5 transition-colors cursor-pointer">
+                            <span>Appointment History</span>
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                <path d="M19 9l-7 7-7-7" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                        </button>
+
+                        <button type="button" onclick="openAddPatientModal()" class="bg-[#5553E8] hover:bg-[#4543D6] active:scale-[0.98] text-white text-[12.5px] font-bold px-4 sm:px-5 py-2.5 rounded-full shadow-lg shadow-[#5553E8]/30 flex items-center gap-2 transition-all cursor-pointer">
+                            <span class="text-base leading-none font-normal">+</span>
+                            <span>Add Patiens</span>
+                        </button>
+                    </div>
+                </header>
+
+                <!-- Contenu principal du Dashboard -->
+                <div id="dashboardContent" class="view-enter">
+                    <!-- Bannière de bienvenue indigo avec illustration SVG de Dr. Shabrina (femme levant la main, lunettes rondes, blouse blanche, stéthoscope, presse-papiers bleu clair) sans cadre autour -->
+                    <section class="relative mt-6 sm:mt-5 mb-7">
+                        <div class="w-full rounded-[24px] bg-gradient-to-r from-[#5553E8] via-[#5E5BF0] to-[#6C63FF] text-white px-5 sm:px-8 py-6 sm:py-7 shadow-[0_16px_36px_-12px_rgba(85,83,232,0.38)] relative overflow-visible flex items-center justify-between min-h-[126px]">
+                            <div class="flex items-center gap-4 sm:gap-7 z-10">
+                                <div class="w-24 sm:w-32 shrink-0 relative">
+                                    <svg viewBox="0 0 130 136" class="w-24 h-28 sm:w-32 sm:h-36 -mt-12 sm:-mt-16 drop-shadow-xl overflow-visible" aria-label="Dr. Shabrina">
+                                        <path d="M44 92 L24 68 L31 62 L51 84 Z" fill="#FFFFFF" />
+                                        <path d="M27 65 L19 52" stroke="#FAD0B6" stroke-width="6.5" stroke-linecap="round" />
+                                        <circle cx="18" cy="50" r="5" fill="#FAD0B6" />
+                                        <path d="M14 48 L10 42M16 46 L14 39M19 46 L19 39M22 47 L25 41" stroke="#FAD0B6" stroke-width="2.1" stroke-linecap="round" />
+
+                                        <circle cx="81" cy="36" r="9.5" fill="#232536" />
+                                        <path d="M41 52 C41 28, 86 28, 86 52 C88 67, 84 77, 76 79 L49 79 C42 77, 39 67, 41 52 Z" fill="#232536" />
+
+                                        <path d="M31 134 C33 96, 47 84, 65 84 C83 84, 97 96, 99 134 Z" fill="#FFFFFF" />
+                                        <path d="M54 85 L65 104 L76 85 Z" fill="#46C7E8" />
+
+                                        <path d="M48 86 C46 102, 55 110, 65 110 C75 110, 84 102, 82 86" fill="none" stroke="#3B4266" stroke-width="2.6" stroke-linecap="round" />
+                                        <circle cx="82" cy="103" r="4.5" fill="#3B4266" />
+
+                                        <rect x="65" y="96" width="24" height="30" rx="3.5" fill="#73B7FA" transform="rotate(-6 77 111)" />
+                                        <rect x="72" y="93" width="10" height="4.5" rx="1.5" fill="#2D3757" transform="rotate(-6 77 95)" />
+                                        <path d="M88 90 L101 80" stroke="#FAD0B6" stroke-width="6.8" stroke-linecap="round" />
+
+                                        <rect x="60" y="72" width="10" height="14" rx="5" fill="#F6C4A8" />
+                                        <circle cx="65" cy="53" r="18" fill="#FAD0B6" />
+                                        <path d="M47 49 C49 36, 81 36, 83 49 C78 43, 70 41, 65 41 C60 41, 52 43, 47 49 Z" fill="#232536" />
+                                        <circle cx="57" cy="53" r="5.5" fill="none" stroke="#2D3757" stroke-width="1.9" />
+                                        <circle cx="73" cy="53" r="5.5" fill="none" stroke="#2D3757" stroke-width="1.9" />
+                                        <line x1="62.5" y1="53" x2="67.5" y2="53" stroke="#2D3757" stroke-width="1.9" />
+                                        <circle cx="57" cy="53" r="1.7" fill="#1E202C" />
+                                        <circle cx="73" cy="53" r="1.7" fill="#1E202C" />
+                                        <path d="M60.5 63 Q65 67 69.5 63" fill="none" stroke="#C97A63" stroke-width="2" stroke-linecap="round" />
+                                    </svg>
+                                </div>
+
+                                <div>
+                                    <h2 class="text-[20px] sm:text-[26px] font-bold tracking-tight leading-snug">
+                                        Welcome, Dr. Shabrina
+                                    </h2>
+                                    <p class="text-white/80 text-[12.5px] sm:text-[13.5px] mt-0.5 font-normal">
+                                        Have a nice day at work
+                                    </p>
+                                </div>
+                            </div>
+
+                            <!-- Anneau décoratif à droite -->
+                            <div class="hidden sm:flex items-center justify-center pr-2 shrink-0">
+                                <div class="w-16 h-16 rounded-full border-[7px] border-white/25 border-t-white/75 rotate-45"></div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Section Report pleine largeur -->
+                    <section class="mb-7">
+                        <div class="flex items-center justify-between mb-4 px-0.5">
+                            <h3 class="text-[16px] font-bold text-[#1E202C]">Report</h3>
+                            <div class="relative">
+                                <select id="reportPeriodSelect" onchange="changeReportPeriod(this.value)" class="appearance-none bg-transparent pr-5 py-1 text-[12px] font-medium text-[#8E93AA] hover:text-[#5553E8] focus:outline-none cursor-pointer">
+                                    <option value="month" selected>This month</option>
+                                    <option value="week">This week</option>
+                                    <option value="today">Today</option>
+                                </select>
+                                <svg class="w-3.5 h-3.5 text-[#8E93AA] pointer-events-none absolute right-0 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                    <path d="M19 9l-7 7-7-7" stroke-linecap="round" stroke-linejoin="round" />
+                                </svg>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
+                            <!-- Patient -->
+                            <div onclick="showToast('Total Patients enregistrés : ' + document.getElementById('statPatient').textContent)" class="report-card p-4 sm:p-5 flex flex-col items-center justify-center text-center cursor-pointer">
+                                <div class="w-11 h-11 rounded-2xl bg-[#6C63FF] text-white flex items-center justify-center shadow-md shadow-[#6C63FF]/30 mb-3">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+                                        <circle cx="9.5" cy="8" r="3.2" />
+                                        <path d="M3.5 18.5c0-3 2.6-5 6-5s6 2 6 5" stroke-linecap="round" />
+                                        <path d="M18.5 8.5v4M16.5 10.5h4" stroke-linecap="round" />
+                                    </svg>
+                                </div>
+                                <span class="text-[11.5px] font-medium text-[#9DA2B8]">Patient</span>
+                                <span id="statPatient" class="text-[19px] font-extrabold text-[#1E202C] mt-1">1032</span>
+                            </div>
+
+                            <!-- Consultation -->
+                            <div onclick="showToast('Consultations : ' + document.getElementById('statConsultation').textContent)" class="report-card p-4 sm:p-5 flex flex-col items-center justify-center text-center cursor-pointer">
+                                <div class="w-11 h-11 rounded-2xl bg-[#63D2DC] text-white flex items-center justify-center shadow-md shadow-[#63D2DC]/30 mb-3">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+                                        <path d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.12.81.37 1.6.72 2.34a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.74.35 1.53.6 2.34.72A2 2 0 0122 16.92z" />
+                                    </svg>
+                                </div>
+                                <span class="text-[11.5px] font-medium text-[#9DA2B8]">Consultation</span>
+                                <span id="statConsultation" class="text-[19px] font-extrabold text-[#1E202C] mt-1">207</span>
+                            </div>
+
+                            <!-- Inject -->
+                            <div onclick="showToast('Injections : ' + document.getElementById('statInject').textContent)" class="report-card p-4 sm:p-5 flex flex-col items-center justify-center text-center cursor-pointer">
+                                <div class="w-11 h-11 rounded-2xl bg-[#F15272] text-white flex items-center justify-center shadow-md shadow-[#F15272]/30 mb-3">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+                                        <path d="M18 2l4 4M17 3l-9 9M14 6l4 4M8 12l-4 4v4h4l4-4M5 19l-2 2" stroke-linecap="round" stroke-linejoin="round" />
+                                    </svg>
+                                </div>
+                                <span class="text-[11.5px] font-medium text-[#9DA2B8]">Inject</span>
+                                <span id="statInject" class="text-[19px] font-extrabold text-[#1E202C] mt-1">128</span>
+                            </div>
+
+                            <!-- Surgery -->
+                            <div onclick="showToast('Interventions chirurgicales : ' + document.getElementById('statSurgery').textContent)" class="report-card p-4 sm:p-5 flex flex-col items-center justify-center text-center cursor-pointer">
+                                <div class="w-11 h-11 rounded-2xl bg-[#4285F4] text-white flex items-center justify-center shadow-md shadow-[#4285F4]/30 mb-3">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24">
+                                        <path d="M3 14h18M5 14v5M19 14v5M6 10h6a2 2 0 012 2v2H4v-2a2 2 0 012-2z" stroke-linecap="round" stroke-linejoin="round" />
+                                    </svg>
+                                </div>
+                                <span class="text-[11.5px] font-medium text-[#9DA2B8]">Surgery</span>
+                                <span id="statSurgery" class="text-[19px] font-extrabold text-[#1E202C] mt-1">48</span>
+                            </div>
+
+                            <!-- Carte "+" -->
+                            <button type="button" onclick="openAddPatientModal()" class="add-report-card col-span-2 sm:col-span-1 p-4 min-h-[126px] flex items-center justify-center cursor-pointer group" title="Ajouter un indicateur ou patient">
+                                <span class="text-[#5553E8] text-2xl font-normal group-hover:scale-125 transition-transform">+</span>
+                            </button>
+                        </div>
+                    </section>
+
+                    <!-- Section Calendrier "January 2021" pleine largeur -->
+                    <section class="calendar-card p-5 sm:p-6">
+                        <div class="flex items-center justify-between mb-5 px-1">
+                            <button type="button" onclick="shiftMonth(-1)" class="w-8 h-8 rounded-full hover:bg-[#F4F5FF] flex items-center justify-center text-[#1E202C] transition-colors cursor-pointer" title="Mois précédent">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                    <path d="M15 19l-7-7 7-7" stroke-linecap="round" stroke-linejoin="round" />
+                                </svg>
+                            </button>
+
+                            <h4 id="calendarMonthTitle" class="text-[14px] font-bold text-[#1E202C]">January 2021</h4>
+
+                            <button type="button" onclick="shiftMonth(1)" class="w-8 h-8 rounded-full hover:bg-[#F4F5FF] flex items-center justify-center text-[#1E202C] transition-colors cursor-pointer" title="Mois suivant">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                    <path d="M9 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round" />
+                                </svg>
+                            </button>
+                        </div>
+
+                        <div class="overflow-x-auto pb-1">
+                            <div class="min-w-[580px] relative">
+                                <div class="grid grid-cols-7 text-center mb-4 relative z-10">
+                                    <div class="py-1">
+                                        <div class="text-[11px] font-medium text-[#A3A8BE]">Mon</div>
+                                        <div class="text-[12px] font-bold text-[#6E7389] mt-1">25</div>
+                                    </div>
+                                    <div class="py-1">
+                                        <div class="text-[11px] font-medium text-[#A3A8BE]">Tue</div>
+                                        <div class="text-[12px] font-bold text-[#6E7389] mt-1">26</div>
+                                    </div>
+                                    <div class="py-1">
+                                        <div class="text-[11px] font-medium text-[#A3A8BE]">Wed</div>
+                                        <div class="text-[12px] font-bold text-[#6E7389] mt-1">27</div>
+                                    </div>
+                                    <div class="py-1">
+                                        <div class="text-[11px] font-bold text-[#5553E8]">Thu</div>
+                                        <div class="text-[12px] font-extrabold text-[#5553E8] mt-1">28</div>
+                                    </div>
+                                    <div class="py-1">
+                                        <div class="text-[11px] font-medium text-[#A3A8BE]">Fri</div>
+                                        <div class="text-[12px] font-bold text-[#6E7389] mt-1">29</div>
+                                    </div>
+                                    <div class="py-1">
+                                        <div class="text-[11px] font-medium text-[#A3A8BE]">Sat</div>
+                                        <div class="text-[12px] font-bold text-[#6E7389] mt-1">30</div>
+                                    </div>
+                                    <div class="py-1">
+                                        <div class="text-[11px] font-medium text-[#A3A8BE]">Sun</div>
+                                        <div class="text-[12px] font-bold text-[#6E7389] mt-1">31</div>
+                                    </div>
+                                </div>
+
+                                <div class="relative pt-2 pb-1 space-y-3.5">
+                                    <div class="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 w-[2px] bg-gradient-to-b from-[#5553E8] via-[#5553E8]/35 to-transparent pointer-events-none z-0">
+                                        <div class="w-2.5 h-2.5 rounded-full bg-[#5553E8] -ml-[4px] -mt-1 ring-4 ring-[#5553E8]/15"></div>
+                                    </div>
+
+                                    <!-- Ligne 1 : Check Up & Surgery -->
+                                    <div class="grid grid-cols-7 gap-2.5 items-center relative z-10">
+                                        <div onclick="showToast('Check Up — Routine health check up • 14 patiens')" class="col-start-2 col-span-3 event-pill bg-[#5553E8] flex items-center justify-between">
+                                            <div class="min-w-0 pr-2">
+                                                <div class="text-[11.5px] font-bold leading-tight truncate">Check Up</div>
+                                                <div class="text-[9.5px] text-white/80 truncate mt-0.5">Routine health check up • 14 patiens</div>
+                                            </div>
+                                            <div class="flex -space-x-1.5 shrink-0">
+                                                <span class="w-6 h-6 rounded-full bg-[#FFD6A5] border-2 border-[#5553E8] flex items-center justify-center text-[10px] font-bold text-[#1E202C]">A</span>
+                                                <span class="w-6 h-6 rounded-full bg-[#BDB2FF] border-2 border-[#5553E8] flex items-center justify-center text-[10px] font-bold text-[#1E202C]">M</span>
+                                                <span class="w-6 h-6 rounded-full bg-[#FFADAD] border-2 border-[#5553E8] flex items-center justify-center text-[10px] font-bold text-[#1E202C]">S</span>
+                                            </div>
+                                        </div>
+
+                                        <div onclick="showToast('Surgery — Intestinal surgery • 2 patiens')" class="col-start-5 col-span-3 event-pill bg-[#F15272] flex items-center justify-between">
+                                            <div class="min-w-0 pr-2">
+                                                <div class="text-[11.5px] font-bold leading-tight truncate">Surgery</div>
+                                                <div class="text-[9.5px] text-white/80 truncate mt-0.5">Intestinal surgery • 2 patiens</div>
+                                            </div>
+                                            <div class="flex -space-x-1.5 shrink-0">
+                                                <span class="w-6 h-6 rounded-full bg-[#CAFFBF] border-2 border-[#F15272] flex items-center justify-center text-[10px] font-bold text-[#1E202C]">L</span>
+                                                <span class="w-6 h-6 rounded-full bg-[#9BF6FF] border-2 border-[#F15272] flex items-center justify-center text-[10px] font-bold text-[#1E202C]">K</span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Ligne 2 : Consultation online & Vaccine injection -->
+                                    <div class="grid grid-cols-7 gap-2.5 items-center relative z-10">
+                                        <div onclick="showToast('Consultation online — Consultation routine • 1 patiens')" class="col-start-1 col-span-2 event-pill bg-[#4285F4] flex items-center justify-between">
+                                            <div class="min-w-0 pr-1.5">
+                                                <div class="text-[11.5px] font-bold leading-tight truncate">Consultation online</div>
+                                                <div class="text-[9.5px] text-white/80 truncate mt-0.5">Consultation routine • 1 patiens</div>
+                                            </div>
+                                            <span class="w-6 h-6 rounded-full bg-[#FDFFB6] border-2 border-[#4285F4] text-[#1E202C] flex items-center justify-center text-[10px] font-bold shrink-0">N</span>
+                                        </div>
+
+                                        <div onclick="showToast('Vaccine injection — Inject the patient with vaccine • 25 patiens')" class="col-start-4 col-span-3 event-pill bg-[#20C9C0] flex items-center justify-between">
+                                            <div class="min-w-0 pr-2">
+                                                <div class="text-[11.5px] font-bold leading-tight truncate">Vaccine injection</div>
+                                                <div class="text-[9.5px] text-white/85 truncate mt-0.5">Inject the patient with vaccine • 25 patiens</div>
+                                            </div>
+                                            <div class="flex -space-x-1.5 shrink-0">
+                                                <span class="w-6 h-6 rounded-full bg-[#FFD6A5] border-2 border-[#20C9C0] text-[#1E202C] flex items-center justify-center text-[10px] font-bold">R</span>
+                                                <span class="w-6 h-6 rounded-full bg-[#FFADAD] border-2 border-[#20C9C0] text-[#1E202C] flex items-center justify-center text-[10px] font-bold">E</span>
+                                                <span class="w-6 h-6 rounded-full bg-[#BDB2FF] border-2 border-[#20C9C0] text-[#1E202C] flex items-center justify-center text-[10px] font-bold">D</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- ================================================================= -->
+                <!-- 4. VUE "SETTINGS" AVEC SOUS-MENU DÉROULANT (4 SOUS-ONGLETS)        -->
+                <!-- ================================================================= -->
+                <div id="settingsContent" class="hidden space-y-6 view-enter">
+                    <div class="bg-gradient-to-r from-[#5553E8] to-[#6C63FF] rounded-[24px] p-6 text-white shadow-lg shadow-[#5553E8]/20">
+                        <div class="flex flex-wrap items-center justify-between gap-4">
+                            <div>
+                                <span class="inline-block text-[10.5px] font-bold uppercase tracking-wider bg-white/20 px-3 py-1 rounded-full mb-2">
+                                    MediFlow Settings &amp; Modèles Réutilisables
+                                </span>
+                                <h2 class="text-[20px] sm:text-[23px] font-extrabold tracking-tight">
+                                    Paramètres — Form Template, Template DataTable, Brand &amp; Colors, Icons
+                                </h2>
+                            </div>
+                            <button type="button" onclick="activateMainTab('Dashboard')" class="bg-white text-[#5553E8] hover:bg-[#F4F5FF] text-[12px] font-bold px-4 py-2.5 rounded-full transition-colors cursor-pointer">
+                                ← Retour au Dashboard
+                            </button>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2 mt-5 pt-4 border-t border-white/15">
+                            <button type="button" data-kit-btn="forms" onclick="openSettingsSubSection('forms')" class="kit-top-btn bg-white text-[#5553E8] font-bold text-[12.5px] px-4 py-2 rounded-full cursor-pointer">
+                                Form Template
+                            </button>
+                            <button type="button" data-kit-btn="tables" onclick="openSettingsSubSection('tables')" class="kit-top-btn bg-white/15 hover:bg-white/25 text-white font-semibold text-[12.5px] px-4 py-2 rounded-full cursor-pointer">
+                                Template DataTable
+                            </button>
+                            <button type="button" data-kit-btn="brand" onclick="openSettingsSubSection('brand')" class="kit-top-btn bg-white/15 hover:bg-white/25 text-white font-semibold text-[12.5px] px-4 py-2 rounded-full cursor-pointer">
+                                Brand &amp; Colors
+                            </button>
+                            <button type="button" data-kit-btn="icons" onclick="openSettingsSubSection('icons')" class="kit-top-btn bg-white/15 hover:bg-white/25 text-white font-semibold text-[12.5px] px-4 py-2 rounded-full cursor-pointer">
+                                Icons
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- SOUS-ONGLET 1 : FORM TEMPLATE -->
+                    <div id="subSection-forms" class="settings-subsection">
+                        <form id="registrationTemplateForm" onsubmit="submitRegistrationTemplate(event)" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                            <div class="lg:col-span-7 bg-white rounded-[24px] p-6 border border-[#E7EAF9] shadow-[0_10px_28px_-12px_rgba(85,83,232,0.08)] space-y-5">
+                                <div class="flex items-center justify-between pb-3 border-b border-[#F1F3FC]">
+                                    <div>
+                                        <h3 class="text-[16px] font-bold text-[#1E202C]">Form Template — Enregistrement Patient &amp; Acte</h3>
+                                        <p class="text-[12px] text-[#8E93AA] mt-0.5">Modèle complet mettant à jour les statistiques du Dashboard.</p>
+                                    </div>
+                                    <span class="text-[11px] font-bold bg-[#EEF0FF] text-[#5553E8] px-3 py-1 rounded-full">Formulaire</span>
+                                </div>
+
+                                <div class="flex items-center gap-4 p-4 rounded-2xl bg-[#F4F5FF] border border-[#E2E6FA]">
+                                    <div id="formAvatarPreview" class="w-14 h-14 rounded-2xl bg-[#5553E8] text-white font-extrabold text-lg flex items-center justify-center shrink-0 shadow-md shadow-[#5553E8]/25">
+                                        AM
+                                    </div>
+                                    <div>
+                                        <div id="formFullNamePreview" class="text-[14px] font-bold text-[#1E202C]">Amina Mansouri</div>
+                                        <div class="text-[11.5px] text-[#787D95]">Aperçu automatique des initiales du dossier patient</div>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="block text-[12px] font-bold text-[#3C4056] mb-1.5">Prénom</label>
+                                        <input id="tplFirstName" type="text" value="Amina" oninput="updateFormAvatarPreview()" required class="w-full px-4 py-2.5 rounded-2xl bg-[#F4F5FF] border border-[#E0E4FA] text-[13px] font-medium focus:outline-none focus:border-[#5553E8] focus:bg-white" />
+                                    </div>
+                                    <div>
+                                        <label class="block text-[12px] font-bold text-[#3C4056] mb-1.5">Nom</label>
+                                        <input id="tplLastName" type="text" value="Mansouri" oninput="updateFormAvatarPreview()" required class="w-full px-4 py-2.5 rounded-2xl bg-[#F4F5FF] border border-[#E0E4FA] text-[13px] font-medium focus:outline-none focus:border-[#5553E8] focus:bg-white" />
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="block text-[12px] font-bold text-[#3C4056] mb-1.5">Téléphone</label>
+                                        <input id="tplPhone" type="tel" value="+243 81 400 2090" class="w-full px-4 py-2.5 rounded-2xl bg-[#F4F5FF] border border-[#E0E4FA] text-[13px] font-medium focus:outline-none focus:border-[#5553E8] focus:bg-white" />
+                                    </div>
+                                    <div>
+                                        <label class="block text-[12px] font-bold text-[#3C4056] mb-1.5">Groupe sanguin</label>
+                                        <select id="tplBlood" class="w-full px-4 py-2.5 rounded-2xl bg-[#F4F5FF] border border-[#E0E4FA] text-[13px] font-medium focus:outline-none focus:border-[#5553E8] focus:bg-white">
+                                            <option value="O+" selected>O+</option>
+                                            <option value="A+">A+</option>
+                                            <option value="B+">B+</option>
+                                            <option value="AB+">AB+</option>
+                                            <option value="O-">O-</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <label class="block text-[12px] font-bold text-[#3C4056] mb-2">Genre</label>
+                                    <div class="flex flex-wrap gap-2.5">
+                                        <label class="cursor-pointer">
+                                            <input type="radio" name="tplGender" value="Femme" checked class="peer sr-only" />
+                                            <span class="inline-block px-4 py-2 rounded-full text-[12px] font-bold bg-[#F4F5FF] text-[#646982] peer-checked:bg-[#5553E8] peer-checked:text-white transition-all">Femme</span>
+                                        </label>
+                                        <label class="cursor-pointer">
+                                            <input type="radio" name="tplGender" value="Homme" class="peer sr-only" />
+                                            <span class="inline-block px-4 py-2 rounded-full text-[12px] font-bold bg-[#F4F5FF] text-[#646982] peer-checked:bg-[#5553E8] peer-checked:text-white transition-all">Homme</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="lg:col-span-5 bg-white rounded-[24px] p-6 border border-[#E7EAF9] shadow-[0_10px_28px_-12px_rgba(85,83,232,0.08)] flex flex-col justify-between space-y-5">
+                                <div class="space-y-5">
+                                    <div>
+                                        <h3 class="text-[16px] font-bold text-[#1E202C]">Type d’acte médical</h3>
+                                        <p class="text-[12px] text-[#8E93AA] mt-0.5">Sélectionnez la catégorie d’acte en pilule colorée.</p>
+                                    </div>
+
+                                    <div id="tplActPills" class="grid grid-cols-2 gap-2.5">
+                                        <button type="button" data-act="Patient" onclick="selectFormActPill('Patient', this)" class="tpl-act-pill px-3.5 py-2.5 rounded-2xl text-[12px] font-bold bg-[#6C63FF] text-white shadow-sm cursor-pointer text-left">
+                                            ● Patient
+                                        </button>
+                                        <button type="button" data-act="Consultation" onclick="selectFormActPill('Consultation', this)" class="tpl-act-pill px-3.5 py-2.5 rounded-2xl text-[12px] font-bold bg-[#E6F9FB] text-[#17A2B8] cursor-pointer text-left">
+                                            ● Consultation
+                                        </button>
+                                        <button type="button" data-act="Inject" onclick="selectFormActPill('Inject', this)" class="tpl-act-pill px-3.5 py-2.5 rounded-2xl text-[12px] font-bold bg-[#FFE8ED] text-[#F15272] cursor-pointer text-left">
+                                            ● Inject
+                                        </button>
+                                        <button type="button" data-act="Surgery" onclick="selectFormActPill('Surgery', this)" class="tpl-act-pill px-3.5 py-2.5 rounded-2xl text-[12px] font-bold bg-[#EBF3FF] text-[#4285F4] cursor-pointer text-left">
+                                            ● Surgery
+                                        </button>
+                                    </div>
+
+                                    <div class="space-y-3 pt-2 border-t border-[#F1F3FC]">
+                                        <label class="flex items-center justify-between gap-3 cursor-pointer">
+                                            <span class="text-[12.5px] font-semibold text-[#3C4056]">Prise en charge assurance / mutuelle</span>
+                                            <input id="tplInsurance" type="checkbox" checked class="sr-only" />
+                                            <span class="toggle-track w-11 h-6 bg-[#D5D9F2] rounded-full p-0.5 flex items-center shrink-0">
+                                                <span class="toggle-thumb w-5 h-5 rounded-full bg-white shadow"></span>
+                                            </span>
+                                        </label>
+
+                                        <label class="flex items-center justify-between gap-3 cursor-pointer">
+                                            <span class="text-[12.5px] font-semibold text-[#3C4056]">Suivi consultation planifiée</span>
+                                            <input id="tplFollowup" type="checkbox" checked class="sr-only" />
+                                            <span class="toggle-track w-11 h-6 bg-[#D5D9F2] rounded-full p-0.5 flex items-center shrink-0">
+                                                <span class="toggle-thumb w-5 h-5 rounded-full bg-white shadow"></span>
+                                            </span>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center gap-3 pt-3">
+                                    <button type="button" onclick="resetFormTemplate()" class="px-4 py-3 rounded-2xl border border-[#DCE0F7] text-[12.5px] font-bold text-[#646982] hover:bg-[#F4F5FF] cursor-pointer">
+                                        Réinitialiser
+                                    </button>
+                                    <button type="submit" class="flex-1 bg-[#5553E8] hover:bg-[#4543D6] text-white font-bold text-[13px] py-3 rounded-2xl shadow-lg shadow-[#5553E8]/25 transition-all cursor-pointer">
+                                        Enregistrer &amp; Mettre à jour le Dashboard
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- SOUS-ONGLET 2 : TEMPLATE DATATABLE -->
+                    <div id="subSection-tables" class="settings-subsection hidden space-y-6">
+                        <div class="bg-white rounded-[24px] p-6 border border-[#E7EAF9] shadow-[0_10px_28px_-12px_rgba(85,83,232,0.08)]">
+                            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                                <div>
+                                    <span class="text-[10.5px] font-bold uppercase tracking-wider text-[#5553E8] bg-[#EEF0FF] px-2.5 py-1 rounded-full">
+                                        Tableau Simple
+                                    </span>
+                                    <h3 class="text-[16px] font-bold text-[#1E202C] mt-1.5">Grille des Actes &amp; Tarifs Hospitaliers</h3>
+                                </div>
+                                <span class="text-[12px] text-[#8E93AA]">Référentiel MediFlow</span>
+                            </div>
+
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr class="border-b border-[#ECEFFA] text-[11px] font-bold uppercase tracking-wider text-[#8E93AA]">
+                                            <th class="py-3 px-4">Code</th>
+                                            <th class="py-3 px-4">Désignation de l’acte</th>
+                                            <th class="py-3 px-4">Service / Pôle</th>
+                                            <th class="py-3 px-4">Durée</th>
+                                            <th class="py-3 px-4 text-right">Tarif</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-[#F3F5FC] text-[13px]">
+                                        <tr class="hover:bg-[#F9FAFF]">
+                                            <td class="py-3 px-4 font-mono text-[12px] font-bold text-[#5553E8]">MF-CON-01</td>
+                                            <td class="py-3 px-4 font-semibold text-[#1E202C]">Consultation générale &amp; suivi</td>
+                                            <td class="py-3 px-4 text-[#646982]">Consultations classiques</td>
+                                            <td class="py-3 px-4 text-[#646982]">30 min</td>
+                                            <td class="py-3 px-4 text-right font-bold text-[#1E202C]">$25</td>
+                                        </tr>
+                                        <tr class="hover:bg-[#F9FAFF]">
+                                            <td class="py-3 px-4 font-mono text-[12px] font-bold text-[#20C9C0]">MF-LAB-04</td>
+                                            <td class="py-3 px-4 font-semibold text-[#1E202C]">Bilan sanguin complet &amp; injection</td>
+                                            <td class="py-3 px-4 text-[#646982]">Laboratoire &amp; Soins</td>
+                                            <td class="py-3 px-4 text-[#646982]">20 min</td>
+                                            <td class="py-3 px-4 text-right font-bold text-[#1E202C]">$35</td>
+                                        </tr>
+                                        <tr class="hover:bg-[#F9FAFF]">
+                                            <td class="py-3 px-4 font-mono text-[12px] font-bold text-[#6C63FF]">MF-IMG-09</td>
+                                            <td class="py-3 px-4 font-semibold text-[#1E202C]">Échographie abdominale &amp; rapport</td>
+                                            <td class="py-3 px-4 text-[#646982]">Imagerie médicale</td>
+                                            <td class="py-3 px-4 text-[#646982]">40 min</td>
+                                            <td class="py-3 px-4 text-right font-bold text-[#1E202C]">$60</td>
+                                        </tr>
+                                        <tr class="hover:bg-[#F9FAFF]">
+                                            <td class="py-3 px-4 font-mono text-[12px] font-bold text-[#F15272]">MF-SUR-12</td>
+                                            <td class="py-3 px-4 font-semibold text-[#1E202C]">Intervention chirurgicale programmée</td>
+                                            <td class="py-3 px-4 text-[#646982]">Bloc &amp; Hospitalisation</td>
+                                            <td class="py-3 px-4 text-[#646982]">90 min</td>
+                                            <td class="py-3 px-4 text-right font-bold text-[#1E202C]">$240</td>
+                                        </tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-[24px] p-6 border border-[#E7EAF9] shadow-[0_10px_28px_-12px_rgba(85,83,232,0.08)] space-y-4">
+                            <div class="flex flex-wrap items-center justify-between gap-4">
+                                <div>
+                                    <span class="text-[10.5px] font-bold uppercase tracking-wider text-[#20C9C0] bg-[#E6F9FB] px-2.5 py-1 rounded-full">
+                                        DataTable Dynamique
+                                    </span>
+                                    <h3 class="text-[16px] font-bold text-[#1E202C] mt-1.5">Suivi des Dossiers &amp; Actes Médicaux</h3>
+                                </div>
+
+                                <div class="flex flex-wrap items-center gap-2.5">
+                                    <input
+                                        id="dtSearchInput"
+                                        type="text"
+                                        oninput="dtState.page = 1; renderDynamicDataTable();"
+                                        placeholder="Rechercher patient, médecin, service..."
+                                        class="px-4 py-2 rounded-xl bg-[#F4F5FF] border border-[#E0E4FA] text-[12.5px] focus:outline-none focus:border-[#5553E8] focus:bg-white w-60"
+                                    />
+
+                                    <button
+                                        type="button"
+                                        id="dtGroupToggleBtn"
+                                        onclick="toggleGroupByActe()"
+                                        class="px-3.5 py-2 rounded-xl text-[12px] font-bold bg-[#EEF0FF] text-[#5553E8] hover:bg-[#E1E5FF] transition-colors cursor-pointer"
+                                    >
+                                        Group by Acte : OFF
+                                    </button>
+
+                                    <select
+                                        id="dtPageSizeSelect"
+                                        onchange="dtState.pageSize = parseInt(this.value, 10); dtState.page = 1; renderDynamicDataTable();"
+                                        class="px-3 py-2 rounded-xl bg-[#F4F5FF] border border-[#E0E4FA] text-[12px] font-semibold text-[#3C4056] cursor-pointer"
+                                    >
+                                        <option value="4" selected>4 / page</option>
+                                        <option value="6">6 / page</option>
+                                        <option value="10">10 / page</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div id="dtCategoryFilters" class="flex flex-wrap items-center gap-2">
+                                <button type="button" data-cat="All" onclick="setDtCategory('All', this)" class="dt-cat-btn px-3.5 py-1.5 rounded-full text-[11.5px] font-bold bg-[#5553E8] text-white cursor-pointer">Tous</button>
+                                <button type="button" data-cat="Consultation" onclick="setDtCategory('Consultation', this)" class="dt-cat-btn px-3.5 py-1.5 rounded-full text-[11.5px] font-bold bg-[#F4F5FF] text-[#646982] hover:text-[#5553E8] cursor-pointer">Consultation</button>
+                                <button type="button" data-cat="Inject" onclick="setDtCategory('Inject', this)" class="dt-cat-btn px-3.5 py-1.5 rounded-full text-[11.5px] font-bold bg-[#F4F5FF] text-[#646982] hover:text-[#5553E8] cursor-pointer">Inject</button>
+                                <button type="button" data-cat="Surgery" onclick="setDtCategory('Surgery', this)" class="dt-cat-btn px-3.5 py-1.5 rounded-full text-[11.5px] font-bold bg-[#F4F5FF] text-[#646982] hover:text-[#5553E8] cursor-pointer">Surgery</button>
+                            </div>
+
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr class="border-b border-[#ECEFFA] text-[11px] font-bold uppercase tracking-wider text-[#8E93AA]">
+                                            <th onclick="sortDtBy('patient')" class="py-3 px-4 cursor-pointer hover:text-[#5553E8]">Patient ↕</th>
+                                            <th onclick="sortDtBy('acte')" class="py-3 px-4 cursor-pointer hover:text-[#5553E8]">Acte ↕</th>
+                                            <th onclick="sortDtBy('service')" class="py-3 px-4 cursor-pointer hover:text-[#5553E8]">Service ↕</th>
+                                            <th onclick="sortDtBy('date')" class="py-3 px-4 cursor-pointer hover:text-[#5553E8]">Date ↕</th>
+                                            <th onclick="sortDtBy('statut')" class="py-3 px-4 cursor-pointer hover:text-[#5553E8]">Statut ↕</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="dynamicDataTableBody" class="divide-y divide-[#F3F5FC] text-[13px]"></tbody>
+                                </table>
+                            </div>
+
+                            <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#F1F3FC] text-[12px] text-[#787D95]">
+                                <span id="dtSummaryText">Affichage de 1 à 4 sur 8 entrées</span>
+                                <div id="dtPaginationControls" class="flex items-center gap-1.5"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SOUS-ONGLET 3 : BRAND & COLORS -->
+                    <div id="subSection-brand" class="settings-subsection hidden space-y-6">
+                        <div class="bg-white rounded-[24px] p-6 border border-[#E7EAF9] shadow-[0_10px_28px_-12px_rgba(85,83,232,0.08)]">
+                            <h3 class="text-[16px] font-bold text-[#1E202C] mb-1">Variantes du logo MediFlow &amp; Typographie</h3>
+                            <p class="text-[12px] text-[#8E93AA] mb-5">Identité visuelle officielle de la plateforme hospitalière.</p>
+
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div class="rounded-2xl bg-gradient-to-br from-[#5553E8] to-[#6C63FF] p-5 text-white flex items-center justify-between">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center font-extrabold">+</div>
+                                        <div>
+                                            <div class="font-extrabold text-[17px] leading-none">MediFlow</div>
+                                            <div class="text-white/75 text-[11px] mt-1">Logo Principal Indigo</div>
+                                        </div>
+                                    </div>
+                                    <button type="button" onclick="copyToClipboard('MediFlow')" class="text-[11px] font-bold underline cursor-pointer">Copier</button>
+                                </div>
+
+                                <div class="rounded-2xl bg-[#F4F5FF] border border-[#DFE3FA] p-5 text-[#1E202C] flex items-center justify-between">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-10 h-10 rounded-xl bg-[#5553E8] text-white flex items-center justify-center font-extrabold">+</div>
+                                        <div>
+                                            <div class="font-extrabold text-[17px] leading-none">MediFlow</div>
+                                            <div class="text-[#787D95] text-[11px] mt-1">Logo Clair Lavande</div>
+                                        </div>
+                                    </div>
+                                    <button type="button" onclick="copyToClipboard('MediFlow')" class="text-[11px] font-bold text-[#5553E8] underline cursor-pointer">Copier</button>
+                                </div>
+
+                                <div class="rounded-2xl bg-white border border-[#E7EAF9] p-5 flex items-center justify-between">
+                                    <div>
+                                        <div class="text-[11px] font-bold uppercase text-[#5553E8]">Typographie</div>
+                                        <div class="text-[18px] font-extrabold text-[#1E202C] mt-0.5">Plus Jakarta Sans</div>
+                                        <div class="text-[11px] text-[#8E93AA]">Google Fonts • 400 à 800</div>
+                                    </div>
+                                    <button type="button" onclick="copyToClipboard('Plus Jakarta Sans')" class="text-[11px] font-bold text-[#5553E8] underline cursor-pointer">Copier</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-[24px] p-6 border border-[#E7EAF9] shadow-[0_10px_28px_-12px_rgba(85,83,232,0.08)]">
+                            <h3 class="text-[16px] font-bold text-[#1E202C] mb-1">Palette de couleurs officielles</h3>
+                            <p class="text-[12px] text-[#8E93AA] mb-5">Cliquez sur une couleur pour copier son code HEX en un clic.</p>
+
+                            <div id="colorSwatchesContainer" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-4"></div>
+                        </div>
+                    </div>
+
+                    <!-- SOUS-ONGLET 4 : ICONS -->
+                    <div id="subSection-icons" class="settings-subsection hidden space-y-6">
+                        <div class="bg-white rounded-[24px] p-6 border border-[#E7EAF9] shadow-[0_10px_28px_-12px_rgba(85,83,232,0.08)]">
+                            <h3 class="text-[16px] font-bold text-[#1E202C] mb-1">Formes &amp; Icônes de Sous-menu Settings</h3>
+                            <p class="text-[12px] text-[#8E93AA] mb-5">Aperçu des 4 formes de navigation de sous-menu. Cliquez pour ouvrir la section.</p>
+
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                                <button type="button" onclick="openSettingsSubSection('forms')" class="p-4 rounded-2xl bg-[#5553E8] text-white flex items-center gap-3 shadow-md shadow-[#5553E8]/20 cursor-pointer text-left">
+                                    <span class="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center font-bold">F</span>
+                                    <div>
+                                        <div class="text-[13px] font-bold">Form Template</div>
+                                        <div class="text-[11px] text-white/80">Formulaire patient</div>
+                                    </div>
+                                </button>
+                                <button type="button" onclick="openSettingsSubSection('tables')" class="p-4 rounded-2xl bg-[#F4F5FF] hover:bg-[#EAEDFF] border border-[#E0E4FA] text-[#1E202C] flex items-center gap-3 cursor-pointer text-left">
+                                    <span class="w-9 h-9 rounded-xl bg-[#EEF0FF] text-[#5553E8] flex items-center justify-center font-bold">T</span>
+                                    <div>
+                                        <div class="text-[13px] font-bold">Template DataTable</div>
+                                        <div class="text-[11px] text-[#787D95]">Table &amp; Groupement</div>
+                                    </div>
+                                </button>
+                                <button type="button" onclick="openSettingsSubSection('brand')" class="p-4 rounded-2xl bg-[#F4F5FF] hover:bg-[#EAEDFF] border border-[#E0E4FA] text-[#1E202C] flex items-center gap-3 cursor-pointer text-left">
+                                    <span class="w-9 h-9 rounded-xl bg-[#FFE8ED] text-[#F15272] flex items-center justify-center font-bold">B</span>
+                                    <div>
+                                        <div class="text-[13px] font-bold">Brand &amp; Colors</div>
+                                        <div class="text-[11px] text-[#787D95]">Logo &amp; HEX</div>
+                                    </div>
+                                </button>
+                                <button type="button" onclick="openSettingsSubSection('icons')" class="p-4 rounded-2xl bg-[#F4F5FF] hover:bg-[#EAEDFF] border border-[#E0E4FA] text-[#1E202C] flex items-center gap-3 cursor-pointer text-left">
+                                    <span class="w-9 h-9 rounded-xl bg-[#E6F9FB] text-[#20C9C0] flex items-center justify-center font-bold">I</span>
+                                    <div>
+                                        <div class="text-[13px] font-bold">Icons</div>
+                                        <div class="text-[11px] text-[#787D95]">SVG réutilisables</div>
+                                    </div>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="bg-white rounded-[24px] p-6 border border-[#E7EAF9] shadow-[0_10px_28px_-12px_rgba(85,83,232,0.08)]">
+                            <h3 class="text-[16px] font-bold text-[#1E202C] mb-1">Bibliothèque d’icônes médicales &amp; UI</h3>
+                            <p class="text-[12px] text-[#8E93AA] mb-5">Cliquez sur une icône pour copier son code SVG en un clic.</p>
+
+                            <div id="svgIconsGrid" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3.5"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODALE "+ ADD PATIENS"                                                 -->
+    <!-- ===================================================================== -->
+    <div id="addPatientModal" class="hidden fixed inset-0 z-50 bg-[#1E202C]/45 backdrop-blur-xs items-center justify-center p-4">
+        <div class="bg-white rounded-[26px] w-full max-w-md p-6 shadow-2xl border border-[#ECEFFA] view-enter">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-[17px] font-bold text-[#1E202C]">Ajouter un Patient / Acte</h3>
+                <button type="button" onclick="closeAddPatientModal()" class="w-8 h-8 rounded-full hover:bg-[#F4F5FF] flex items-center justify-center text-[#8E93AA] hover:text-[#1E202C] cursor-pointer">
+                    ✕
+                </button>
+            </div>
+
+            <form onsubmit="handleQuickAddPatient(event)" class="space-y-4">
+                <div>
+                    <label class="block text-[12px] font-semibold text-[#646982] mb-1">Nom complet du patient</label>
+                    <input id="quickPatientName" type="text" required placeholder="Ex : Nadia Rahmawati" class="w-full px-4 py-2.5 rounded-xl border border-[#DCE0F7] text-[13px] focus:outline-none focus:border-[#5553E8]" />
+                </div>
+
+                <div>
+                    <label class="block text-[12px] font-semibold text-[#646982] mb-1">Catégorie de rapport</label>
+                    <select id="quickPatientCategory" class="w-full px-4 py-2.5 rounded-xl border border-[#DCE0F7] text-[13px] focus:outline-none focus:border-[#5553E8] bg-white">
+                        <option value="Patient">Patient (+1 Patient)</option>
+                        <option value="Consultation">Consultation (+1 Patient &amp; +1 Consultation)</option>
+                        <option value="Inject">Inject (+1 Patient &amp; +1 Inject)</option>
+                        <option value="Surgery">Surgery (+1 Patient &amp; +1 Surgery)</option>
+                    </select>
+                </div>
+
+                <div class="flex items-center justify-end gap-2.5 pt-2">
+                    <button type="button" onclick="closeAddPatientModal()" class="px-4 py-2.5 rounded-xl text-[12.5px] font-semibold text-[#646982] hover:bg-[#F4F5FF] cursor-pointer">
+                        Annuler
+                    </button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl text-[12.5px] font-bold bg-[#5553E8] hover:bg-[#4543D6] text-white shadow-md shadow-[#5553E8]/25 cursor-pointer">
+                        Enregistrer
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toastBox" class="fixed bottom-5 right-5 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-200">
+        <div class="bg-[#1E202C] text-white text-[12.5px] font-medium px-4 py-3 rounded-2xl shadow-xl flex items-center gap-2.5">
+            <span class="w-2 h-2 rounded-full bg-[#63D2DC]"></span>
+            <span id="toastText">Action effectuée</span>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- JAVASCRIPT PUR                                                        -->
+    <!-- ===================================================================== -->
+    <script>
+        function hideAllViews() {
+            const pub = document.getElementById("publicView");
+            const login = document.getElementById("loginView");
+            const dash = document.getElementById("dashboardShell");
+
+            pub.classList.add("hidden");
+            login.classList.add("hidden");
+            login.classList.remove("flex");
+            dash.classList.add("hidden");
+        }
+
+        function showPublicView() {
+            hideAllViews();
+            const pub = document.getElementById("publicView");
+            pub.classList.remove("hidden");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+
+        function showLoginView() {
+            hideAllViews();
+            const login = document.getElementById("loginView");
+            login.classList.remove("hidden");
+            login.classList.add("flex");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+
+        function showDashboardView() {
+            hideAllViews();
+            const dash = document.getElementById("dashboardShell");
+            dash.classList.remove("hidden");
+            activateMainTab("Dashboard");
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+
+        function togglePasswordVisibility() {
+            const input = document.getElementById("loginPassword");
+            const label = document.getElementById("passwordToggleLabel");
+            if (input.type === "password") {
+                input.type = "text";
+                label.textContent = "Masquer";
+            } else {
+                input.type = "password";
+                label.textContent = "Afficher";
+            }
+        }
+
+        function handleLogin(event) {
+            // La connexion est traitée par Django (voir le formulaire).
+            return true;
+        }
+
+        const specialtyDetails = {
+            cardiologie: {
+                badge: "Pôle Cardiologie",
+                followup: "Suivi cardiologique programmé",
+                title: "Cardiologie & Exploration Cardiovasculaire",
+                desc: "Évaluation cardiovasculaire approfondie, suivi de l’hypertension et des pathologies cardiaques, coordination des explorations (ECG, échocardiographie) et réévaluation thérapeutique planifiée.",
+                img: "https://images.unsplash.com/photo-1551076805-e1869033e561?auto=format&fit=crop&w=900&q=80",
+                alt: "Consultation spécialisée en cardiologie",
+            },
+            pediatrie: {
+                badge: "Pôle Pédiatrie",
+                followup: "Suivi pédiatrique & croissance",
+                title: "Pédiatrie & Suivi de l’Enfant",
+                desc: "Consultations spécialisées pour nourrissons, enfants et adolescents, suivi de la croissance, calendrier vaccinal et prise en charge coordonnée avec les familles.",
+                img: "https://images.unsplash.com/photo-1584515933487-779824d29309?auto=format&fit=crop&w=900&q=80",
+                alt: "Consultation spécialisée en pédiatrie",
+            },
+            gynecologie: {
+                badge: "Pôle Gynécologie",
+                followup: "Suivi gynécologique & obstétrical",
+                title: "Gynécologie & Santé de la Femme",
+                desc: "Consultations spécialisées de prévention, suivi gynécologique régulier, accompagnement prénatal et coordination des examens d’imagerie ou de laboratoire.",
+                img: "https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&w=900&q=80",
+                alt: "Consultation spécialisée en gynécologie",
+            },
+            ophtalmologie: {
+                badge: "Pôle Ophtalmologie",
+                followup: "Contrôle visuel & suivi dédié",
+                title: "Ophtalmologie & Santé Visuelle",
+                desc: "Bilan de la vision, examens ophtalmologiques spécialisés, dépistage et suivi des affections oculaires avec traçabilité complète dans le dossier patient.",
+                img: "https://images.unsplash.com/photo-1582750433449-648ed127bb54?auto=format&fit=crop&w=900&q=80",
+                alt: "Consultation spécialisée en ophtalmologie",
+            },
+            neurologie: {
+                badge: "Pôle Neurologie",
+                followup: "Suivi neurologique & bilans",
+                title: "Neurologie & Parcours Neurologique",
+                desc: "Prise en charge des céphalées, troubles neurologiques et suivis spécialisés au long cours, en lien direct avec l’imagerie médicale et les examens complémentaires.",
+                img: "https://images.unsplash.com/photo-1559757175-5700dde675bc?auto=format&fit=crop&w=900&q=80",
+                alt: "Consultation spécialisée en neurologie",
+            },
+        };
+
+        function selectSpecialtyTab(specKey) {
+            const info = specialtyDetails[specKey] || specialtyDetails.cardiologie;
+            document.querySelectorAll(".spec-tab-btn").forEach((btn) => {
+                const isActive = btn.getAttribute("data-spec") === specKey;
+                btn.className = isActive
+                    ? "spec-tab-btn px-3.5 py-2 rounded-xl text-[12px] font-bold bg-[#5553E8] text-white shadow-sm cursor-pointer transition-all"
+                    : "spec-tab-btn px-3.5 py-2 rounded-xl text-[12px] font-bold bg-[#F4F5FF] text-[#646982] hover:text-[#5553E8] cursor-pointer transition-all";
+            });
+
+            const badgeEl = document.getElementById("specialtyBadge");
+            const followupEl = document.getElementById("specialtyFollowupTag");
+            const titleEl = document.getElementById("specialtyActiveTitle");
+            const descEl = document.getElementById("specialtyActiveDesc");
+            const imgEl = document.getElementById("specialtyActiveImage");
+
+            if (badgeEl) badgeEl.textContent = info.badge;
+            if (followupEl) followupEl.textContent = info.followup;
+            if (titleEl) titleEl.textContent = info.title;
+            if (descEl) descEl.textContent = info.desc;
+            if (imgEl) {
+                imgEl.src = info.img;
+                imgEl.alt = info.alt;
+            }
+        }
+
+        function selectPlan(priceLabel, planName, planSummary) {
+            const cardMap = {
+                "$250 / mois": "plan-card-250",
+                "$300 / mois": "plan-card-300",
+                "$350 / mois": "plan-card-350",
+            };
+            const targetId = cardMap[priceLabel];
+
+            document.querySelectorAll(".plan-card").forEach((card) => {
+                const isSelected = card.id === targetId;
+                card.className = isSelected
+                    ? "plan-card rounded-[24px] border-2 border-[#5553E8] bg-white p-6 flex flex-col justify-between gap-6 shadow-md transition-all"
+                    : "plan-card rounded-[24px] border border-[#E6E9FA] bg-[#F9FAFF] p-6 flex flex-col justify-between gap-6 transition-all";
+            });
+
+            const detailsEl = document.getElementById("selectedPlanDetails");
+            if (detailsEl) {
+                detailsEl.textContent = `${planName} (${priceLabel}) — ${planSummary} Contact : contact@mediflow-sante.org`;
+            }
+            showToast(`${planName} (${priceLabel}) sélectionné`);
+        }
+
+        let isSettingsMenuExpanded = true;
+
+        function setSubmenuExpanded(expanded) {
+            isSettingsMenuExpanded = expanded;
+            const submenu = document.getElementById("settingsSubmenu");
+            const chevron = document.getElementById("settingsChevronIcon");
+            if (submenu) {
+                submenu.classList.toggle("hidden", !expanded);
+            }
+            if (chevron) {
+                chevron.classList.toggle("rotate-180", expanded);
+            }
+        }
+
+        function toggleSettingsMenu() {
+            const nextState = !isSettingsMenuExpanded;
+            setSubmenuExpanded(nextState);
+            if (nextState) {
+                const currentSub = document.querySelector(".sub-nav-item.active")?.getAttribute("data-sub") || "forms";
+                openSettingsSubSection(currentSub);
+            } else {
+                openSettingsSubSection("forms");
+            }
+        }
+
+        function activateMainTab(tabName) {
+            document.querySelectorAll(".nav-item").forEach((btn) => {
+                btn.classList.toggle("active", btn.getAttribute("data-nav") === tabName);
+            });
+
+            const headerTitle = document.getElementById("mainHeaderTitle");
+            const dashboardContent = document.getElementById("dashboardContent");
+            const settingsContent = document.getElementById("settingsContent");
+
+            if (headerTitle) {
+                headerTitle.textContent = tabName;
+            }
+
+            if (tabName === "Settings") {
+                if (dashboardContent) dashboardContent.classList.add("hidden");
+                if (settingsContent) settingsContent.classList.remove("hidden");
+                setSubmenuExpanded(true);
+            } else {
+                if (settingsContent) settingsContent.classList.add("hidden");
+                if (dashboardContent) dashboardContent.classList.remove("hidden");
+                if (tabName !== "Dashboard") {
+                    showToast("Section " + tabName + " affichée");
+                }
+            }
+        }
+
+        function openSettingsSubSection(subKey) {
+            document.querySelectorAll(".nav-item").forEach((btn) => {
+                btn.classList.toggle("active", btn.getAttribute("data-nav") === "Settings");
+            });
+
+            setSubmenuExpanded(true);
+            const headerTitle = document.getElementById("mainHeaderTitle");
+            const dashboardContent = document.getElementById("dashboardContent");
+            const settingsContent = document.getElementById("settingsContent");
+
+            if (headerTitle) headerTitle.textContent = "Settings";
+            if (dashboardContent) dashboardContent.classList.add("hidden");
+            if (settingsContent) settingsContent.classList.remove("hidden");
+
+            document.querySelectorAll(".sub-nav-item").forEach((item) => {
+                item.classList.toggle("active", item.getAttribute("data-sub") === subKey);
+            });
+
+            document.querySelectorAll(".kit-top-btn").forEach((btn) => {
+                const isSelected = btn.getAttribute("data-kit-btn") === subKey;
+                btn.className = isSelected
+                    ? "kit-top-btn bg-white text-[#5553E8] font-bold text-[12.5px] px-4 py-2 rounded-full cursor-pointer"
+                    : "kit-top-btn bg-white/15 hover:bg-white/25 text-white font-semibold text-[12.5px] px-4 py-2 rounded-full cursor-pointer";
+            });
+
+            document.querySelectorAll(".settings-subsection").forEach((sec) => {
+                sec.classList.toggle("hidden", sec.id !== "subSection-" + subKey);
+            });
+
+            if (subKey === "tables") {
+                renderDynamicDataTable();
+            } else if (subKey === "brand") {
+                renderColorSwatches();
+            } else if (subKey === "icons") {
+                renderSvgIconsGrid();
+            }
+        }
+
+        const periodStats = {
+            month: { patient: 1032, consultation: 207, inject: 128, surgery: 48 },
+            week: { patient: 268, consultation: 54, inject: 39, surgery: 12 },
+            today: { patient: 42, consultation: 11, inject: 8, surgery: 3 },
+        };
+
+        function changeReportPeriod(period) {
+            const data = periodStats[period] || periodStats.month;
+            document.getElementById("statPatient").textContent = data.patient;
+            document.getElementById("statConsultation").textContent = data.consultation;
+            document.getElementById("statInject").textContent = data.inject;
+            document.getElementById("statSurgery").textContent = data.surgery;
+            showToast("Rapport mis à jour (" + period + ")");
+        }
+
+        function incrementCounter(elementId) {
+            const el = document.getElementById(elementId);
+            const current = parseInt(el.textContent, 10) || 0;
+            el.textContent = current + 1;
+        }
+
+        function openAddPatientModal() {
+            const modal = document.getElementById("addPatientModal");
+            modal.classList.remove("hidden");
+            modal.classList.add("flex");
+        }
+
+        function closeAddPatientModal() {
+            const modal = document.getElementById("addPatientModal");
+            modal.classList.add("hidden");
+            modal.classList.remove("flex");
+        }
+
+        function handleQuickAddPatient(event) {
+            event.preventDefault();
+            const name = document.getElementById("quickPatientName").value.trim();
+            const category = document.getElementById("quickPatientCategory").value;
+
+            incrementCounter("statPatient");
+            if (category === "Consultation") incrementCounter("statConsultation");
+            if (category === "Inject") incrementCounter("statInject");
+            if (category === "Surgery") incrementCounter("statSurgery");
+
+            document.getElementById("quickPatientName").value = "";
+            closeAddPatientModal();
+            showToast("Patient " + name + " ajouté (" + category + ")");
+        }
+
+        const monthsList = [
+            "January 2021",
+            "February 2021",
+            "March 2021",
+            "April 2021",
+            "May 2021",
+            "June 2021",
+        ];
+        let monthIndex = 0;
+
+        function shiftMonth(delta) {
+            monthIndex = (monthIndex + delta + monthsList.length) % monthsList.length;
+            const label = monthsList[monthIndex];
+            document.getElementById("calendarMonthTitle").textContent = label;
+            showToast("Calendrier : " + label);
+        }
+
+        let selectedFormAct = "Patient";
+
+        function updateFormAvatarPreview() {
+            const first = (document.getElementById("tplFirstName").value || "A").trim();
+            const last = (document.getElementById("tplLastName").value || "M").trim();
+            const initials = ((first[0] || "") + (last[0] || "")).toUpperCase() || "MF";
+            document.getElementById("formAvatarPreview").textContent = initials;
+            document.getElementById("formFullNamePreview").textContent = (first + " " + last).trim();
+        }
+
+        function selectFormActPill(actName) {
+            selectedFormAct = actName;
+            const styles = {
+                Patient: { active: "bg-[#6C63FF] text-white shadow-sm", inactive: "bg-[#EEF0FF] text-[#5553E8]" },
+                Consultation: { active: "bg-[#20C9C0] text-white shadow-sm", inactive: "bg-[#E6F9FB] text-[#17A2B8]" },
+                Inject: { active: "bg-[#F15272] text-white shadow-sm", inactive: "bg-[#FFE8ED] text-[#F15272]" },
+                Surgery: { active: "bg-[#4285F4] text-white shadow-sm", inactive: "bg-[#EBF3FF] text-[#4285F4]" },
+            };
+
+            document.querySelectorAll(".tpl-act-pill").forEach((btn) => {
+                const key = btn.getAttribute("data-act");
+                const isAct = key === actName;
+                btn.className = "tpl-act-pill px-3.5 py-2.5 rounded-2xl text-[12px] font-bold cursor-pointer text-left transition-all " + (isAct ? styles[key].active : styles[key].inactive);
+            });
+        }
+
+        function resetFormTemplate() {
+            document.getElementById("registrationTemplateForm").reset();
+            selectFormActPill("Patient");
+            updateFormAvatarPreview();
+        }
+
+        function submitRegistrationTemplate(event) {
+            event.preventDefault();
+            const fullName = document.getElementById("formFullNamePreview").textContent;
+            incrementCounter("statPatient");
+            if (selectedFormAct === "Consultation") incrementCounter("statConsultation");
+            if (selectedFormAct === "Inject") incrementCounter("statInject");
+            if (selectedFormAct === "Surgery") incrementCounter("statSurgery");
+
+            showToast("Formulaire enregistré pour " + fullName + " (" + selectedFormAct + ") — Dashboard mis à jour");
+        }
+
+        const dtRecords = [
+            { patient: "Arya Wijaya Kusuma", acte: "Consultation", service: "Consultations classiques", date: "28 Jan 2021", statut: "Confirmé" },
+            { patient: "Sherly Indriani", acte: "Inject", service: "Laboratoire & Soins", date: "28 Jan 2021", statut: "En cours" },
+            { patient: "Nafiu Efandyar", acte: "Surgery", service: "Bloc opératoire", date: "27 Jan 2021", statut: "Planifié" },
+            { patient: "Amina Mansouri", acte: "Consultation", service: "Médecine du travail", date: "27 Jan 2021", statut: "Terminé" },
+            { patient: "David Kabongo", acte: "Inject", service: "Pharmacie & Soins", date: "26 Jan 2021", statut: "Terminé" },
+            { patient: "Claire Mukendi", acte: "Surgery", service: "Imagerie & Chirurgie", date: "26 Jan 2021", statut: "Confirmé" },
+            { patient: "Paul Tshisekedi", acte: "Consultation", service: "Suivi planifié", date: "25 Jan 2021", statut: "Terminé" },
+            { patient: "Sophie Kalala", acte: "Inject", service: "Prise en charge", date: "25 Jan 2021", statut: "Confirmé" },
+        ];
+
+        const dtState = {
+            category: "All",
+            groupByActe: false,
+            sortKey: "patient",
+            sortAsc: true,
+            page: 1,
+            pageSize: 4,
+        };
+
+        function setDtCategory(cat) {
+            dtState.category = cat;
+            dtState.page = 1;
+            document.querySelectorAll(".dt-cat-btn").forEach((b) => {
+                const active = b.getAttribute("data-cat") === cat;
+                b.className = active
+                    ? "dt-cat-btn px-3.5 py-1.5 rounded-full text-[11.5px] font-bold bg-[#5553E8] text-white cursor-pointer"
+                    : "dt-cat-btn px-3.5 py-1.5 rounded-full text-[11.5px] font-bold bg-[#F4F5FF] text-[#646982] hover:text-[#5553E8] cursor-pointer";
+            });
+            renderDynamicDataTable();
+        }
+
+        function toggleGroupByActe() {
+            dtState.groupByActe = !dtState.groupByActe;
+            dtState.page = 1;
+            const btn = document.getElementById("dtGroupToggleBtn");
+            btn.textContent = "Group by Acte : " + (dtState.groupByActe ? "ON" : "OFF");
+            btn.className = dtState.groupByActe
+                ? "px-3.5 py-2 rounded-xl text-[12px] font-bold bg-[#5553E8] text-white transition-colors cursor-pointer"
+                : "px-3.5 py-2 rounded-xl text-[12px] font-bold bg-[#EEF0FF] text-[#5553E8] hover:bg-[#E1E5FF] transition-colors cursor-pointer";
+            renderDynamicDataTable();
+        }
+
+        function sortDtBy(key) {
+            if (dtState.sortKey === key) {
+                dtState.sortAsc = !dtState.sortAsc;
+            } else {
+                dtState.sortKey = key;
+                dtState.sortAsc = true;
+            }
+            renderDynamicDataTable();
+        }
+
+        function getActBadgeClass(acte) {
+            if (acte === "Consultation") return "bg-[#E6F9FB] text-[#17A2B8]";
+            if (acte === "Inject") return "bg-[#FFE8ED] text-[#F15272]";
+            if (acte === "Surgery") return "bg-[#EBF3FF] text-[#4285F4]";
+            return "bg-[#EEF0FF] text-[#5553E8]";
+        }
+
+        function renderDynamicDataTable() {
+            const query = (document.getElementById("dtSearchInput")?.value || "").toLowerCase().trim();
+
+            let filtered = dtRecords.filter((item) => {
+                const matchCat = dtState.category === "All" || item.acte === dtState.category;
+                const matchQuery =
+                    !query ||
+                    item.patient.toLowerCase().includes(query) ||
+                    item.acte.toLowerCase().includes(query) ||
+                    item.service.toLowerCase().includes(query) ||
+                    item.statut.toLowerCase().includes(query);
+                return matchCat && matchQuery;
+            });
+
+            filtered.sort((a, b) => {
+                const valA = a[dtState.sortKey].toLowerCase();
+                const valB = b[dtState.sortKey].toLowerCase();
+                if (valA < valB) return dtState.sortAsc ? -1 : 1;
+                if (valA > valB) return dtState.sortAsc ? 1 : -1;
+                return 0;
+            });
+
+            const totalItems = filtered.length;
+            const totalPages = Math.max(1, Math.ceil(totalItems / dtState.pageSize));
+            if (dtState.page > totalPages) dtState.page = totalPages;
+
+            const startIdx = (dtState.page - 1) * dtState.pageSize;
+            const pageItems = filtered.slice(startIdx, startIdx + dtState.pageSize);
+
+            const tbody = document.getElementById("dynamicDataTableBody");
+            if (!tbody) return;
+
+            if (pageItems.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="py-6 px-4 text-center text-[#8E93AA]">Aucun résultat trouvé</td></tr>`;
+            } else if (dtState.groupByActe) {
+                const groups = {};
+                pageItems.forEach((row) => {
+                    if (!groups[row.acte]) groups[row.acte] = [];
+                    groups[row.acte].push(row);
+                });
+
+                let html = "";
+                Object.keys(groups).forEach((groupName) => {
+                    html += `
+                        <tr class="bg-[#F4F5FF]">
+                            <td colspan="5" class="py-2.5 px-4 text-[11.5px] font-extrabold text-[#5553E8] uppercase tracking-wider">
+                                Groupe : ${groupName} (${groups[groupName].length})
+                            </td>
+                        </tr>
+                    `;
+                    groups[groupName].forEach((row) => {
+                        html += `
+                            <tr class="hover:bg-[#F9FAFF]">
+                                <td class="py-3 px-4 font-semibold text-[#1E202C]">${row.patient}</td>
+                                <td class="py-3 px-4"><span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${getActBadgeClass(row.acte)}">${row.acte}</span></td>
+                                <td class="py-3 px-4 text-[#646982]">${row.service}</td>
+                                <td class="py-3 px-4 text-[#646982]">${row.date}</td>
+                                <td class="py-3 px-4 font-semibold text-[#1E202C]">${row.statut}</td>
+                            </tr>
+                        `;
+                    });
+                });
+                tbody.innerHTML = html;
+            } else {
+                tbody.innerHTML = pageItems
+                    .map(
+                        (row) => `
+                        <tr class="hover:bg-[#F9FAFF]">
+                            <td class="py-3 px-4 font-semibold text-[#1E202C]">${row.patient}</td>
+                            <td class="py-3 px-4"><span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${getActBadgeClass(row.acte)}">${row.acte}</span></td>
+                            <td class="py-3 px-4 text-[#646982]">${row.service}</td>
+                            <td class="py-3 px-4 text-[#646982]">${row.date}</td>
+                            <td class="py-3 px-4 font-semibold text-[#1E202C]">${row.statut}</td>
+                        </tr>
+                    `
+                    )
+                    .join("");
+            }
+
+            const summary = document.getElementById("dtSummaryText");
+            if (summary) {
+                if (totalItems === 0) {
+                    summary.textContent = "0 entrée";
+                } else {
+                    summary.textContent = "Affichage de " + (startIdx + 1) + " à " + Math.min(startIdx + dtState.pageSize, totalItems) + " sur " + totalItems + " entrées";
+                }
+            }
+
+            const pagControls = document.getElementById("dtPaginationControls");
+            if (pagControls) {
+                let btns = "";
+                for (let p = 1; p <= totalPages; p++) {
+                    const activeClass = p === dtState.page ? "bg-[#5553E8] text-white" : "bg-[#F4F5FF] text-[#646982] hover:text-[#5553E8]";
+                    btns += `<button type="button" onclick="dtState.page = ${p}; renderDynamicDataTable();" class="w-8 h-8 rounded-lg text-[12px] font-bold cursor-pointer ${activeClass}">${p}</button>`;
+                }
+                pagControls.innerHTML = btns;
+            }
+        }
+
+        const officialColors = [
+            { name: "Indigo MediFlow", hex: "#5553E8" },
+            { name: "Violet Accent", hex: "#6C63FF" },
+            { name: "Fond Lavande", hex: "#F4F5FF" },
+            { name: "Cyan Soins", hex: "#63D2DC" },
+            { name: "Rose Acte", hex: "#F15272" },
+            { name: "Bleu Clinique", hex: "#4285F4" },
+        ];
+
+        function renderColorSwatches() {
+            const container = document.getElementById("colorSwatchesContainer");
+            if (!container) return;
+            container.innerHTML = officialColors
+                .map(
+                    (c) => `
+                    <button type="button" onclick="copyToClipboard('${c.hex}')" class="group rounded-2xl border border-[#E7EAF9] p-3 text-left bg-white hover:border-[#5553E8] transition-all cursor-pointer">
+                        <div class="w-full h-14 rounded-xl mb-2.5 border border-black/5" style="background-color: ${c.hex};"></div>
+                        <div class="text-[12px] font-bold text-[#1E202C] truncate">${c.name}</div>
+                        <div class="text-[11px] font-mono text-[#5553E8] font-semibold mt-0.5">${c.hex}</div>
+                    </button>
+                `
+                )
+                .join("");
+        }
+
+        const iconCatalog = [
+            { label: "Croix Médicale", svg: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>` },
+            { label: "Calendrier", svg: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M16 2v4M8 2v4M3 9h18" stroke-linecap="round"/></svg>` },
+            { label: "Patient +", svg: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9.5" cy="8" r="3.5"/><path d="M3.5 19c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5" stroke-linecap="round"/><path d="M18.5 9v4M16.5 11h4" stroke-linecap="round"/></svg>` },
+            { label: "Stéthoscope", svg: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4.8 2.3A.3.3 0 105 2H4a2 2 0 00-2 2v5a6 6 0 006 6v0a6 6 0 006-6V4a2 2 0 00-2-2h-1" stroke-linecap="round"/><path d="M8 15v1a6 6 0 006 6v0a6 6 0 006-6v-4" stroke-linecap="round"/><circle cx="20" cy="10" r="2"/></svg>` },
+            { label: "Seringue", svg: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 2l4 4M17 3l-9 9M14 6l4 4M8 12l-4 4v4h4l4-4M5 19l-2 2" stroke-linecap="round" stroke-linejoin="round"/></svg>` },
+            { label: "Paramètres", svg: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>` },
+        ];
+
+        function renderSvgIconsGrid() {
+            const grid = document.getElementById("svgIconsGrid");
+            if (!grid) return;
+            grid.innerHTML = iconCatalog
+                .map(
+                    (ic, idx) => `
+                    <button type="button" onclick="copyIconByIndex(${idx})" class="rounded-2xl border border-[#E7EAF9] bg-[#F9FAFF] hover:bg-[#EEF0FF] hover:border-[#5553E8] p-4 flex flex-col items-center justify-center gap-2 text-[#5553E8] transition-all cursor-pointer">
+                        <div>${ic.svg}</div>
+                        <span class="text-[11px] font-bold text-[#3C4056] text-center">${ic.label}</span>
+                    </button>
+                `
+                )
+                .join("");
+        }
+
+        function copyIconByIndex(idx) {
+            const item = iconCatalog[idx];
+            if (item) {
+                copyToClipboard(item.svg);
+            }
+        }
+
+        function copyToClipboard(text) {
+            try {
+                const tempInput = document.createElement("textarea");
+                tempInput.value = text;
+                document.body.appendChild(tempInput);
+                tempInput.select();
+                document.execCommand("copy");
+                document.body.removeChild(tempInput);
+                showToast("Copié dans le presse-papiers : " + text.slice(0, 32));
+            } catch (err) {
+                showToast("Valeur sélectionnée : " + text.slice(0, 32));
+            }
+        }
+
+        let toastTimer = null;
+        function showToast(msg) {
+            const box = document.getElementById("toastBox");
+            const label = document.getElementById("toastText");
+            label.textContent = msg;
+            box.classList.remove("opacity-0", "translate-y-2");
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                box.classList.add("opacity-0", "translate-y-2");
+            }, 2600);
+        }
+
+        document.addEventListener("DOMContentLoaded", () => {
+            setSubmenuExpanded(true);
+            renderDynamicDataTable();
+            renderColorSwatches();
+            renderSvgIconsGrid();
+        });
+    </script>
+</body>
+</html>

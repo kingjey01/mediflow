@@ -1,0 +1,1194 @@
+{% extends 'main.html' %}
+{% load static %}
+
+
+{% block style %}
+            <link href="{% static 'assets/vendor_components/select2/dist/css/select2.min.css' %}" rel="stylesheet">
+           {% comment %}  <link href="{% static 'assets/vendor_components/datatable/datatables.min.css' %}" rel="stylesheet">
+ {% endcomment %}
+        {% endblock %}
+ {% block title %}
+
+
+         
+        {% comment %} <h3>
+        Mise à Jour Patient
+        </h3>
+        <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="#"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item" aria-current="page">Produit</li>
+       
+        </ol>
+        {% if error %}
+        <div class="alert alert-danger">{{error}}</div>
+      {% endif %}
+        {% if message %}
+          <input type="text" id="msg" value="{{message}}">
+        {% endif %} {% endcomment %}
+          {% endblock %}
+
+{% block content %}
+
+<div class="col-4" style="float: right">
+
+			 {% comment %}  <div class="box" style="background-color: white;color:black;font-weight: bold"> {% endcomment %}
+
+    <div class="box-body">
+        <div class="row">
+            {% comment %} <div class="col-sm-4">
+                <label>Catégorie<span id="stn1"></span></label>
+                <select name="categorie" required id="categorie" class="form-control select2" >
+                        <option value="0" >Local</option>
+                        <option value="1" >Externe</option>
+                    
+                </select>
+            </div> {% endcomment %}
+            {% comment %} <div class="col-sm-4">
+                <label>Stock <span id="stn2"></span></label>
+                <input type="text" id="st2" readonly class="form-control" >
+            </div>
+            <div class="col-sm-4">
+                <label>Stock <span id="stn3"></span></label>
+                <input type="text" id="st3" readonly class="form-control" >
+            </div> {% endcomment %}
+        </div>
+    </div>
+    </div>
+    </div>
+<div class="container-fluid">
+   
+    
+       
+    <div class="">
+	<div class="col-12">
+        <h3 class="mb-2">
+            Création Examen
+            </h3>
+        {% comment %}TÂCHE 73 : le poste actif borne la famille d'examen. On le
+        dit à l'écran plutôt que de laisser croire à un catalogue amputé — et
+        si la famille n'a aucune catégorie, on explique quoi faire au lieu
+        d'afficher une liste vide.{% endcomment %}
+        {% if alerte_famille %}
+        <div class="alert alert-warning">{{ alerte_famille }}</div>
+        {% endif %}
+      		
+			  <div class="box shadow p-2 bg-primary text-white rounded" style="background-color: white;color:black;font-weight: bold">
+				 
+				<div class="box-body">
+                <form  id="fprm2" method="post" >
+                                {% csrf_token %}
+                    {% comment %}CODE DE L'EXAMEN (tâche 148, §2) — VISIBLE ET
+                    MODIFIABLE.
+
+                    Un code unique est proposé à l'ouverture (`form.initial`),
+                    mais l'utilisateur peut le conserver, le modifier ou en
+                    saisir un autre. Le champ est rendu par le FORMULAIRE — et
+                    non par un input caché — pour deux raisons : la valeur
+                    soumise revient en cas de refus (aucune autre saisie n'est
+                    perdue), et le message d'unicité s'affiche SOUS le champ.{% endcomment %}
+                    <div class="form-group row">
+                    <div class="col-sm-4">
+                        <label>Code examen <span class="text-warning">*</span></label>
+                        {{ form.code }}
+                        {% if form.code.errors %}
+                        <div class="alert alert-danger py-1 px-2 mt-1 mb-0 small">
+                            {{ form.code.errors|striptags }}
+                        </div>
+                        {% endif %}
+                        <small class="text-white d-block">Proposé automatiquement, modifiable.</small>
+                    </div>
+                  	  	<div class="col-sm-4">
+								<label>Nom Examen</label>
+								{{ form.examen }}
+
+					   </div>
+                    {% comment %}CHAMP « CATÉGORIE » RETIRÉ DE L'INTERFACE (demande
+                    utilisateur, frontend seulement).
+
+                    Il n'est plus AFFICHÉ, mais il reste TRANSMIS : le formulaire
+                    l'exige (`statut` est `required`), et le retirer purement et
+                    simplement ferait échouer TOUTE création. Un champ caché porte
+                    donc la valeur par défaut du modèle — « ordinaire » —, et rien
+                    n'est modifié côté serveur.{% endcomment %}
+                    <input type="hidden" name="statut" value="ordinaire">
+                    <div class="col-sm-4">
+                        <label>Type d'examen</label>
+                        <div class="input-group">
+                            {{ form.type }}
+                            {% if famille %}
+                            <div class="input-group-append">
+                                {% comment %}« + Nouveau type » (tâche 76, §7) : la
+                                FAMILLE du nouveau type est celle du POSTE, et elle
+                                n'est pas proposée au choix — le laboratoire ne peut
+                                donc pas créer un type d'imagerie. Le serveur la
+                                reprend du poste de son côté : l'écran ne fait que
+                                refléter une règle qu'il ne détient pas.{% endcomment %}
+                                <button type="button" class="btn btn-outline-light"
+                                        id="btnNouveauType"
+                                        title="Créer un type d'examen dans la famille de votre poste">
+                                    <i class="fa fa-plus"></i> Nouveau
+                                </button>
+                            </div>
+                            {% endif %}
+                        </div>
+                        {% if famille %}
+                        {% comment %}La famille est IMPOSÉE par le poste (tâche 73) :
+                        la liste ne contient déjà que ses catégories, et le serveur
+                        refuse un envoi forgé. Le dire évite de croire à un oubli.
+                        EN BLANC, et non `text-muted` : le panneau porte
+                        `bg-primary text-white`, où le gris du thème se lit mal.{% endcomment %}
+                        <small class="text-white d-block">
+                            Famille imposée par votre poste : <strong>{{ famille }}</strong>
+                        </small>
+                        {% else %}
+                        {% comment %}AUCUN POSTE D'EXAMENS ACTIF — et c'est le cas
+                        qui trompe : la règle « le poste impose le type » ne
+                        s'applique QUE depuis le laboratoire ou l'imagerie. Ailleurs
+                        (médecin, réception, super-utilisateur), le type n'est pas
+                        contraint. Le taire laissait croire à une protection qui
+                        n'existait pas à cet instant.{% endcomment %}
+                        <small class="text-warning d-block">
+                            <i class="fa fa-exclamation-triangle"></i>
+                            Poste actif : <strong>{{ poste_actif|default:"aucun" }}</strong>
+                            — le type n'est pas contraint. Passez au poste
+                            Laboratoire ou Imagerie pour qu'il soit imposé.
+                        </small>
+                        {% endif %}
+
+                    </div>
+                    {% comment %}CATÉGORIE D'EXAMEN (tâche 75) — troisième niveau,
+                    SOUS le type : famille -> type -> catégorie. Elle vient de la
+                    BASE (`CategorieExamen`), jamais d'une liste codée en dur, et
+                    elle est FACULTATIVE : les examens déjà enregistrés n'en ont
+                    pas, et la classification se fait progressivement.
+                    « + Nouvelle » évite de quitter la page pour en créer une.{% endcomment %}
+                    <div class="col-sm-4">
+                        <label>Catégorie</label>
+                        <div class="input-group">
+                            {{ form.categorie }}
+                            <div class="input-group-append">
+                                <button type="button" class="btn btn-outline-light"
+                                        id="btnNouvelleCategorie"
+                                        title="Créer une catégorie sans quitter cette page">
+                                    <i class="fa fa-plus"></i> Nouvelle
+                                </button>
+                            </div>
+                        </div>
+                        <small class="text-white d-block">Facultative.</small>
+                    </div>
+                    <div class="col-sm-4">
+                        <label>Prix</label>
+                        {{ form.prix }}
+
+                   </div>
+                    <div class="col-sm-4">
+                        <label>Devise</label>
+                        {{ form.devise }}
+                   </div>
+                   
+                    <div class="col-sm-4">
+                        <label>Valeur Normal</label>
+                        {{ form.val_normal }}
+
+                    </div>
+                    <div class="col-sm-4">
+                        <label>Commentaire</label>
+                        {{ form.comment }}
+
+                    </div>
+                   
+                    
+                   
+                    </div>
+                 
+
+                      
+                <hr>
+              {% comment %}   <div class="form-group row" style="display: none"> {% endcomment %}
+
+
+
+
+
+					  <div class="col-sm-2">
+                        {% comment %}
+								<label>(%) Vente</label>
+{#                                <input type="text" readonly id="pourc1" value="{{floc.cptetaxe}}"   name="pourc1" class="form-control pourc" >#}
+                                 <input type="text"  id="pourc1" value="0"    name="pourc1" class="form-control pourc" > {% endcomment %}
+
+					  </div>
+                        {% comment %} <div class="col-sm-2">
+								<label>Prix Vente USD</label>
+								<input type="text" required id="pv1" value="0"   name="pv1" class="form-control pvusd" >
+					  </div>
+                        <div class="col-sm-2">
+								<label>Prix Vente CDF</label>
+								<input type="text" required id="pv1cdf" value="0" class="form-control pvcdf" >
+								<input type="hidden" id="pv1cdf_" value="0" class="form-control pvcdf_" >
+					  </div> {% endcomment %}
+
+                </div>
+
+                {% comment %} <div class="form-group row" style="display:none">
+
+                  <div class="col-sm-2">
+								<label>Pcs.(Contient Combien d'emb3 ou emb2)</label>
+								<input type="text"   id="qte2"   name="qte2" class="form-control qte" >
+					</div>
+
+					   <div class="col-sm-2">
+								<label>Prix Achat</label>
+								<input type="text"   id="pa2"    name="pa2" class="form-control pa" >
+					  </div>
+
+					  <div class="col-sm-2">
+								<label>(%) Vente</label>
+{#                                <input type="text" readonly id="pourc2" value="{{floc.cptetaxev}}"   name="pourc2" class="form-control pourc" >#}
+                                <input type="text"  id="pourc2"     name="pourc2" class="form-control pourc" >
+
+					  </div>
+                        <div class="col-sm-2">
+								<label>Prix Vente USD</label>
+								<input type="text"    id="pv2" value="0"   name="pv2" class="form-control pvusd" >
+					  </div>
+                        <div class="col-sm-2">
+								<label>Prix Vente CDF</label>
+								<input type="text"  id="pv2cdf" value="0" class="form-control pvcdf" >
+								<input type="hidden"    id="pv2cdf_" value="0" class="form-control pvcdf_" >
+					  </div>
+
+                </div>
+
+                 <div class="form-group row" style="display:none" >
+					<div class="col-sm-2">
+								<label>Emb.3</label>
+								<select name="emballage3"   id="emballage3" class="form-control select2" >
+									<option value="" ></option>
+                                    {% for i in emballage  %}
+										<option value="{{i.emballage}}" >{{ i.designation}}</option>
+									{% endfor %}
+
+								</select>
+					</div>
+                  <div class="col-sm-2">
+								<label>Pcs.</label>
+								<input type="text"   id="qte3"  name="qte3" class="form-control qte" >
+					</div>
+
+					   <div class="col-sm-2">
+								<label>Prix Achat</label>
+								<input type="text"   id="pa3"    name="pa3" class="form-control pa" >
+					  </div>
+
+					  <div class="col-sm-2">
+								<label>(%) Vente</label>
+{#                                <input type="text" readonly id="pourc3" value="{{floc.cptechf}}"   name="pourc3" class="form-control pourc" >#}
+                                <input type="text"   id="pourc3"    name="pourc3" class="form-control pourc" >
+
+					  </div>
+                        <div class="col-sm-2">
+								<label>Prix Vente USD</label>
+								<input type="text"     id="pv3" value="0"   name="pv3" class="form-control pvusd" >
+					  </div>
+                        <div class="col-sm-2">
+								<label>Prix Vente CDF</label>
+								<input type="text"    id="pv3cdf" value="0" class="form-control pvcdf" >
+								<input type="hidden"   id="pv3cdf_" value="0" class="form-control pvcdf_" >
+					  </div>
+
+                </div>
+
+                     <hr>
+             <div class="form-group row">
+					<div class="col-sm-2">
+								<label>Qté Alerte</label>
+								<input type="text" required name="seuil"  id="seuil" class="form-control">
+					</div> {% endcomment %}
+{#					<div class="col-sm-2">#}
+{#								<label>Catégorie</label>#}
+{#								<select name="categorie" id="categorie" class="form-control select2" >#}
+{#										<option value="0" >Stock</option>#}
+{#										<option value="1" >Point Vente</option>#}
+{##}
+{##}
+{#								</select>#}
+{#					</div>#}
+{#					<div class="col-sm-2">#}
+{#								<label>N° cpte.</label>#}
+{#								<input type="text" name="numcpt" id="numcpt" class="form-control">#}
+{#					</div>#}
+
+					<div class="col-sm-4" style="margin-top:22px">
+								<button id="addpt" type="submit" class="btn btn-success px-5">Valider</button>
+								{% comment %} <button id="deletearticle" onclick="deleteitem()" type="button" class="btn btn-danger mb-5">Supprimer</button> {% endcomment %}
+					</div>
+					
+					<!-- /.input group -->
+				  </div>
+                 </form>
+                 <!-- Bouton pour ouvrir le modal -->
+    
+
+    <!-- Modal -->
+</div>
+				  <!-- /.form group -->
+    <div class="card shadow mb-4 mt-4">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-primary">Liste Patient</h6>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-responsive">
+                            <table class="table table-bordered" id="dataTable" width="100%" cellspacing="0">
+                                <thead>
+                                    <tr>
+                                        <th>Nom</th>
+                                        <th>Statut</th>
+                                        <th>Type</th>
+                                        <th>Catégorie</th>
+                                        <th>Prix</th>
+                                        <th>Devise</th>
+                                        <th>Valeur Normal</th>
+                                        <th>Commentaire</th>
+                                        <th style="width:130px">Actions</th>
+                                        
+                                        
+                                        {% comment %} <th>Pcs</th> {% endcomment %}
+                                        
+    {#									<th>PV</th>#}
+    
+                                        {% comment %} <th>Emb.2</th> {% endcomment %}
+    {#									<th>Pcs(Emb3)</th>#}
+    {#									<th>PA</th>#}
+    {#									<th>PV</th>#}
+    {##}
+    {#                                    <th>Emb.3</th>#}
+    {#									<th>Pcs</th>#}
+    {#									<th>PA</th>#}
+    {#									<th>PV</th>#}
+    
+                                        
+                                    </tr>
+                                </thead>
+                                <tfoot>
+                                    <tr>
+                                        <th>Nom</th>
+                                        <th>Statut</th>
+                                        <th>Type</th>
+                                        <th>Catégorie</th>
+                                        <th>Prix</th>
+                                        <th>Devise</th>
+                                        <th>Valeur Normal</th>
+                                        <th>Commentaire</th>
+                                        <th style="width:130px">Actions</th>
+                                        
+                                        
+                                        {% comment %} <th>Pcs</th> {% endcomment %}
+                                        
+    {#									<th>PV</th>#}
+    
+                                        {% comment %} <th>Emb.2</th> {% endcomment %}
+    {#									<th>Pcs(Emb3)</th>#}
+    {#									<th>PA</th>#}
+    {#									<th>PV</th>#}
+    {##}
+    {#                                    <th>Emb.3</th>#}
+    {#									<th>Pcs</th>#}
+    {#									<th>PA</th>#}
+    {#									<th>PV</th>#}
+    
+                                        
+                                    </tr>
+                                </tfoot>
+                                <tbody>
+                                     {% for i in liste  %}
+                                    <tr>
+                                     <td>{{ i.examen }}</td>
+                                     <td>{{ i.statut }}</td>
+                                     <td>{{ i.type|default:"—" }}</td>
+                                     <td>{{ i.categorie|default:"—" }}</td>
+                                     <td>{{ i.prix }}</td>
+                                     <td>{{ i.devise|default:"USD" }}</td>
+                                     <td>{{ i.val_normal  }}</td>
+                                     <td>{{ i.comment }}</td>
+                                     {% comment %}ACTIONS VOIR / MODIFIER (tâche 75, §9-§11).
+                                     Les données voyagent dans le bouton (`data-*`) : la
+                                     fenêtre n'a rien à demander au serveur, et la liste
+                                     vient de la page. Même motif que la Réception et les
+                                     écrans produit (`btnmodi`).{% endcomment %}
+                                     <td class="text-nowrap">
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-info btn-voir-catalogue"
+                                                data-id="{{ i.id }}" data-examen="{{ i.examen }}"
+                                                data-code="{{ i.code }}" data-type="{{ i.type|default:'' }}"
+                                                data-categorie="{{ i.categorie|default:'' }}"
+                                                data-prix="{{ i.prix }}" data-devise="{{ i.devise|default:'USD' }}"
+                                                data-val-normal="{{ i.val_normal }}"
+                                                data-comment="{{ i.comment }}" title="Voir">
+                                            <i class="fa fa-eye"></i>
+                                        </button>
+                                        <button type="button"
+                                                class="btn btn-sm btn-warning btn-modifier-catalogue"
+                                                data-id="{{ i.id }}" data-examen="{{ i.examen }}"
+                                                data-code="{{ i.code }}"
+                                                data-type-id="{{ i.type_id|default:'' }}"
+                                                data-categorie-id="{{ i.categorie_id|default:'' }}"
+                                                data-prix="{{ i.prix }}" data-devise="{{ i.devise|default:'USD' }}"
+                                                data-val-normal="{{ i.val_normal }}"
+                                                data-comment="{{ i.comment }}" title="Modifier">
+                                            <i class="fa fa-pen"></i>
+                                        </button>
+                                     </td>
+                                  </tr>
+                                    {% endfor %} 
+                                 </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+				  <!-- time Picker -->
+				  
+<div class="form-group row">
+ <div class="col-sm-12">
+
+<div class="box" style="background-color: #4b4b62;color:#ffca2c;font-weight: bold">
+					 
+					<!-- /.box-header -->
+                <div class="box-body">
+                                    <div class="table-responsive">
+                                   <!---
+                                    <table id="example1" class="table table-bordered table-striped">
+                                        <thead style="background:#9f6c44;font-weight: bold">
+                                            <tr>
+                                                <th>Nom</th>
+                                                <th>Sexe</th>
+                                                <th>Statut</th>
+                                                <th>Téléphone</th>
+                                                <th>Adresse</th>
+                                                <th>consultation</th>
+                                                {% comment %} <th>Pcs</th> {% endcomment %}
+                                                
+            {#									<th>PV</th>#}
+
+                                                {% comment %} <th>Emb.2</th> {% endcomment %}
+            {#									<th>Pcs(Emb3)</th>#}
+            {#									<th>PA</th>#}
+            {#									<th>PV</th>#}
+            {##}
+            {#                                    <th>Emb.3</th>#}
+            {#									<th>Pcs</th>#}
+            {#									<th>PA</th>#}
+            {#									<th>PV</th>#}
+
+                                                
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                        {% for i in liste  %}
+                                        <tr>
+                                            <td>{{ i.nom }}</td>
+                                            <td>{{ i.sexe }}</td>
+                                            <td>{{ i.statut }}</td>
+                                            <td>{{ i.telephone}}</td>
+                                            <td>{{ i.adresse}}</td>
+                                            <td>
+                                                <button type="button" class="btn btn-primary sng" id="{{i.id}}" data-toggle="modal" data-target="#myModal">
+                                                Signe Viteaux
+                                            </button></td>
+                                        </tr>
+                                        {% endfor %}
+                                        </tbody>
+                                        <tfoot style="background:gray">
+                                            <tr>
+                                                <th>Nom</th>
+                                                <th>Sexe</th>
+                                                <th>Statut</th>
+                                                <th>Téléphone</th>
+                                                <th>Adresse</th>
+                                                <th>consultation</th>
+            {#									<th>PV</th>#}
+
+                                            {% comment %}  <th>Emb.2</th> {% endcomment %}
+            {#									<th>Pcs(Emb3)</th>#}
+            {#									<th>PA</th>#}
+            {#									<th>PV</th>#}
+
+            {#                                    <th>Emb.3</th>#}
+            {#									<th>Pcs</th>#}
+            {#									<th>PA</th>#}
+            {#									<th>PV</th>#}
+
+                                                {% comment %} <th>Seuil</th> {% endcomment %}
+                                            </tr>
+                                        </tfoot>
+                                    </table>
+                                   
+                                   
+                                   -->
+                                    </div>
+                                </div>
+                                <!-- /.box-body -->
+                            </div>
+                                </div>
+                                <!-- /.form group -->
+                        
+                            </div>
+				<!-- /.box-body -->
+			  </div>
+			  </div>
+
+			</div>
+
+
+        </div>
+    </div>
+{% comment %}NOUVELLE CATÉGORIE (tâche 75, §5) — une petite fenêtre, et l'on ne
+quitte pas la page. Le serveur renvoie l'identifiant et le libellé ; la catégorie
+est ajoutée au sélecteur puis SÉLECTIONNÉE automatiquement, sans rechargement.{% endcomment %}
+<div class="modal fade" id="modalNouvelleCategorie" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="fa fa-plus"></i> Nouvelle catégorie d'examen</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"
+                        data-bs-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div id="catMsg" class="d-none"></div>
+                <div class="form-group mb-0">
+                    <label for="catDesignation">Libellé *</label>
+                    <input type="text" class="form-control" id="catDesignation"
+                           placeholder="ex. Thorax, Abdominal…">
+                </div>
+                {% comment %}La sous-catégorie se rattache au TYPE déjà choisi :
+                « Thorax » n'a pas le même sens en radiologie et en échographie.{% endcomment %}
+                <small class="text-muted d-block mt-2" id="catTypeRappel"></small>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal"
+                        data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-success" id="catSave">
+                    <i class="fa fa-check"></i> Créer
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% comment %}NOUVELLE CATÉGORIE DE TYPE D'EXAMEN (tâche 108, §1) — la jumelle de
+la fenêtre précédente, pour un autre niveau. Elle classe les TYPES entre eux
+(« A », « Urgences »…), là où la précédente classait les examens sous un type.
+
+AUCUN RATTACHEMENT À DEMANDER : la catégorie n'appartient à aucun type en
+particulier — c'est un rangement transverse, que plusieurs types partagent. Le
+sélecteur de la fenêtre « Nouveau type » la choisira ensuite.{% endcomment %}
+<div class="modal fade" id="modalNouvelleCategorieType" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">
+                    <i class="fa fa-plus"></i> Nouvelle catégorie de type d'examen
+                </h5>
+                <button type="button" class="close text-white" data-dismiss="modal"
+                        data-bs-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div id="catTypeMsg" class="d-none"></div>
+                <div class="form-group mb-0">
+                    <label for="catTypeDesignation">Libellé *</label>
+                    <input type="text" class="form-control" id="catTypeDesignation"
+                           maxlength="100" placeholder="ex. A, B, Urgences…">
+                    <small class="text-muted">
+                        Cette catégorie classe les TYPES d'examen. Elle
+                        <strong>n'est pas</strong> la catégorie d'un patient, ni la
+                        sous-catégorie d'un examen.
+                    </small>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal"
+                        data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-success" id="catTypeSave">
+                    <i class="fa fa-check"></i> Créer
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% comment %}NOUVEAU TYPE D'EXAMEN (tâche 76, §7-§9) — la FAMILLE est celle du
+poste, et elle n'est PAS proposée : le laboratoire ne crée pas de type
+d'imagerie. On l'AFFICHE pour que le geste soit compris, sans jamais l'offrir.
+Le reste des champs du modèle (société, utilisateur, dates) est posé par le
+serveur, comme partout — rien à demander ici.{% endcomment %}
+<div class="modal fade" id="modalNouveauType" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title"><i class="fa fa-plus"></i> Nouveau type d'examen</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"
+                        data-bs-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div id="typeMsg" class="d-none"></div>
+                <div class="form-group">
+                    <label for="typeDesignation">Libellé *</label>
+                    <input type="text" class="form-control" id="typeDesignation" maxlength="50"
+                           placeholder="ex. Radiologie, Échographie…">
+                </div>
+                <div class="form-group">
+                    <label>Famille</label>
+                    <input type="text" class="form-control" id="typeFamille"
+                           value="{{ famille }}" readonly>
+                    <small class="text-muted">
+                        Imposée par votre poste — elle n'est pas modifiable ici.
+                    </small>
+                </div>
+                {% comment %}PRIX DU TYPE (tâche 107, §1.B) — LE CHAMP N'APPARAÎT
+                QU'AU LABORATOIRE.
+
+                §1.B : « N'affiche le champ Prix du type que lorsque cela est
+                approprié au workflow de Laboratoire. Préserve la tarification
+                actuelle de l'Imagerie. » L'Imagerie facture chaque examen
+                individuel (`Examens.prix`, saisi plus bas dans ce même
+                formulaire) ; lui offrir en plus un prix de type créerait deux
+                tarifs pour le même acte, et le facteur ne saurait plus lequel
+                appliquer.
+
+                Le SERVEUR applique la même restriction (`type_examen_creer` ne
+                lit le prix que pour la famille Laboratoire) : masquer le champ
+                ne protège de rien, la règle vit côté écriture.{% endcomment %}
+                {% comment %}CATÉGORIE DU TYPE D'EXAMEN (tâche 108, §1) — TROISIÈME
+                CHAMP DE CETTE FENÊTRE, ET LE SEUL NOUVEAU.
+
+                Elle range les TYPES (« A », « B », « Urgences »…) et non les
+                examens : c'est le classement que le rapport de laboratoire
+                affiche au-dessus du nom du type (§2). La distinction avec la
+                « Catégorie » du formulaire de création d'examen — qui classe les
+                examens SOUS un type — est réelle, et les deux libellés le disent.
+
+                « + Nouvelle » crée la catégorie sans quitter la page, comme le
+                fait déjà « + Nouveau type » pour les types : aucun mécanisme
+                nouveau, le même.{% endcomment %}
+                <div class="form-group">
+                    <label for="typeCategorie">Catégorie du type d'examen</label>
+                    <div class="input-group">
+                        <select class="form-control" id="typeCategorie" data-select2="no">
+                            <option value="">— Aucune catégorie —</option>
+                            {% for c in categories_type %}
+                            <option value="{{ c.id }}">{{ c.designation }}</option>
+                            {% endfor %}
+                        </select>
+                        <div class="input-group-append">
+                            <button type="button" class="btn btn-outline-light"
+                                    id="btnNouvelleCategorieType"
+                                    title="Créer une catégorie de type sans quitter cette page">
+                                <i class="fa fa-plus"></i> Nouvelle
+                            </button>
+                        </div>
+                    </div>
+                    <small class="text-muted">
+                        Facultative. Elle classe les types entre eux, et s'imprime
+                        dans le compte rendu du laboratoire.
+                    </small>
+                </div>
+                {% if famille == 'LABORATOIRE' %}
+                <div class="form-group mb-0">
+                    <label for="typePrix">Prix du type</label>
+                    <input type="text" class="form-control" id="typePrix"
+                           placeholder="ex. 25">
+                    <small class="text-muted">
+                        Le tarif du bilan. Il ne se déduit pas des prix des examens
+                        individuels, et le total d'une demande l'additionne une
+                        seule fois par type.
+                    </small>
+                </div>
+                {% endif %}
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal"
+                        data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-success" id="typeSave">
+                    <i class="fa fa-check"></i> Créer
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% comment %}VOIR UN EXAMEN DU CATALOGUE (tâche 75, §10) — LECTURE SEULE.
+Aucun champ de saisie : consulter et modifier sont deux gestes distincts, et les
+confondre ferait craindre une modification à qui voulait seulement lire.{% endcomment %}
+<div class="modal fade" id="modalVoirExamen" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title"><i class="fa fa-eye"></i> Détail de l'examen</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"
+                        data-bs-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <table class="table table-sm table-bordered mb-0">
+                    <tbody>
+                        <tr><th style="width:40%">Nom</th><td id="voirExamenNom">—</td></tr>
+                        <tr><th>Code</th><td id="voirExamenCode">—</td></tr>
+                        <tr><th>Type</th><td id="voirExamenType">—</td></tr>
+                        <tr><th>Catégorie</th><td id="voirExamenCategorie">—</td></tr>
+                        <tr><th>Prix</th><td id="voirExamenPrix">—</td></tr>
+                        <tr><th>Devise</th><td id="voirExamenDevise">—</td></tr>
+                        <tr><th>Valeur normale</th><td id="voirExamenValNormal">—</td></tr>
+                        <tr><th>Commentaire</th><td id="voirExamenComment">—</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal"
+                        data-bs-dismiss="modal">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% comment %}MODIFIER UN EXAMEN (tâche 75, §11-§12) — les MÊMES champs que la
+création, et les listes déjà bornées par société ET par famille du poste : les
+`querysets` du formulaire sont ceux de la page. Le serveur revérifie tout de
+même — le laboratoire ne peut pas transformer un examen en imagerie.{% endcomment %}
+<div class="modal fade" id="modalModifierExamen" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-warning">
+                <h5 class="modal-title"><i class="fa fa-pen"></i> Modifier l'examen</h5>
+                <button type="button" class="close" data-dismiss="modal"
+                        data-bs-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div id="modExMsg" class="d-none"></div>
+                <input type="hidden" id="modExId">
+                <div class="form-group">
+                    <label>Code examen *</label>
+                    <input type="text" class="form-control" id="modExCode" maxlength="20">
+                    <small class="text-muted">
+                        Unique dans la base. Modifiable, sauf s'il est déjà
+                        utilisé par un autre examen.
+                    </small>
+                </div>
+                <div class="form-group">
+                    <label>Nom de l'examen *</label>
+                    <input type="text" class="form-control" id="modExNom">
+                </div>
+                <div class="form-group">
+                    <label>Type</label>
+                    <select class="form-control" id="modExType">
+                        <option value="">— Aucun —</option>
+                        {% for t in form.fields.type.queryset %}
+                        <option value="{{ t.id }}">{{ t }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Catégorie</label>
+                    <select class="form-control" id="modExCategorie">
+                        <option value="">— Aucune —</option>
+                        {% for c in form.fields.categorie.queryset %}
+                        <option value="{{ c.id }}">{{ c }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Prix</label>
+                    <input type="text" class="form-control" id="modExPrix">
+                </div>
+                <div class="form-group">
+                    <label>Devise</label>
+                    <select class="form-control" id="modExDevise">
+                        <option value="USD">USD</option>
+                        <option value="FC">FC</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Valeur normale</label>
+                    <input type="text" class="form-control" id="modExValNormal">
+                </div>
+                <div class="form-group mb-0">
+                    <label>Commentaire</label>
+                    <input type="text" class="form-control" id="modExComment">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal"
+                        data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-success" id="modExSave">
+                    <i class="fa fa-check"></i> Enregistrer
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+ {% endblock %}
+
+ {% block script %}
+
+            <script src="{% static 'assets/vendor_components/bootstrap-select/dist/js/bootstrap-select.js' %}"></script>
+            <script src="{% static 'assets/vendor_components/select2/dist/js/select2.full.js' %}"></script>
+            <script src="{% static 'assets/vendor_components/datatable/datatables.min.js' %}"></script>
+
+     <script>
+            $(document).ready(function() {
+                // Le code est rendu par `{{ form.code }}` avec son `initial`
+                // (tâche 148). Ce script ne l'écrase plus : il aurait remplacé
+                // la valeur soumise par le compteur de la vue en cas de refus,
+                // et l'utilisateur aurait perdu sa saisie.
+         {% if message %}
+            const message = "{{ message|escapejs }}";  // Utiliser escapejs pour protéger le contenu
+        {% else %}
+            const message = null;
+        {% endif %}
+        {% if error %}
+        const error = "{{ error|escapejs }}";
+         // Utiliser escapejs pour protéger le contenu
+    {% else %}
+        const error = null;
+    {% endif %}
+        // MESSAGE APRÈS SOUMISSION — une VRAIE fenêtre, et non un toast qui
+        // s'efface avant d'être lu. Le texte vient du SERVEUR (`message` /
+        // `error`) : lui seul sait si l'opération a abouti, et pourquoi elle a
+        // échoué (homonyme déjà présent, type hors du poste, formulaire
+        // incomplet…). Trois cas, jamais deux à la fois.
+        if (message) {
+            swal({
+                title: 'Opération réussie',
+                text: message,
+                type: 'success',
+                confirmButtonText: 'Fermer'
+            });
+        } else if (error) {
+            swal({
+                title: "L'opération a échoué",
+                text: error,
+                type: 'error',
+                confirmButtonText: 'Fermer'
+            });
+        }
+             $('#example1').DataTable();
+
+            })
+
+// ── VOIR / MODIFIER UN EXAMEN DU CATALOGUE (tâche 75, §9-§12) ────────────
+//
+// Gestionnaires DÉLÉGUÉS : la table est réécrite à chaque rendu, et un
+// gestionnaire posé en direct mourrait avec la ligne qu'il remplace.
+$(document).on('click', '.btn-voir-catalogue', function () {
+    var $b = $(this);
+    // Lecture seule : les valeurs sont posées par `.text()`, qui échappe.
+    $('#voirExamenNom').text($b.data('examen') || '—');
+    $('#voirExamenCode').text($b.data('code') || '—');
+    $('#voirExamenType').text($b.data('type') || '—');
+    $('#voirExamenCategorie').text($b.data('categorie') || '—');
+    $('#voirExamenPrix').text($b.data('prix') || '—');
+    $('#voirExamenDevise').text($b.data('devise') || 'USD');
+    $('#voirExamenValNormal').text($b.data('val-normal') || '—');
+    $('#voirExamenComment').text($b.data('comment') || '—');
+    $('#modalVoirExamen').modal('show');
+});
+
+$(document).on('click', '.btn-modifier-catalogue', function () {
+    var $b = $(this);
+    $('#modExId').val($b.data('id'));
+    $('#modExNom').val($b.data('examen') || '');
+    $('#modExCode').val($b.data('code') || '');
+    $('#modExType').val(String($b.data('type-id') || ''));
+    $('#modExCategorie').val(String($b.data('categorie-id') || ''));
+    $('#modExPrix').val($b.data('prix') || '');
+    $('#modExDevise').val($b.data('devise') || 'USD');
+    $('#modExValNormal').val($b.data('val-normal') || '');
+    $('#modExComment').val($b.data('comment') || '');
+    $('#modExMsg').addClass('d-none').empty();
+    $('#modalModifierExamen').modal('show');
+});
+
+$(document).on('click', '#modExSave', function () {
+    var btn = $(this);
+    var nom = $.trim($('#modExNom').val() || '');
+    if (!nom) {
+        $('#modExMsg').removeClass('d-none').empty().append(
+            $('<div class="alert alert-danger mb-0"></div>')
+                .text("Le nom de l'examen est obligatoire."));
+        return;
+    }
+    btn.prop('disabled', true);
+    $.ajax({
+        url: '{% url "centremedical:examen_modifier" %}',
+        type: 'POST',
+        data: JSON.stringify({
+            id: $('#modExId').val(),
+            code: $('#modExCode').val(),
+            examen: nom,
+            type_id: $('#modExType').val(),
+            categorie_id: $('#modExCategorie').val(),
+            prix: $('#modExPrix').val(),
+            devise: $('#modExDevise').val(),
+            val_normal: $('#modExValNormal').val(),
+            comment: $('#modExComment').val()
+        }),
+        contentType: 'application/json',
+        headers: {'X-CSRFToken': '{{ csrf_token }}'},
+        success: function (d) {
+            btn.prop('disabled', false);
+            if (d.error) {
+                // Le message du SERVEUR est repris tel quel : lui seul sait si le
+                // refus vient de la famille du poste ou d'un homonyme.
+                $('#modExMsg').removeClass('d-none').empty().append(
+                    $('<div class="alert alert-danger mb-0"></div>').text(d.error));
+                return;
+            }
+            $('#modalModifierExamen').modal('hide');
+            swal({title: 'Modifié', text: d.message || 'Examen modifié.', type: 'success'});
+            // RECHARGEMENT EN GET, EXPLICITEMENT.
+            //
+            // `location.reload()` REJOUE la dernière requête : la page de
+            // création ayant été obtenue par un POST, le navigateur renvoyait ce
+            // POST — le serveur voyait l'examen déjà créé et répondait « existe
+            // déjà » APRÈS une modification pourtant réussie. On demande donc la
+            // page par son URL, ce qui est toujours un GET.
+            setTimeout(function () {
+                window.location.href = window.location.pathname + window.location.search;
+            }, 900);
+        },
+        error: function (xhr) {
+            btn.prop('disabled', false);
+            $('#modExMsg').removeClass('d-none').empty().append(
+                $('<div class="alert alert-danger mb-0"></div>')
+                    .text((xhr.responseJSON && xhr.responseJSON.error)
+                          || "La modification a échoué."));
+        }
+    });
+});
+
+// ── NOUVEAU TYPE D'EXAMEN (tâche 76, §7-§9) ─────────────────────────────
+//
+// La FAMILLE n'est pas envoyée : le serveur la prend du POSTE ACTIF. L'envoyer
+// depuis ici laisserait croire qu'elle se choisit, et un POST forgé pourrait
+// créer un type d'imagerie depuis le laboratoire.
+$(document).on('click', '#btnNouveauType', function () {
+    $('#typeDesignation').val('');
+    // Le prix est vidé LUI AUSSI : sans cela, le tarif du type précédent
+    // resterait dans le champ et serait enregistré sur le suivant — un montant
+    // faux, et silencieux. Le champ peut ne pas exister (Imagerie).
+    $('#typePrix').val('');
+    // La catégorie revient à « Aucune » pour la même raison : un type créé
+    // après coup hériterait sinon du classement du précédent sans qu'on l'ait
+    // demandé — et cette information s'imprime sur le compte rendu.
+    $('#typeCategorie').val('');
+    $('#typeMsg').addClass('d-none').empty();
+    $('#modalNouveauType').modal('show');
+});
+
+$(document).on('click', '#typeSave', function () {
+    var btn = $(this);
+    var designation = $.trim($('#typeDesignation').val() || '');
+    if (!designation) {
+        $('#typeMsg').removeClass('d-none').empty().append(
+            $('<div class="alert alert-danger mb-0"></div>')
+                .text('Le libellé est obligatoire.'));
+        return;
+    }
+    // LE PRIX ACCOMPAGNE LE TYPE QUAND LE CHAMP EXISTE (tâche 107, §1.B). On
+    // envoie la chaîne BRUTE, virgule comprise : c'est le serveur qui la
+    // convertit, avec la même règle que partout ailleurs — deux conversions
+    // écrites séparément accepteraient des valeurs différentes.
+    var donnees = {designation: designation};
+    if ($('#typePrix').length) { donnees.prix = $.trim($('#typePrix').val() || ''); }
+    // LA CATÉGORIE VOYAGE AVEC LE TYPE (tâche 108, §1). « Aucune catégorie » a
+    // pour valeur la chaîne vide : on ne l'envoie donc PAS, ce qui laisse au
+    // serveur le soin de ne rien changer plutôt que d'effacer une catégorie
+    // existante — la modifier en choisissant « aucune » reste possible depuis le
+    // formulaire d'examen, pas depuis cette fenêtre de création.
+    var categorieType = $.trim($('#typeCategorie').val() || '');
+    if (categorieType) { donnees.categorie_type_id = categorieType; }
+    btn.prop('disabled', true);
+    $.ajax({
+        url: '{% url "centremedical:type_examen_creer" %}',
+        type: 'POST',
+        data: JSON.stringify(donnees),
+        contentType: 'application/json',
+        headers: {'X-CSRFToken': '{{ csrf_token }}'},
+        success: function (d) {
+            btn.prop('disabled', false);
+            if (d.error) {
+                $('#typeMsg').removeClass('d-none').empty().append(
+                    $('<div class="alert alert-danger mb-0"></div>').text(d.error));
+                return;
+            }
+            // Le nouveau type rejoint le sélecteur et y est SÉLECTIONNÉ — sans
+            // quitter la page, et SANS perdre ce qui était déjà saisi dans le
+            // formulaire (les autres champs ne sont pas touchés).
+            var $sel = $('#id_type');
+            // Select2 ignore une option ajoutée après coup : on le détruit, on
+            // ajoute, on le reconstruit par l'initialiseur GLOBAL du projet.
+            if ($sel.data('select2')) { $sel.select2('destroy'); }
+            $sel.append($('<option></option>').attr('value', d.id).text(d.designation));
+            $sel.val(String(d.id));
+            if (typeof window.initSelect2 === 'function') { window.initSelect2('#id_type'); }
+            $('#modalNouveauType').modal('hide');
+            // Le message du SERVEUR dit si le type a été créé ou s'il existait
+            // déjà — annoncer « créé » dans les deux cas ferait croire à une
+            // création qui n'a pas eu lieu.
+            swal({title: d.existant ? 'Déjà existant' : "Type d'examen créé",
+                  text: d.message || designation, type: d.existant ? 'info' : 'success'});
+        },
+        error: function (xhr) {
+            btn.prop('disabled', false);
+            $('#typeMsg').removeClass('d-none').empty().append(
+                $('<div class="alert alert-danger mb-0"></div>')
+                    .text((xhr.responseJSON && xhr.responseJSON.error)
+                          || "Le type n'a pas pu être créé."));
+        }
+    });
+});
+
+// ── NOUVELLE CATÉGORIE DE TYPE D'EXAMEN (tâche 108, §1) ─────────────────
+//
+// LE MÊME GESTE QUE « + Nouveau type », POUR LE NIVEAU AU-DESSUS : le libellé
+// part, le serveur crée, l'identifiant revient, l'option est ajoutée au
+// sélecteur et SÉLECTIONNÉE — sans quitter la page.
+//
+// LA FAMILLE N'EST PAS ENVOYÉE : le serveur la prend du POSTE ACTIF, comme pour
+// les types. L'envoyer laisserait croire qu'elle se choisit, et un envoi forgé
+// pourrait créer une catégorie d'imagerie depuis le laboratoire.
+$(document).on('click', '#btnNouvelleCategorieType', function () {
+    $('#catTypeDesignation').val('');
+    $('#catTypeMsg').addClass('d-none').empty();
+    $('#modalNouvelleCategorieType').modal('show');
+});
+
+$(document).on('click', '#catTypeSave', function () {
+    var btn = $(this);
+    var designation = $.trim($('#catTypeDesignation').val() || '');
+    if (!designation) {
+        $('#catTypeMsg').removeClass('d-none').empty().append(
+            $('<div class="alert alert-danger mb-0"></div>')
+                .text('Le libellé est obligatoire.'));
+        return;
+    }
+    btn.prop('disabled', true);
+    $.ajax({
+        url: '{% url "centremedical:categorie_type_examen_creer" %}',
+        type: 'POST',
+        data: JSON.stringify({designation: designation}),
+        contentType: 'application/json',
+        headers: {'X-CSRFToken': '{{ csrf_token }}'},
+        success: function (d) {
+            btn.prop('disabled', false);
+            if (d.error) {
+                $('#catTypeMsg').removeClass('d-none').empty().append(
+                    $('<div class="alert alert-danger mb-0"></div>').text(d.error));
+                return;
+            }
+            // La nouvelle catégorie rejoint le sélecteur de la fenêtre « Nouveau
+            // type » et y est SÉLECTIONNÉE : c'est ce que l'utilisateur venait
+            // chercher, et il n'a plus qu'à valider le type.
+            var $sel = $('#typeCategorie');
+            $sel.append($('<option></option>').attr('value', d.id).text(d.designation));
+            $sel.val(String(d.id));
+            $('#modalNouvelleCategorieType').modal('hide');
+            swal({title: d.existant ? 'Déjà existante' : 'Catégorie créée',
+                  text: d.message || designation,
+                  type: d.existant ? 'info' : 'success'});
+        },
+        error: function (xhr) {
+            btn.prop('disabled', false);
+            $('#catTypeMsg').removeClass('d-none').empty().append(
+                $('<div class="alert alert-danger mb-0"></div>')
+                    .text((xhr.responseJSON && xhr.responseJSON.error)
+                          || "La catégorie n'a pas pu être créée."));
+        }
+    });
+});
+
+// ── NOUVELLE CATÉGORIE D'EXAMEN (tâche 75, §5) ──────────────────────────
+//
+// Gestionnaires DÉLÉGUÉS au document : la page recharge le formulaire après un
+// enregistrement réussi, et un gestionnaire posé en direct disparaîtrait avec
+// lui. La catégorie est créée en base par le serveur, puis posée dans le
+// sélecteur et SÉLECTIONNÉE — l'utilisateur ne quitte jamais la page.
+$(document).on('click', '#btnNouvelleCategorie', function () {
+    var $type = $('#id_type');
+    var libelle = $type.find('option:selected').text().trim();
+    // Une catégorie se rattache au TYPE déjà choisi : on le rappelle, et l'on
+    // prévient quand il n'y en a pas — la catégorie serait alors sans type.
+    $('#catTypeRappel').text(libelle && $type.val()
+        ? 'Sera rattachée au type : ' + libelle
+        : "Aucun type sélectionné : la catégorie sera créée sans type.");
+    $('#catDesignation').val('');
+    $('#catMsg').addClass('d-none').empty();
+    $('#modalNouvelleCategorie').modal('show');
+});
+
+$(document).on('click', '#catSave', function () {
+    var btn = $(this);
+    var designation = $.trim($('#catDesignation').val() || '');
+    if (!designation) {
+        $('#catMsg').removeClass('d-none').empty().append(
+            $('<div class="alert alert-danger mb-0"></div>')
+                .text('Le libellé est obligatoire.'));
+        return;
+    }
+    btn.prop('disabled', true);
+    $.ajax({
+        url: '{% url "centremedical:categorie_examen_creer" %}',
+        type: 'POST',
+        data: JSON.stringify({designation: designation, type_id: $('#id_type').val()}),
+        contentType: 'application/json',
+        headers: {'X-CSRFToken': '{{ csrf_token }}'},
+        success: function (d) {
+            btn.prop('disabled', false);
+            if (d.error) {
+                $('#catMsg').removeClass('d-none').empty().append(
+                    $('<div class="alert alert-danger mb-0"></div>').text(d.error));
+                return;
+            }
+            var $sel = $('#id_categorie');
+            // Select2 a pu transformer ce <select> : on le DÉTRUIT avant de
+            // toucher aux options (il ignore une option ajoutée après coup), puis
+            // on le reconstruit par l'initialiseur GLOBAL du projet — jamais en
+            // appelant `.select2()` directement.
+            if ($sel.data('select2')) { $sel.select2('destroy'); }
+            $sel.append($('<option></option>').attr('value', d.id).text(d.designation));
+            $sel.val(String(d.id));
+            if (typeof window.initSelect2 === 'function') { window.initSelect2('#id_categorie'); }
+            $('#modalNouvelleCategorie').modal('hide');
+            // Le message du SERVEUR dit si la catégorie a été créée ou si elle
+            // existait déjà — annoncer « créée » dans les deux cas ferait croire
+            // à une création qui n'a pas eu lieu.
+            swal({title: d.existant ? 'Déjà existante' : 'Catégorie créée',
+                  text: d.message || designation, type: d.existant ? 'info' : 'success'});
+        },
+        error: function (xhr) {
+            btn.prop('disabled', false);
+            $('#catMsg').removeClass('d-none').empty().append(
+                $('<div class="alert alert-danger mb-0"></div>')
+                    .text((xhr.responseJSON && xhr.responseJSON.error)
+                          || "La catégorie n'a pas pu être créée."));
+        }
+    });
+});
+
+
+function convert(){
+    
+    
+}
+convert()
+ </script>
+
+ {% endblock %}

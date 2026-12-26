@@ -1,0 +1,383 @@
+{% extends 'main.html' %}
+{% load static %}
+
+{% block style %}
+{{ block.super }}
+{% comment %}TÂCHE 140 — `block.super` conserve le CSS Select2 du parent.{% endcomment %}
+<style>
+    .mp-carte { border-left: 4px solid #4e73df; }
+    #motifsTable td, #motifsTable th { vertical-align: middle; }
+    #motifsTable thead th { white-space: nowrap; }
+</style>
+{% endblock %}
+
+{% block title %}
+    <h3><i class="fas fa-list text-primary"></i> Création des motifs</h3>
+    <ol class="breadcrumb" style="background: transparent">
+        <li class="breadcrumb-item"><a href="{% url 'gestionstock:home' %}"><i class="fa fa-dashboard"></i> Tableau de bord</a></li>
+        <li class="breadcrumb-item active">Triage</li>
+        <li class="breadcrumb-item active">Création des motifs</li>
+    </ol>
+{% endblock %}
+
+{% block content %}
+<div class="col-12">
+
+    {% comment %}TÂCHE 140 — UN SEUL ONGLET : les écrans « Enregistrement
+    malade » et « Liste des patients » existent déjà dans leurs modules et ne
+    doivent pas être répétés ici. L'onglet est réservé au TRIAGE.{% endcomment %}
+    <ul class="nav nav-tabs mb-3">
+        <li class="nav-item">
+            <a class="nav-link active" href="{% url 'centremedical:motifs_passage_creer' %}">
+                <i class="fas fa-fw fa-list"></i> Création des motifs
+            </a>
+        </li>
+    </ul>
+
+    {% comment %}================ FORMULAIRE ================{% endcomment %}
+    <div class="card shadow mb-4 mp-carte" id="motifForm">
+        <div class="card-header py-2">
+            <h6 class="m-0 font-weight-bold text-primary" id="motifFormTitre">
+                <i class="fas fa-plus-circle"></i> Nouveau motif
+            </h6>
+        </div>
+        <div class="card-body">
+            {% csrf_token %}
+            <input type="hidden" id="motifId" value="">
+
+            <div class="form-row">
+                <div class="col-12 col-md-6 mb-3">
+                    <label class="small mb-1" for="motifDesignation">Libellé du motif <span class="text-danger">*</span></label>
+                    <input type="text" id="motifDesignation" class="form-control"
+                           maxlength="150" required
+                           placeholder="Ex. : Consultation initiale, Contrôle médical…">
+                </div>
+                <div class="col-12 col-md-3 mb-3">
+                    <label class="small mb-1" for="motifCode">Code (généré si vide)</label>
+                    <input type="text" id="motifCode" class="form-control"
+                           maxlength="50"
+                           placeholder="Laissez vide pour générer depuis le libellé">
+                </div>
+                <div class="col-12 col-md-3 mb-3">
+                    <label class="small mb-1" for="motifOrdre">Ordre d'affichage</label>
+                    <input type="number" id="motifOrdre" class="form-control"
+                           min="0" step="1" value="0">
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="col-12 col-md-8 mb-3">
+                    <label class="small mb-1" for="motifServices">
+                        Services concernés <span class="text-danger">*</span>
+                    </label>
+                    <select id="motifServices" class="form-control select2"
+                            multiple="multiple" required>
+                        {% for s in services %}
+                        <option value="{{ s.id }}">{{ s.designation|default:s.code }}</option>
+                        {% endfor %}
+                    </select>
+                    <small class="text-muted">
+                        Un ou plusieurs services. Le motif ne sera proposé que
+                        dans ces services.
+                    </small>
+                </div>
+                <div class="col-12 col-md-4 mb-3 d-flex align-items-end">
+                    <div class="custom-control custom-checkbox mb-2">
+                        <input type="checkbox" class="custom-control-input"
+                               id="motifActif" checked>
+                        <label class="custom-control-label" for="motifActif">
+                            Motif actif (proposé immédiatement dans les formulaires)
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-row">
+                <div class="col-12 mb-2">
+                    <label class="small mb-1" for="motifDescription">Description (facultatif)</label>
+                    <textarea id="motifDescription" class="form-control" rows="2"
+                              maxlength="5000"></textarea>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center">
+                <button type="button" id="motifEnregistrer" class="btn btn-success mr-2 mb-2">
+                    <i class="fas fa-check"></i> Enregistrer
+                </button>
+                <button type="button" id="motifAnnuler" class="btn btn-outline-secondary mb-2">
+                    <i class="fas fa-undo"></i> Annuler / Nouveau
+                </button>
+            </div>
+        </div>
+    </div>
+
+    {% comment %}================ LISTE ================{% endcomment %}
+    <div class="card shadow mb-4">
+        <div class="card-header py-2 d-flex justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">
+                <i class="fas fa-table"></i> Motifs enregistrés
+            </h6>
+            <button type="button" id="motifsRafraichir"
+                    class="btn btn-sm btn-outline-secondary">
+                <i class="fas fa-sync"></i> Rafraîchir
+            </button>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table id="motifsTable" class="table table-bordered table-striped table-hover"
+                       style="width:100%">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Libellé</th>
+                            <th>Code</th>
+                            <th>Services</th>
+                            <th>Ordre</th>
+                            <th>Actif</th>
+                            <th>Créé le</th>
+                            <th>Créé par</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal « Voir » -->
+<div class="modal fade" id="motifModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Détail du motif</h5>
+                <button type="button" class="close" data-dismiss="modal">
+                    <span>&times;</span>
+                </button>
+            </div>
+            <div class="modal-body" id="motifDetailCorps"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal de retour des actions : succès, erreur ou avertissement -->
+<div class="modal fade" id="motifFeedbackModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <div class="modal-header" id="motifFeedbackEntete">
+                <h5 class="modal-title" id="motifFeedbackTitre">Information</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Fermer">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body" id="motifFeedbackTexte"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Fermer</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+$(function () {
+    if (typeof initSelect2 === 'function') { initSelect2('#motifForm'); }
+
+    var URL_LISTE = "{% url 'centremedical:motifs_passage_liste' %}";
+    var URL_ENREGISTRER = "{% url 'centremedical:motif_passage_enregistrer' %}";
+    var URL_DETAIL = "{% url 'centremedical:motif_passage_detail' 0 %}";
+    var motifTable = null;
+
+    function csrf() {
+        return $('input[name="csrfmiddlewaretoken"]').first().val() || '';
+    }
+    // TÂCHE 140 — TOUS LES RETOURS D'ACTION PASSENT PAR UN MODAL.
+    // Un message sous les boutons se perd dans le formulaire ; le modal est
+    // centré, coloré selon le résultat, et se ferme explicitement.
+    function message(type, texte) {
+        if (!texte) { return; }
+        var classe = type === 'success' ? 'bg-success text-white'
+                   : type === 'danger' ? 'bg-danger text-white'
+                   : 'bg-warning';
+        var titre = type === 'success' ? 'Succès'
+                  : type === 'danger' ? 'Erreur' : 'Attention';
+        var $modal = $('#motifFeedbackModal');
+        if ($modal.length && $.fn.modal) {
+            $('#motifFeedbackTitre').text(titre);
+            $('#motifFeedbackTexte').text(texte);
+            $('#motifFeedbackEntete')
+                .removeClass('bg-success bg-danger bg-warning text-white')
+                .addClass(classe);
+            $modal.modal('show');
+            return;
+        }
+        // Repli visible si le composant modal n'est pas chargé.
+        alert(titre + '\n\n' + texte);
+    }
+
+    // ---- DataTable -------------------------------------------------------
+    motifTable = $('#motifsTable').DataTable({
+        serverSide: true,
+        processing: true,
+        autoWidth: true,
+        ajax: {
+            url: URL_LISTE,
+            data: function (d) {
+                d.q = (d.search && d.search.value) ? d.search.value : '';
+            }
+        },
+        columns: [
+            {data: 'designation'},
+            {data: 'code', defaultContent: '—',
+             render: function (d) { return d || '—'; }},
+            {data: 'services_libelle', orderable: false},
+            {data: 'ordre', className: 'text-right'},
+            {data: 'actif', render: function (d) {
+                return d
+                    ? '<span class="badge badge-success">Actif</span>'
+                    : '<span class="badge badge-secondary">Inactif</span>';
+            }},
+            {data: 'created_at'},
+            {data: 'created_by', orderable: false},
+            {data: 'id', orderable: false, render: function (id) {
+                return '<button type="button" class="btn btn-sm btn-outline-secondary mr-1 motifVoir"'
+                     + ' data-id="' + id + '"><i class="fa fa-eye"></i> Voir</button>'
+                     + '<button type="button" class="btn btn-sm btn-outline-primary motifModifier"'
+                     + ' data-id="' + id + '"><i class="fa fa-edit"></i> Modifier</button>';
+            }}
+        ],
+        // Le serveur trie déjà par date décroissante par défaut.
+        order: [[5, 'desc']],
+        pageLength: 25,
+        lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
+        searchDelay: 300,
+        language: {url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/fr-FR.json'}
+    });
+
+    $('#motifsRafraichir').on('click', function () {
+        motifTable.ajax.reload(null, false);
+    });
+
+    // ---- Formulaire ------------------------------------------------------
+    function reinitialiser() {
+        $('#motifId').val('');
+        $('#motifDesignation').val('');
+        $('#motifCode').val('');
+        $('#motifDescription').val('');
+        $('#motifOrdre').val(0);
+        $('#motifActif').prop('checked', true);
+        $('#motifServices').val([]).trigger('change');
+        $('#motifFormTitre').html('<i class="fas fa-plus-circle"></i> Nouveau motif');
+    }
+
+    $('#motifAnnuler').on('click', function () {
+        reinitialiser();
+        $('#motifDesignation').focus();
+    });
+
+    function charge() {
+        return {
+            motif_id: $('#motifId').val() || null,
+            designation: $('#motifDesignation').val(),
+            code: $('#motifCode').val(),
+            description: $('#motifDescription').val(),
+            ordre: $('#motifOrdre').val(),
+            actif: $('#motifActif').is(':checked'),
+            services: $('#motifServices').val() || []
+        };
+    }
+
+    $('#motifEnregistrer').on('click', function () {
+        var chargeUtile = charge();
+        if (!$.trim(chargeUtile.designation)) {
+            message('danger', 'Le libellé du motif est obligatoire.');
+            $('#motifDesignation').focus();
+            return;
+        }
+        if (!chargeUtile.services.length) {
+            message('danger', 'Sélectionnez au moins un service.');
+            $('#motifServices').select2('open');
+            return;
+        }
+        var $btn = $(this).prop('disabled', true)
+            .html('<i class="fas fa-spinner fa-spin"></i> Enregistrement…');
+        $.ajax({
+            url: URL_ENREGISTRER,
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify(chargeUtile),
+            headers: {'X-CSRFToken': csrf()}
+        }).done(function (d) {
+            message('success', d.message || 'Motif enregistré.');
+            reinitialiser();
+            motifTable.ajax.reload(null, false);
+        }).fail(function (xhr) {
+            var d = xhr.responseJSON || {};
+            message('danger', d.error || "L'enregistrement a échoué.");
+        }).always(function () {
+            $btn.prop('disabled', false).html('<i class="fas fa-check"></i> Enregistrer');
+        });
+    });
+
+    // ---- Voir / Modifier --------------------------------------------------
+    function detail(id, apres) {
+        $.getJSON(URL_DETAIL.replace('/0', '/' + id)).done(function (d) {
+            if (d.ok && d.motif) { apres(d.motif); }
+            else { message('danger', d.error || 'Motif introuvable.'); }
+        }).fail(function (xhr) {
+            var d = xhr.responseJSON || {};
+            message('danger', d.error || 'Motif introuvable.');
+        });
+    }
+
+    $(document).on('click', '.motifVoir', function () {
+        var id = $(this).data('id');
+        detail(id, function (motif) {
+            var $corps = $('#motifDetailCorps').empty();
+            var lignes = [
+                ['Libellé', motif.designation],
+                ['Code', motif.code || '—'],
+                ['Services', motif.services_libelle || '—'],
+                ['Ordre', motif.ordre],
+                ['Actif', motif.actif ? 'Oui' : 'Non'],
+                ['Description', motif.description || '—'],
+                ['Créé le', motif.created_at],
+                ['Créé par', motif.created_by],
+                ['Modifié le', motif.updated_at]
+            ];
+            var $table = $('<table>').addClass('table table-sm table-bordered mb-0');
+            lignes.forEach(function (ligne) {
+                $table.append($('<tr>').append(
+                    $('<th>').addClass('w-25').text(ligne[0]),
+                    $('<td>').text(ligne[1] === undefined || ligne[1] === null
+                                    ? '—' : ligne[1])
+                ));
+            });
+            $corps.append($table);
+            $('#motifModal').modal('show');
+        });
+    });
+
+    $(document).on('click', '.motifModifier', function () {
+        var id = $(this).data('id');
+        detail(id, function (motif) {
+            $('#motifId').val(motif.id);
+            $('#motifDesignation').val(motif.designation || '');
+            $('#motifCode').val(motif.code || '');
+            $('#motifDescription').val(motif.description || '');
+            $('#motifOrdre').val(motif.ordre || 0);
+            $('#motifActif').prop('checked', !!motif.actif);
+            $('#motifServices').val(motif.services_ids || []).trigger('change');
+            $('#motifFormTitre').html('<i class="fas fa-edit"></i> Modifier le motif');
+            document.getElementById('motifForm')
+                .scrollIntoView({behavior: 'smooth', block: 'start'});
+            $('#motifDesignation').focus({preventScroll: true});
+        });
+    });
+});
+</script>
+{% endblock %}

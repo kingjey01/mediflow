@@ -1,0 +1,211 @@
+{% extends 'public/base_public.html' %}
+{% load static %}
+
+{% block page_title %}Réserver une Consultation - Centre Médical{% endblock %}
+{% block body_class %}appointment-page{% endblock %}
+{% block nav_appointment %}active{% endblock %}
+
+{% block content %}
+<!-- Page Title -->
+<div class="page-title">
+  <div class="heading">
+    <div class="container">
+      <div class="row d-flex justify-content-center text-center">
+        <div class="col-lg-8">
+          <h1 class="heading-title">Réserver une Consultation</h1>
+          <p class="mb-0">
+            Prenez rendez-vous avec nos professionnels de santé en quelques clics. 
+            Remplissez le formulaire ci-dessous et nous vous contacterons pour confirmer votre rendez-vous.
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+  <nav class="breadcrumbs">
+    <div class="container">
+      <ol>
+        <li><a href="{% url 'centremedical:reservation_home' %}">Tableau de bord</a></li>
+        <li class="current">Réservation</li>
+      </ol>
+    </div>
+  </nav>
+</div>
+
+<!-- Appointment Section -->
+<section id="appointmnet" class="appointmnet section">
+  <div class="container" data-aos="fade-up" data-aos-delay="100">
+    <div class="row">
+      <div class="col-lg-8 mx-auto">
+        <div class="booking-wrapper">
+          <div class="booking-header text-center" data-aos="fade-up" data-aos-delay="200">
+            <h2>Planifiez Votre Rendez-vous</h2>
+            <p>Réservez votre consultation médicale en quelques étapes simples. Nos professionnels de santé 
+              sont prêts à vous fournir les meilleurs soins possibles.</p>
+          </div>
+
+          <div class="booking-steps" data-aos="fade-up" data-aos-delay="300">
+            <div class="step">
+              <div class="step-icon">
+                <i class="bi bi-calendar-check"></i>
+              </div>
+              <div class="step-content">
+                <h4>Choisir la Spécialité</h4>
+                <p>Sélectionnez le service médical dont vous avez besoin</p>
+              </div>
+            </div>
+            <div class="step">
+              <div class="step-icon">
+                <i class="bi bi-clock"></i>
+              </div>
+              <div class="step-content">
+                <h4>Choisir la Date</h4>
+                <p>Sélectionnez votre date préférée</p>
+              </div>
+            </div>
+            <div class="step">
+              <div class="step-icon">
+                <i class="bi bi-person-check"></i>
+              </div>
+              <div class="step-content">
+                <h4>Confirmer</h4>
+                <p>Fournissez vos informations et confirmez</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="appointment-form" data-aos="fade-up" data-aos-delay="400">
+            {% if messages %}
+              {% for message in messages %}
+                <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+                  {{ message }}
+                  <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+              {% endfor %}
+            {% endif %}
+
+            <form method="post" id="reservationForm">
+              {% csrf_token %}
+              <div class="row gy-4">
+                <div class="col-md-6">
+                  <input type="text" name="nom" class="form-control" placeholder="Nom complet *" required value="{{ form_data.nom|default:'' }}">
+                </div>
+                <div class="col-md-6">
+                  <input type="tel" name="telephone" class="form-control" placeholder="Numéro de téléphone *" required value="{{ form_data.telephone|default:'' }}">
+                </div>
+                <div class="col-md-6">
+                  <select name="sirccussal" class="form-select" required>
+                    <option value="">Sélectionner un hôpital *</option>
+                    {% for hospital in hospitals %}
+                      <option value="{{ hospital.id }}" {% if form_data.sirccussal == hospital.id|stringformat:'s' %}selected{% endif %}>
+                        {{ hospital.designation }}
+                      </option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="col-md-6">
+                  <input type="email" name="email" class="form-control" placeholder="Adresse email (optionnel)" value="{{ form_data.email|default:'' }}">
+                </div>
+                <div class="col-md-6">
+                  <select name="sexe" class="form-select" required>
+                    <option value="">Sexe *</option>
+                    <option value="M" {% if form_data.sexe == 'M' %}selected{% endif %}>Masculin</option>
+                    <option value="F" {% if form_data.sexe == 'F' %}selected{% endif %}>Féminin</option>
+                  </select>
+                </div>
+                <div class="col-md-6">
+                  <input type="text" name="date_nais" class="form-control" placeholder="Date de naissance (JJ/MM/AAAA)" value="{{ form_data.date_nais|default:'' }}">
+                </div>
+                <div class="col-md-6">
+                  <select name="etat_civil" class="form-select">
+                    <option value="">État civil (optionnel)</option>
+                    <option value="C" {% if form_data.etat_civil == 'C' %}selected{% endif %}>Célibataire</option>
+                    <option value="M" {% if form_data.etat_civil == 'M' %}selected{% endif %}>Marié(e)</option>
+                  </select>
+                </div>
+                <div class="col-md-12">
+                  <input type="text" name="adresse" class="form-control" placeholder="Adresse complète" value="{{ form_data.adresse|default:'' }}">
+                </div>
+                <div class="col-md-6" >
+                  <select name="specialite" class="form-select" required>
+                    <option value="">Sélectionner une spécialité *</option>
+                    <option value="MEDICAL" {% if form_data.specialite == 'MEDICAL' %}selected{% endif %}>Consultation Générale</option>
+                    <option value="HOPITAL" {% if form_data.specialite == 'HOPITAL' %}selected{% endif %}>Spécialiste Hospitalier</option>
+                  </select>
+                </div>
+                <div class="col-md-6">
+                  <input type="date" name="date_souhaitee" class="form-control" required min="{{ today }}" value="{{ form_data.date_souhaitee|default:'' }}">
+                </div>
+                <div class="col-12">
+                  <textarea name="motif" class="form-control" rows="4" placeholder="Motif de consultation / Symptômes *" required>{{ form_data.motif|default:'' }}</textarea>
+                </div>
+                <div class="col-12">
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="acceptTerms" required>
+                    <label class="form-check-label" for="acceptTerms">
+                      J'accepte que mes données soient utilisées pour traiter ma demande de consultation *
+                    </label>
+                  </div>
+                </div>
+                <div class="col-12">
+                  <div class="loading" style="display: none;">Envoi en cours...</div>
+                  <div class="error-message" style="display: none;"></div>
+                  <button type="submit" class="btn btn-primary">Réserver Maintenant</button>
+                </div>
+              </div>
+            </form>
+          </div>
+
+          <div class="emergency-info" data-aos="fade-up" data-aos-delay="500">
+            <p><i class="bi bi-exclamation-triangle"></i> Pour les urgences médicales, veuillez appeler le <strong>+243 XX XXX XXXX</strong> ou vous rendre directement aux urgences.</p>
+          </div>
+
+          <div class="info-box mt-4" data-aos="fade-up" data-aos-delay="600">
+            <h5><i class="bi bi-info-circle"></i> Informations Importantes</h5>
+            <ul>
+              <li>Votre réservation sera confirmée par notre équipe dans les 24 heures</li>
+              <li>Vous recevrez un SMS/Email de confirmation avec les détails de votre rendez-vous</li>
+              <li>Veuillez arriver 15 minutes avant l'heure de votre rendez-vous</li>
+              <li>Apportez votre carte d'identité et vos documents médicaux pertinents</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.info-box {
+  background: #f8f9fa;
+  border-left: 4px solid #007bff;
+  padding: 20px;
+  border-radius: 5px;
+}
+.info-box h5 {
+  color: #007bff;
+  margin-bottom: 15px;
+}
+.info-box ul {
+  margin: 0;
+  padding-left: 20px;
+}
+.info-box li {
+  margin-bottom: 8px;
+  color: #666;
+}
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById('reservationForm').addEventListener('submit', function(e) {
+  const loading = document.querySelector('.loading');
+  const errorMessage = document.querySelector('.error-message');
+  
+  loading.style.display = 'block';
+  errorMessage.style.display = 'none';
+});
+</script>
+{% endblock %}
