@@ -918,7 +918,7 @@ def facturation_carte_pdf(request, code):
     meta = ParagraphStyle('CarteMeta', parent=base['Normal'], fontName='Helvetica', fontSize=8, leading=11)
     petit = ParagraphStyle('CartePetit', parent=base['Normal'], fontName='Helvetica', fontSize=7, leading=9)
     petit_b = ParagraphStyle('CartePetitB', parent=petit, fontName='Helvetica-Bold')
-    paysage = len(data['columns']) >= 8
+    paysage = len(data['columns']) >= 7
     pagesize = landscape(A4) if paysage else A4
     largeur = pagesize[0] - 2.2 * cm
     succ = getattr(request.user, 'surcu', None)
@@ -1016,4 +1016,25 @@ def facture_consultation_recap(request, consultation_id):
     return render(request, 'facture_consultation_recap.html', {
         'consultation': consultation, 'recap': recap,
         'succursale': succ, 'societe': getattr(succ, 'societe', None),
+    })
+
+
+@login_required
+def paiement_recu(request, paiement_id):
+    """Reçu individuel d'un encaissement, sans les autres paiements."""
+    if not _peut_facturer(request):
+        raise PermissionDenied("Reçu réservé au poste FACTURATION.")
+    paiement = (Paiement.objects.select_related(
+        'facture', 'facture__patient', 'facture__passage', 'facture__service',
+        'caissier', 'confirme_par', 'caisse')
+        .filter(pk=paiement_id).first())
+    if paiement is None:
+        return HttpResponse('Paiement introuvable.', status=404)
+    if not _scope_factures(request.user).filter(pk=paiement.facture_id).exists():
+        raise PermissionDenied('Paiement hors de votre périmètre.')
+    succ = getattr(request.user, 'surcu', None)
+    societe = getattr(succ, 'societe', None)
+    return render(request, 'paiement_recu.html', {
+        'paiement': paiement, 'facture': paiement.facture,
+        'succursale': succ, 'societe': societe,
     })

@@ -10,7 +10,7 @@ from django.db import transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
 
-from .models import (Caisse, CorrectionFacture, Facture, LigneFacture, Paiement, Passage,
+from .models import (AffectationPaiement, Caisse, CorrectionFacture, Facture, LigneFacture, Paiement, Passage,
                      ParametreFacturationSociete, PrestationFacturable,
                      PriseEnCharge, RegleTarifaire, ServiceSoin,
                      ExamEffectuez)
@@ -177,6 +177,61 @@ def creer_facture_venue(passage, user=None, lignes_extra=None, etape='RECEPTION'
     return facture
 
 
+
+
+def ligne_est_soldee(ligne):
+    """Une ligne est soldée si son montant USD ou CDF est intégralement couvert
+    par des affectations de paiements confirmés (ou si son montant est nul)."""
+    if ligne is None:
+        return True
+    montant_usd = float(ligne.montant_usd or 0)
+    montant_cdf = float(ligne.montant_cdf or 0)
+    if montant_usd <= 0.001 and montant_cdf <= 0.001:
+        return True
+    agg = ligne.affectations_paiement.filter(
+        paiement__statut='CONFIRME').aggregate(usd=Sum('montant_usd'), cdf=Sum('montant_cdf'))
+    paye_usd = float(agg['usd'] or 0)
+    paye_cdf = float(agg['cdf'] or 0)
+    if montant_usd > 0.001:
+        return paye_usd >= montant_usd - 0.001
+    return paye_cdf >= montant_cdf - 0.001
+
+
+def _allouer_paiement(facture, paiement):
+    """Alloue un paiement confirmé aux lignes de la facture, dans l'ordre.
+
+    L'allocation est idempotente : si des affectations existent déjà pour ce
+    paiement, rien n'est recréé.
+    """
+    if paiement is None or paiement.statut != 'CONFIRME':
+        return []
+    if AffectationPaiement.objects.filter(paiement=paiement).exists():
+        return list(AffectationPaiement.objects.filter(paiement=paiement))
+    reste_usd = float(paiement.montant_usd or 0)
+    reste_cdf = float(paiement.montant_cdf or 0)
+    creees = []
+    for ligne in facture.lignes.all().order_by('id'):
+        if reste_usd <= 0.001 and reste_cdf <= 0.001:
+            break
+        m_usd = float(ligne.montant_usd or 0)
+        m_cdf = float(ligne.montant_cdf or 0)
+        if m_usd <= 0.001 and m_cdf <= 0.001:
+            continue
+        deja = ligne.affectations_paiement.filter(
+            paiement__statut='CONFIRME').aggregate(usd=Sum('montant_usd'), cdf=Sum('montant_cdf'))
+        du_usd = max(0.0, m_usd - float(deja['usd'] or 0)) if m_usd > 0.001 else 0.0
+        du_cdf = max(0.0, m_cdf - float(deja['cdf'] or 0)) if m_cdf > 0.001 else 0.0
+        alloc_usd = min(reste_usd, du_usd) if du_usd > 0.001 else 0.0
+        alloc_cdf = min(reste_cdf, du_cdf) if du_cdf > 0.001 else 0.0
+        if alloc_usd > 0.001 or alloc_cdf > 0.001:
+            creees.append(AffectationPaiement.objects.create(
+                paiement=paiement, facture=facture, ligne=ligne,
+                montant_usd=round(alloc_usd, 2), montant_cdf=round(alloc_cdf, 2)))
+            reste_usd -= alloc_usd
+            reste_cdf -= alloc_cdf
+    return creees
+
+
 def _appliquer_paiement(facture, paiement, user=None):
     facture.reste_usd = max(0.0, facture.reste_usd - float(paiement.montant_usd or 0))
     facture.reste_cdf = max(0.0, facture.reste_cdf - float(paiement.montant_cdf or 0))
@@ -191,8 +246,25 @@ def _appliquer_paiement(facture, paiement, user=None):
                       and facture.reste_cdf <= 0.001
                       else 'PARTIELLEMENT_PAYEE')
     facture.save(update_fields=['reste_usd', 'reste_cdf', 'statut', 'updated_at'])
-    if facture.statut == 'PAYEE':
-        for prestation in facture.prestations.all():
+    # Affectation explicite du paiement aux lignes, puis libération des
+    # prestations dont la ligne est réellement soldée.
+    _allouer_paiement(facture, paiement)
+    for prestation in facture.prestations.all():
+        if getattr(prestation, 'incluse_forfait', False):
+            prestation.statut = 'AUTORISEE'
+            prestation.save(update_fields=['statut', 'updated_at'])
+            continue
+        ligne = prestation.ligne_facture
+        if ligne is not None and ligne_est_soldee(ligne):
+            if prestation.statut != 'PAYEE':
+                prestation.statut = 'PAYEE'
+                prestation.save(update_fields=['statut', 'updated_at'])
+            if prestation.examen_effectue_id:
+                ExamEffectuez.objects.filter(pk=prestation.examen_effectue_id).update(
+                    financier_autorise=True)
+        elif facture.statut == 'PAYEE':
+            # Facture entièrement soldée : toutes les lignes le sont, y compris
+            # les anciennes prestations sans ligne détaillée.
             prestation.statut = 'PAYEE'
             prestation.save(update_fields=['statut', 'updated_at'])
             if prestation.examen_effectue_id:

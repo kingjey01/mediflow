@@ -1,0 +1,130 @@
+{% extends 'main.html' %}
+{% load static %}
+{% block title %}<h3>Liste des venues enregistrées</h3>{% endblock %}
+{% block content %}
+<style>
+  /* Tableau des venues : en-têtes horizontaux, action sur une seule ligne,
+     défilement horizontal du conteneur sur écran étroit. */
+  #dtVenuesEnregistrees { width: 100% !important; min-width: 1180px; table-layout: auto; }
+  #dtVenuesEnregistrees th {
+    white-space: nowrap !important;
+    word-break: normal !important;
+    vertical-align: middle !important;
+    text-align: left;
+  }
+  #dtVenuesEnregistrees td {
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: anywhere;
+    vertical-align: middle !important;
+  }
+  #dtVenuesEnregistrees th:last-child,
+  #dtVenuesEnregistrees td:last-child {
+    white-space: nowrap !important;
+    width: 1%;
+    text-align: center;
+  }
+  #dtVenuesEnregistrees .btn-voir-venue {
+    white-space: nowrap !important;
+    display: inline-flex;
+    align-items: center;
+    gap: .25rem;
+  }
+  #dtVenuesEnregistrees_wrapper .dataTables_scrollBody { overflow-x: auto; }
+</style>
+<div class="container-fluid">
+  <div class="card shadow mb-4">
+    <div class="card-header py-3"><h6 class="m-0 font-weight-bold text-primary">Liste des venues enregistrées</h6></div>
+    <div class="card-body">
+      <div class="table-responsive">
+        <table class="table table-bordered table-sm venues-table" id="dtVenuesEnregistrees" width="100%">
+          <thead><tr>
+            <th>Patient</th><th>Identifiant venue</th><th>Date et heure</th><th>Motif</th>
+            <th>Service demandé</th><th>État du circuit</th><th>Statut facturation</th>
+            <th>Orientation / affectation</th><th>Action</th>
+          </tr></thead>
+          <tbody>
+          {% for l in lignes %}
+          {% with p=l.passage %}
+          <tr
+            data-venue="{{ p.numero_venue|default:p.id }}"
+            data-patient="{{ p.patient.nom|default:'—' }}"
+            data-date="{{ p.created_at|date:'d/m/Y H:i' }}"
+            data-motif="{{ p.motif.designation|default:'—' }}"
+            data-service="{{ p.service_soin.designation|default:'—' }}"
+            data-etape="{{ l.etape }}"
+            data-facture="{{ l.statut_facture }}"
+            data-destination="{{ l.destination }}"
+            data-triage="{% if p.triage_confirme %}Triage confirmé{% if p.date_triage %} le {{ p.date_triage|date:'d/m/Y H:i' }}{% endif %}{% else %}Triage non encore confirmé{% endif %}"
+            data-affectation="{% if p.medecin %}Dr {{ p.medecin.Nom }}{% elif p.infirmiere %}Inf. {{ p.infirmiere.get_full_name|default:p.infirmiere.username }}{% elif p.service_destination %}{{ p.service_destination.designation }}{% else %}Aucune affectation enregistrée{% endif %}">
+            <td>{{ p.patient.nom|default:'—' }}</td>
+            <td>{{ p.numero_venue|default:p.id }}</td>
+            <td>{{ p.created_at|date:'d/m/Y H:i' }}</td>
+            <td>{{ p.motif.designation|default:'—' }}</td>
+            <td>{{ p.service_soin.designation|default:'—' }}</td>
+            <td>{{ l.etape }}</td>
+            <td>{{ l.statut_facture }}</td>
+            <td>{{ l.destination }}</td>
+            <td><button type="button" class="btn btn-sm btn-info btn-voir-venue"><i class="fa fa-eye"></i> Voir</button></td>
+          </tr>
+          {% endwith %}
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal fade" id="modalVoirVenue" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog modal-lg" role="document"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title"><i class="fa fa-eye"></i> Détail de la venue</h5><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button></div>
+    <div class="modal-body">
+      <div class="row small">
+        <div class="col-md-6 mb-2"><strong>Venue :</strong> <span id="vvVenue">—</span></div>
+        <div class="col-md-6 mb-2"><strong>Patient :</strong> <span id="vvPatient">—</span></div>
+        <div class="col-md-6 mb-2"><strong>Date :</strong> <span id="vvDate">—</span></div>
+        <div class="col-md-6 mb-2"><strong>Motif :</strong> <span id="vvMotif">—</span></div>
+        <div class="col-md-6 mb-2"><strong>Service demandé :</strong> <span id="vvService">—</span></div>
+        <div class="col-md-6 mb-2"><strong>État actuel :</strong> <span id="vvEtape">—</span></div>
+      </div>
+      <hr>
+      <h6 class="font-weight-bold">Historique de progression enregistré</h6>
+      <div class="border rounded p-3 small">
+        <div class="mb-1"><strong>1. Venue créée à la réception :</strong> enregistrée le <span id="vvDate2">—</span></div>
+        <div class="mb-1"><strong>Facturation :</strong> <span id="vvFacture">—</span></div>
+        <div class="mb-1"><strong>Triage :</strong> <span id="vvTriage">—</span></div>
+        <div class="mb-1"><strong>Affectation :</strong> <span id="vvDest">—</span></div>
+        <div class="mb-1"><strong>État final :</strong> <span id="vvEtatFinal">—</span></div>
+      </div>
+      
+<div class="small text-muted mt-2">Seules les étapes réellement enregistrées dans Mediflow sont affichées ; aucune étape non effectuée n’est présentée comme réalisée.</div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-secondary" data-dismiss="modal">Fermer</button></div>
+  </div></div>
+</div>
+<script>
+(function () {
+  function init() {
+    if (!window.jQuery) { return; }
+    var $ = jQuery;
+    if ($.fn.DataTable && $('#dtVenuesEnregistrees').length && !$.fn.DataTable.isDataTable('#dtVenuesEnregistrees')) {
+      $('#dtVenuesEnregistrees').DataTable({pageLength: 10, lengthMenu: [[10,25,50,100],[10,25,50,100]], order: [], autoWidth: false,
+        language: {search: 'Rechercher :', lengthMenu: 'Afficher _MENU_ entrées', info: 'Affichage de _START_ à _END_ sur _TOTAL_ entrées', infoEmpty: 'Aucune entrée', zeroRecords: 'Aucun résultat', paginate: {first:'Premier', previous:'Précédent', next:'Suivant', last:'Dernier'}}});
+    }
+    $(document).on('click', '.btn-voir-venue', function () {
+      var $tr = $(this).closest('tr');
+      function d(n) { return $tr.attr('data-' + n) || '—'; }
+      $('#vvVenue').text(d('venue')); $('#vvPatient').text(d('patient'));
+      $('#vvDate').text(d('date')); $('#vvDate2').text(d('date'));
+      $('#vvMotif').text(d('motif')); $('#vvService').text(d('service'));
+      $('#vvEtape').text(d('etape')); $('#vvFacture').text(d('facture'));
+      $('#vvTriage').text(d('triage')); $('#vvDest').text(d('affectation'));
+      $('#vvEtatFinal').text(d('etape'));
+      $('#modalVoirVenue').modal('show');
+    });
+  }
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); } else { setTimeout(init, 80); }
+  window.addEventListener('load', function(){ setTimeout(init, 150); });
+})();
+</script>
+{% endblock %}

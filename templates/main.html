@@ -916,6 +916,10 @@ select.form-control, textarea.form-control, input.form-control { color:#1E202C; 
                   <a class="nav-link {% if request.GET.onglet == 'regles' %}active{% endif %}" href="{% url 'centremedical:facturation' %}?onglet=regles">
                     <i class="fas fa-sliders-h"></i><span>Règles tarifaires</span></a>
                 </div>
+                <div class="nav-item">
+                  <a class="nav-link {% if request.resolver_match.url_name == 'rapports_financiers_hub' or request.resolver_match.url_name == 'rapport_financier' %}active{% endif %}" href="{% url 'centremedical:rapports_financiers_hub' %}">
+                    <i class="fas fa-chart-pie"></i><span>Rapports financiers</span></a>
+                </div>
             {% endif %}
             {% if session_module == "INFIRMIER" %}
                 {% include 'includes/menu_infirmier.html' %}

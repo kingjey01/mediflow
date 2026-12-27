@@ -16,10 +16,26 @@
       <tr><td colspan="2">Reste dû</td><td class="text-right">{{ facture.reste_usd|floatformat:2 }} USD</td><td class="text-right">{{ facture.reste_cdf|floatformat:2 }} CDF</td><td></td></tr></tfoot>
     </table>
     <h6>Paiements</h6>
-    <table class="table table-sm table-striped"><thead><tr><th>Date</th><th>Mode</th><th>Statut</th><th class="text-right">USD</th><th class="text-right">CDF</th></tr></thead>
-      <tbody>{% for p in paiements %}<tr><td>{{ p.date_paiement|date:'d/m/Y H:i' }}</td><td>{{ p.get_mode_display }}</td><td>{{ p.get_statut_display }}</td><td class="text-right">{{ p.montant_usd|floatformat:2 }}</td><td class="text-right">{{ p.montant_cdf|floatformat:2 }}</td></tr>{% empty %}<tr><td colspan="5" class="text-muted text-center">Aucun paiement.</td></tr>{% endfor %}</tbody></table>
-    <a class="btn btn-danger no-print" target="_blank" href="{% url 'centremedical:facture_recu_pdf' facture.id %}"><i class="fa fa-file-pdf"></i> Télécharger PDF</a>
-    <button class="btn btn-primary no-print" onclick="window.print()"><i class="fa fa-print"></i> Imprimer</button>
+    <table class="table table-sm table-striped"><thead><tr><th>Date</th><th>Mode</th><th>Statut</th><th class="text-right">USD</th><th class="text-right">CDF</th><th class="no-print">Action</th></tr></thead>
+      <tbody>{% for p in paiements %}<tr><td>{{ p.date_paiement|date:'d/m/Y H:i' }}</td><td>{{ p.get_mode_display }}</td><td>{{ p.get_statut_display }}</td><td class="text-right">{{ p.montant_usd|floatformat:2 }}</td><td class="text-right">{{ p.montant_cdf|floatformat:2 }}</td><td class="no-print"><a class="btn btn-sm btn-outline-dark" target="_blank" href="{% url 'centremedical:paiement_recu' p.id %}"><i class="fa fa-receipt"></i> Imprimer ce reçu</a></td></tr>{% empty %}<tr><td colspan="6" class="text-muted text-center">Aucun paiement.</td></tr>{% endfor %}</tbody></table>
+    {% if facture.consultation or facture.passage.consultation %}
+    <div class="border rounded p-2 mb-3 bg-light">
+      <strong>Consultation liée :</strong>
+      {% with c=facture.consultation|default:facture.passage.consultation %}
+        #{{ c.id }}{% if c.service_soin %} — {{ c.service_soin.designation }}{% endif %}
+        {% if c.created_at %} — {{ c.created_at|date:'d/m/Y H:i' }}{% endif %}
+      {% endwith %}
+    </div>
+    {% endif %}
+    <div class="d-flex flex-wrap align-items-center no-print" style="gap:.4rem;">
+      <button type="button" class="btn btn-outline-secondary" onclick="if (window.history.length > 1) { window.history.back(); } else { window.location.href='{% url 'centremedical:facturation' %}?onglet=factures'; }"><i class="fa fa-arrow-left"></i> Retour</button>
+      {% if facture.consultation_id or facture.passage.consultation_id %}
+      <a class="btn btn-outline-primary" target="_blank" href="{% url 'centremedical:facture_consultation_recap' facture.consultation_id|default:facture.passage.consultation_id %}"><i class="fa fa-file-text"></i> Récapitulatif consultation</a>
+      {% endif %}
+      <a class="btn btn-danger" target="_blank" href="{% url 'centremedical:facture_recu_pdf' facture.id %}"><i class="fa fa-file-pdf"></i> Télécharger PDF</a>
+      <button class="btn btn-primary" onclick="window.print()"><i class="fa fa-print"></i> Imprimer</button>
+      <a class="btn btn-dark" target="_blank" href="{% url 'centremedical:facture_thermique' facture.id %}"><i class="fa fa-receipt"></i> Imprimer en 80 mm</a>
+    </div>
   </div>
 </div>
 <style>@media print {.no-print, .navbar, .sidebar, .card-header {display:none !important;}}</style>

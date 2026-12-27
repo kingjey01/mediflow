@@ -86,9 +86,11 @@ from .views_inventaire import (inventaire_physique_creer,
                                inventaire_physique_pdf,
                                inventaire_physique_valider)
 from .labo_stats import labo_rapport
-from .views import patients_enregistres
+from .views import patients_enregistres, venues_enregistrees
+from .views_rapports_financiers import (rapports_financiers_hub, rapport_financier,
+                                    rapport_financier_pdf, rapport_financier_excel)
 from .views_facturation import (facturation_action_api, facturation_carte_pdf,
-                                facturation_page, facture_consultation_recap, facture_recu,
+                                facturation_page, facture_consultation_recap, facture_recu, paiement_recu,
                                 facture_corriger, facture_recu_pdf,
                                 facture_thermique)
 from .service_reports import (rapport_service_imagerie,
@@ -181,6 +183,7 @@ urlpatterns = [
     path('création/produit', produit, name='createproduit'),
     path('création/patient', CreationPatient, name='createpatient'),
     path('patients-enregistres', patients_enregistres, name='patients_enregistres'),
+    path('venues-enregistrees', venues_enregistrees, name='venues_enregistrees'),
     path('création/consultation', Consult, name='consultation'),
     path('liste/consultation', list_consultation, name='list_consultation'),
     path('mes-prescriptions', mes_prescriptions, name='mes_prescriptions'),
@@ -625,11 +628,21 @@ urlpatterns = [
     # TÂCHE 143 — le Triage corrige le service, le motif et le médecin d'une
     # affectation tant que la consultation n'a rien enregistré.
     path('facturation', facturation_page, name='facturation'),
+    path('facturation/rapports-financiers', rapports_financiers_hub,
+         name='rapports_financiers_hub'),
+    path('facturation/rapports-financiers/<slug:code>', rapport_financier,
+         name='rapport_financier'),
+    path('facturation/rapports-financiers/<slug:code>/pdf', rapport_financier_pdf,
+         name='rapport_financier_pdf'),
+    path('facturation/rapports-financiers/<slug:code>/excel', rapport_financier_excel,
+         name='rapport_financier_excel'),
     path('facturation/action', facturation_action_api, name='facturation_action_api'),
     path('facturation/consultation/<int:consultation_id>/recap', facture_consultation_recap,
          name='facture_consultation_recap'),
     path('facturation/carte/<slug:code>/pdf', facturation_carte_pdf,
          name='facturation_carte_pdf'),
+    path('facturation/paiement/<int:paiement_id>/recu', paiement_recu,
+         name='paiement_recu'),
     path('facturation/<int:facture_id>/thermique', facture_thermique,
          name='facture_thermique'),
     path('facturation/<int:facture_id>/recu', facture_recu, name='facture_recu'),

@@ -3586,10 +3586,10 @@ def passage_reception_creer(request):
                 if request.user.surcu_id and consultation.sirccussal_id not in (None, request.user.surcu_id) and not request.user.is_superuser:
                     return JsonResponse({'ok': False, 'error': 'Consultation hors de votre périmètre.'}, status=403)
             else:
-                qs_open = Consultation.objects.filter(patient=patient, statut='EN_COURS')
-                if request.user.surcu_id:
-                    qs_open = qs_open.filter(sirccussal_id=request.user.surcu_id)
-                consultation = qs_open.order_by('-created_at', '-id').first()
+                # Sans rattachement explicitement sélectionné à la réception,
+                # aucune consultation ouverte n'est rattachée automatiquement :
+                # une nouvelle consultation est créée pour cette venue.
+                consultation = None
             creation = False
             if consultation is None:
                 consultation = Consultation.objects.create(
@@ -4662,8 +4662,11 @@ def Consult(request):
         from .facturation import consultation_prete_pour_destination as consultation_transition_financiere_autorisee
         for qs_name in ('consultations_directes', 'consultations_transferees'):
             qs = locals()[qs_name]
-            bloquees = [c.id for c in qs.prefetch_related('passages__factures')
-                        if not consultation_transition_financiere_autorisee(c)]
+            toutes = list(qs.prefetch_related('passages__factures'))
+            commencees_med = _consultations_commencees([c.id for c in toutes])
+            bloquees = [c.id for c in toutes
+                        if c.id not in commencees_med
+                        and not consultation_transition_financiere_autorisee(c)]
             if bloquees:
                 if qs_name == 'consultations_directes':
                     consultations_directes = qs.exclude(id__in=bloquees)
@@ -23641,3 +23644,45 @@ def supervision_services(request):
     }
     contexte.update(laboratoire)
     return render(request, 'supervision_services.html', contexte)
+
+
+@login_required
+def venues_enregistrees(request):
+    """Liste autonome des VENUES (passages) enregistrées, distincte des patients."""
+    qs = (Passage.objects.select_related(
+        'patient', 'patient__categorie_malade', 'service_soin',
+        'service_destination', 'motif', 'medecin', 'infirmiere',
+        'consultation', 'sirccussal')
+        .prefetch_related('factures')
+        .order_by('-created_at', '-id'))
+    if not request.user.is_superuser and getattr(request.user, 'surcu_id', None):
+        from parametrage.models import succursales_accessibles
+        qs = qs.filter(Q(sirccussal__in=succursales_accessibles(request.user))
+                       | Q(sirccussal__isnull=True))
+    lignes = []
+    for p in qs[:1500]:
+        facture = next((f for f in p.factures.all() if f.statut != 'ANNULEE'), None)
+        if p.medecin_id:
+            destination = 'Dr ' + (p.medecin.Nom or '')
+        elif p.infirmiere_id:
+            destination = 'Inf. ' + ((p.infirmiere.get_full_name() or '').strip() or p.infirmiere.username)
+        elif p.service_soin_id:
+            destination = p.service_soin.designation or '—'
+        else:
+            destination = 'Non affecté'
+        if not p.triage_confirme:
+            etape = 'En attente de triage'
+        elif p.statut_venue == 'EN_SERVICE':
+            etape = 'Transmise au professionnel / service'
+        elif p.statut_venue == 'TERMINEE':
+            etape = 'Venue terminée'
+        else:
+            etape = p.get_statut_venue_display()
+        lignes.append({
+            'passage': p,
+            'facture': facture,
+            'statut_facture': facture.get_statut_display() if facture else 'Aucune facture active',
+            'destination': destination,
+            'etape': etape,
+        })
+    return render(request, 'venues_enregistrees.html', {'lignes': lignes})

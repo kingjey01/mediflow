@@ -117,7 +117,10 @@ def _scope(request):
                           'consultation', 'consultation__service_soin',
                           'valide_par'))
     qs = _filtrer_succursale_examens(qs, request.user)
-    return _filtrer_famille_examen(qs, 'LABORATOIRE')
+    qs = _filtrer_famille_examen(qs, 'LABORATOIRE')
+    # Même règle que la liste « Examens demandés » : un examen non autorisé
+    # financièrement n'est pas compté comme disponible au laboratoire.
+    return qs.filter(financier_autorise=True)
 
 
 def construire_labo_stats(request):

@@ -6,6 +6,8 @@ comme dans les menus Médecin, Prise en charge et Triage.{% endcomment %}
    href="{% url 'centremedical:createpatient' %}"><i class="fas fa-user"></i><span>Enregistrement Malade</span></a>
 <a class="nav-link {% if url_courante == 'patients_enregistres' %}active{% endif %}"
    href="{% url 'centremedical:patients_enregistres' %}"><i class="fas fa-users"></i><span>Patients enregistrés</span></a>
+<a class="nav-link {% if url_courante == 'venues_enregistrees' %}active{% endif %}"
+   href="{% url 'centremedical:venues_enregistrees' %}"><i class="fas fa-hospital-user"></i><span>Liste des venues enregistrées</span></a>
 <a class="nav-link {% if url_courante == 'rendez_vous' %}active{% endif %}"
    href="{% url 'centremedical:rendez_vous' %}"><i class="fas fa-fw fa-calendar-check"></i><span>Rendez-vous</span></a>
 <a class="nav-link {% if url_courante == 'consultations_en_cours' %}active{% endif %}"

@@ -5123,6 +5123,28 @@ class Paiement(TimespantedModel):
         ordering = ['-date_paiement', '-id']
 
 
+class AffectationPaiement(TimespantedModel):
+    """Affectation explicite d'un paiement confirmé à une ligne de facture.
+
+    Un paiement peut couvrir une ou plusieurs lignes (et donc plusieurs
+    prestations/examens). Cette table permet de libérer uniquement les examens
+    dont la ligne est réellement soldée, y compris en cas de paiement partiel.
+    """
+    paiement = models.ForeignKey(Paiement, on_delete=models.CASCADE,
+                                 related_name='affectations')
+    facture = models.ForeignKey(Facture, on_delete=models.CASCADE,
+                                related_name='affectations_paiement')
+    ligne = models.ForeignKey(LigneFacture, on_delete=models.CASCADE,
+                              related_name='affectations_paiement')
+    montant_usd = models.FloatField(default=0)
+    montant_cdf = models.FloatField(default=0)
+
+    class Meta:
+        verbose_name = "Affectation de paiement"
+        verbose_name_plural = "Affectations de paiement"
+        ordering = ['id']
+
+
 class PriseEnCharge(TimespantedModel):
     """Tiers payeur / autorisation financière rattachée à une facture ou venue."""
     facture = models.ForeignKey(Facture, on_delete=models.SET_NULL, null=True, blank=True, related_name='prises_en_charge')

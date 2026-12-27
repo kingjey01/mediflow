@@ -1,0 +1,32 @@
+{% extends 'main.html' %}
+{% block title %}<h3>Reçu d'encaissement {{ paiement.id }}</h3>{% endblock %}
+{% block content %}
+<style>@media print {.no-print, .navbar, .sidebar, .topbar, .footer {display:none !important;} body{background:#fff !important;}}</style>
+<div class="container-fluid">
+  <div class="mb-3 no-print">
+    <button type="button" class="btn btn-outline-secondary btn-sm" onclick="if (window.history.length > 1) { window.history.back(); } else { window.location.href='{% url 'centremedical:facturation' %}?onglet=factures'; }"><i class="fa fa-arrow-left"></i> Retour</button>
+    <button type="button" class="btn btn-primary btn-sm" onclick="window.print()"><i class="fa fa-print"></i> Imprimer le reçu</button>
+  </div>
+  <div class="card shadow p-4">
+    <h4 class="text-center">{{ societe.libelle|default:succursale.designation|default:'Établissement' }}</h4>
+    <div class="text-center">{{ succursale.designation|default:'' }}</div>
+    <h5 class="text-center mt-2">REÇU D'ENCAISSEMENT N° PAI-{{ paiement.id }}</h5>
+    <div class="row small">
+      <div class="col-md-6"><strong>Date et heure :</strong> {{ paiement.date_confirmation|default:paiement.date_paiement|date:'d/m/Y H:i' }}</div>
+      <div class="col-md-6"><strong>Statut :</strong> {{ paiement.get_statut_display }}</div>
+      <div class="col-md-6"><strong>Patient / payeur :</strong> {{ facture.patient.nom|default:'—' }}</div>
+      <div class="col-md-6"><strong>Facture :</strong> {{ facture.reference|default:facture.id }}{% if facture.passage %} — Venue {{ facture.passage.numero_venue|default:facture.passage_id }}{% endif %}</div>
+      <div class="col-md-6"><strong>Mode de paiement :</strong> {{ paiement.get_mode_display }}</div>
+      <div class="col-md-6"><strong>Caissier :</strong> {{ paiement.caissier.nom_affiche|default:paiement.caissier.username|default:'—' }}{% if paiement.confirme_par %} — Confirmé par {{ paiement.confirme_par.nom_affiche|default:paiement.confirme_par.username }}{% endif %}</div>
+    </div>
+    <hr>
+    <table class="table table-sm table-bordered">
+      <thead><tr><th>Désignation</th><th class="text-right">Montant USD</th><th class="text-right">Montant CDF</th></tr></thead>
+      <tbody><tr><td>Paiement affecté à la facture {{ facture.reference|default:facture.id }}</td><td class="text-right">{{ paiement.montant_usd|floatformat:2 }}</td><td class="text-right">{{ paiement.montant_cdf|floatformat:2 }}</td></tr></tbody>
+      <tfoot><tr class="font-weight-bold"><td>Total encaissé</td><td class="text-right">{{ paiement.montant_usd|floatformat:2 }} USD</td><td class="text-right">{{ paiement.montant_cdf|floatformat:2 }} CDF</td></tr></tfoot>
+    </table>
+    {% if paiement.observation %}<div class="small"><strong>Observation :</strong> {{ paiement.observation }}</div>{% endif %}
+    <div class="small text-muted mt-3">Ce reçu ne présente que le paiement sélectionné. Il ne crée ni facture, ni paiement, ni mouvement de caisse.</div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,118 @@
+{% extends 'main.html' %}
+{% load static %}
+{% block title %}<h3>Rapports financiers</h3>{% endblock %}
+{% block content %}
+<style>
+@media print { .sidebar, .topbar, .navbar, .no-print, .footer { display:none !important; } #content-wrapper, #content, .container-fluid { margin-left:0 !important; width:100% !important; padding:0 !important; } .card { box-shadow:none !important; border:1px solid #ccc !important; } }
+.rf-card { transition: transform .15s ease, box-shadow .15s ease; text-decoration: none !important; color: inherit !important; }
+.rf-card:hover { transform: translateY(-2px); box-shadow: 0 10px 24px -12px rgba(85,83,232,.4) !important; }
+.rf-icon { width: 44px; height: 44px; border-radius: 12px; display:flex; align-items:center; justify-content:center; font-size: 18px; background: rgba(85,83,232,.12); color: #5553E8; flex: 0 0 44px; }
+[data-theme="dark"] .rf-icon { background: rgba(108,99,255,.22); color: #b9b6ff; }
+.rf-table td, .rf-table th { white-space: normal; word-break: break-word; vertical-align: top; }
+</style>
+<div class="container-fluid">
+  {% if not code %}
+  <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap">
+    <div>
+      <h4 class="font-weight-bold mb-1">Rapports financiers</h4>
+      <div class="small text-muted">Facturation — accès centralisés aux rapports financiers et à leurs exports.</div>
+    </div>
+    <a href="{% url 'centremedical:facturation' %}?onglet=tableau" class="btn btn-sm btn-outline-secondary no-print"><i class="fa fa-arrow-left"></i> Retour au tableau de bord</a>
+  </div>
+  <div class="row">
+    {% for rcode, rtitre, rdesc, ricon in rapports %}
+    <div class="col-md-6 col-xl-3 mb-3">
+      <a class="card rf-card h-100 shadow-sm border-0" href="{% url 'centremedical:rapport_financier' rcode %}">
+        <div class="card-body d-flex align-items-start" style="gap:.8rem;">
+          <div class="rf-icon"><i class="fas {{ ricon }}"></i></div>
+          <div>
+            <div class="font-weight-bold mb-1">{{ rtitre }}</div>
+            <div class="small text-muted">{{ rdesc }}</div>
+          </div>
+        </div>
+      </a>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="d-flex justify-content-between align-items-start mb-3 flex-wrap no-print">
+    <div>
+      <h4 class="font-weight-bold mb-1">{{ contexte.titre }}</h4>
+      <div class="small text-muted">{{ contexte.sous_titre }} — {{ contexte.periode_libelle }} du {{ contexte.debut|date:'d/m/Y' }} au {{ contexte.fin|date:'d/m/Y' }}</div>
+    </div>
+    <div>
+      <a href="{% url 'centremedical:rapports_financiers_hub' %}" class="btn btn-sm btn-outline-secondary"><i class="fa fa-arrow-left"></i> Retour aux rapports</a>
+      <a href="{% url 'centremedical:rapport_financier_pdf' code %}{% if contexte.query_string %}?{{ contexte.query_string }}{% endif %}" target="_blank" class="btn btn-sm btn-danger"><i class="fa fa-file-pdf"></i> PDF</a>
+      <a href="{% url 'centremedical:rapport_financier_excel' code %}{% if contexte.query_string %}?{{ contexte.query_string }}{% endif %}" class="btn btn-sm btn-success"><i class="fa fa-file-excel"></i> Excel</a>
+    </div>
+  </div>
+  <div class="card shadow mb-3 no-print">
+    <div class="card-body">
+      <form method="get" class="form-row align-items-end">
+        <div class="form-group col-md-3 mb-2"><label class="small">Période</label>
+          <select name="periode" class="form-control form-control-sm">
+            <option value="aujourdhui" {% if contexte.filtres.periode == 'aujourdhui' %}selected{% endif %}>Aujourd'hui</option>
+            <option value="hier" {% if contexte.filtres.periode == 'hier' %}selected{% endif %}>Hier</option>
+            <option value="semaine" {% if contexte.filtres.periode == 'semaine' %}selected{% endif %}>Semaine</option>
+            <option value="mois" {% if contexte.filtres.periode == 'mois' %}selected{% endif %}>Mois</option>
+            <option value="annee" {% if contexte.filtres.periode == 'annee' %}selected{% endif %}>Année</option>
+            <option value="personnalise" {% if contexte.filtres.periode == 'personnalise' %}selected{% endif %}>Personnalisé</option>
+          </select>
+        </div>
+        <div class="form-group col-md-3 mb-2"><label class="small">Du</label><input type="date" name="date_debut" value="{{ contexte.debut|date:'Y-m-d' }}" class="form-control form-control-sm"></div>
+        <div class="form-group col-md-3 mb-2"><label class="small">Au</label><input type="date" name="date_fin" value="{{ contexte.fin|date:'Y-m-d' }}" class="form-control form-control-sm"></div>
+        {% if code == 'journalier' or code == 'tresorerie' or code == 'creances' or code == 'ca_service' or code == 'non_facturees' %}
+        <div class="form-group col-md-3 mb-2"><label class="small">Service</label><select name="service" class="form-control form-control-sm"><option value="">Tous</option>{% for s in services %}<option value="{{ s.id }}" {% if contexte.filtres.service == s.id|stringformat:'s' %}selected{% endif %}>{{ s.designation }}</option>{% endfor %}</select></div>
+        {% endif %}
+        {% if code == 'journalier' %}
+        <div class="form-group col-md-3 mb-2"><label class="small">Mode de paiement</label><select name="mode" class="form-control form-control-sm"><option value="">Tous</option><option value="ESPECES" {% if contexte.filtres.mode == 'ESPECES' %}selected{% endif %}>Espèces</option><option value="MOBILE_MONEY" {% if contexte.filtres.mode == 'MOBILE_MONEY' %}selected{% endif %}>Mobile money</option><option value="CARTE" {% if contexte.filtres.mode == 'CARTE' %}selected{% endif %}>Carte</option><option value="VIREMENT" {% if contexte.filtres.mode == 'VIREMENT' %}selected{% endif %}>Virement</option></select></div>
+        {% endif %}
+        {% if code == 'partenaires' %}
+        <div class="form-group col-md-3 mb-2"><label class="small">Partenaire</label><input name="partenaire" value="{{ contexte.filtres.partenaire }}" class="form-control form-control-sm" placeholder="Assurance / entreprise"></div>
+        {% endif %}
+        {% if code == 'creances' or code == 'ca_service' or code == 'journalier' or code == 'non_facturees' %}
+        <div class="form-group col-md-3 mb-2"><label class="small">Patient (ID)</label><input name="patient" value="{{ contexte.filtres.patient }}" class="form-control form-control-sm"></div>
+        {% endif %}
+        <div class="col-md-12"><button class="btn btn-primary btn-sm"><i class="fa fa-eye"></i> Afficher</button></div>
+      </form>
+    </div>
+  </div>
+  <div class="row mb-3">
+    {% for label, value in contexte.cards %}
+    <div class="col-md-3 mb-2"><div class="card border-left-primary shadow-sm py-2 h-100"><div class="card-body py-1">
+      <div class="small text-uppercase text-muted">{{ label }}</div><div class="h5 mb-0 font-weight-bold">{{ value }}</div>
+    </div></div></div>
+    {% endfor %}
+  </div>
+  <div class="card shadow mb-4">
+    <div class="card-body table-responsive">
+      <table class="table table-sm table-bordered rf-table dt-rapport-financier" id="dtRapportFinancier">
+        <thead><tr>{% for c in contexte.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for row in contexte.rows %}<tr>{% for cell in row %}<td>{{ cell }}</td>{% endfor %}</tr>
+        {% empty %}<tr><td colspan="{{ contexte.columns|length }}" class="text-center text-muted">Aucune donnée pour cette période.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% if contexte.note %}<div class="alert alert-light border small">{{ contexte.note }}</div>{% endif %}
+  {% endif %}
+</div>
+
+<script>
+(function () {
+  function initRF() {
+    if (!window.jQuery || !jQuery.fn.DataTable) { return; }
+    var t = jQuery('#dtRapportFinancier');
+    if (t.length && !jQuery.fn.DataTable.isDataTable(t)) {
+      t.DataTable({ pageLength: 10, lengthMenu: [[10,25,50,100],[10,25,50,100]], order: [], autoWidth: false,
+        language: {search: 'Rechercher :', lengthMenu: 'Afficher _MENU_ entrées',
+          info: 'Affichage de _START_ à _END_ sur _TOTAL_ entrées', infoEmpty: 'Aucune entrée',
+          zeroRecords: 'Aucun résultat', paginate: {first:'Premier', previous:'Précédent', next:'Suivant', last:'Dernier'}} });
+    }
+  }
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', initRF); } else { setTimeout(initRF, 80); }
+  window.addEventListener('load', function(){ setTimeout(initRF, 150); });
+})();
+</script>
+{% endblock %}
