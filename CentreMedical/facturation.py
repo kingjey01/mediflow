@@ -615,14 +615,32 @@ def creer_prestation_consommation(conso, user=None):
     if patient is None and consultation is None:
         return None
     article = conso.article
-    usd = float(getattr(article, 'prix_vente', 0) or 0)
-    cdf = float(getattr(article, 'prix_vente_cdf', 0) or 0)
+    # Prix de VENTE réellement configuré en Pharmacie, avec la même règle que
+    # la facturation pharmacie : le prix CDF permet de déduire l'USD via le
+    # taux applicable quand seul le CDF est renseigné (et inversement).
+    usd = float(getattr(article, 'prix_vente', 0) or 0) if article else 0.0
+    cdf = float(getattr(article, 'prix_vente_cdf', 0) or 0) if article else 0.0
+    taux = 0.0
+    try:
+        from .taux_change import taux_change_contexte
+        info_taux = taux_change_contexte(
+            user=user or conso.user, succursale=conso.sirccussal)
+        if info_taux.get('disponible'):
+            taux = float(info_taux.get('taux') or 0)
+    except Exception:
+        taux = 0.0
+    if usd <= 0 and cdf > 0 and taux > 0:
+        usd = cdf / taux
+    if cdf <= 0 and usd > 0 and taux > 0:
+        cdf = usd * taux
     qte = float(conso.quantite_sortie or conso.quantite or 0)
     return PrestationFacturable.objects.create(
         source_type='CONSOMMATION', source_id=source_id,
         patient=patient, passage=passage,
         consultation=consultation,
-        service_origine=(conso.transfert.service if conso.transfert_id else None),
+        service_origine=(
+        (consultation.service_soin if consultation is not None else None)
+        or (passage.service_soin if passage is not None else None)),
         designation=(article.designation if article else 'Produit consommé'),
         quantite=qte, prix_unitaire_usd=usd, prix_unitaire_cdf=cdf,
         montant_usd=usd * qte, montant_cdf=cdf * qte,
@@ -745,9 +763,18 @@ def facturer_prestation(prestation, user=None, facture_cible=None):
         if prestation.facture_id:
             return prestation.facture
         facture = facture_cible
+        if facture is not None and facture.statut == 'PAYEE':
+            raise ValueError("Cette facture est déjà payée : elle ne peut plus être modifiée.")
         if facture is None and prestation.passage_id:
-            facture = (prestation.passage.factures.exclude(statut='ANNULEE')
+            facture = (prestation.passage.factures
+                       .exclude(statut__in=('ANNULEE', 'PAYEE'))
                        .order_by('-created_at', '-id').first())
+        if facture is None and prestation.consultation_id:
+            facture = (Facture.objects.filter(
+                Q(consultation_id=prestation.consultation_id)
+                | Q(passage__consultation_id=prestation.consultation_id))
+                .exclude(statut__in=('ANNULEE', 'PAYEE'))
+                .order_by('-created_at', '-id').first())
         if facture is None:
             facture = Facture.objects.create(
                 patient=prestation.patient, passage=prestation.passage,

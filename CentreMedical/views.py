@@ -1790,6 +1790,10 @@ def modifier_affectation_passage(request):
             medecin = passage.medecin
             infirmiere = passage.infirmiere
             brut_medecin = data.get('medecin')
+            if str(brut_medecin or '').strip() and str(data.get('infirmiere') or '').strip():
+                return JsonResponse({
+                    'error': "Vous ne pouvez pas affecter simultanément cette venue à un médecin et à une infirmière. Veuillez choisir un seul type de prise en charge."
+                }, status=400)
             if str(brut_medecin or '').strip():
                 medecin = (Medecin.objects.for_user_sirccussal(request.user)
                            .internes().filter(id=_id_entier(brut_medecin)).first())
@@ -1814,9 +1818,10 @@ def modifier_affectation_passage(request):
             if service is not None:
                 if medecin is not None and not service.accepte_medecin():
                     return JsonResponse({'error': "Ce service de prise en charge infirmière ne peut pas être affecté à un médecin."}, status=400)
-                if infirmiere is not None and not service.accepte_infirmier():
-                    return JsonResponse({'error': "Ce service de consultation médicale ne peut pas être affecté à un infirmier."}, status=400)
-                    if False: pass
+                if infirmiere is not None and (
+                        not service.accepte_infirmier()
+                        or (service.code or '').strip().upper() != 'PRISE_EN_CHARGE'):
+                    return JsonResponse({'error': "L'infirmier(e) responsable ne peut être affecté(e) qu'au service PRISE EN CHARGE."}, status=400)
             # --- CONTRÔLE FINANCIER AVANT AFFECTATION MÉDICALE ------------
             assignation = (
                 (medecin.id if medecin else None) != passage.medecin_id
@@ -3753,7 +3758,7 @@ def InsertDate(request):
                         # Règle métier : l'affectation cible UN médecin OU UNE infirmière, jamais les deux.
                         if medecin_id and infirmiere_id:
                             return JsonResponse({
-                                'error': 'Affectation invalide : choisissez un médecin OU une infirmière, pas les deux.'
+                                'error': "Vous ne pouvez pas affecter simultanément cette venue à un médecin et à une infirmière. Veuillez choisir un seul type de prise en charge."
                             }, status=400)
                         # Une VENUE peut être créée sans affectation médicale :
                         # la réception enregistre l'arrivée, le triage affecte
@@ -3897,8 +3902,10 @@ def InsertDate(request):
                         if service_soin is not None:
                             if medecin is not None and not service_soin.accepte_medecin():
                                 return JsonResponse({'error': "Ce service de prise en charge infirmière ne peut pas être affecté à un médecin."}, status=400)
-                            if infirmiere is not None and not service_soin.accepte_infirmier():
-                                return JsonResponse({'error': "Ce service de consultation médicale ne peut pas être affecté à un infirmier."}, status=400)
+                            if infirmiere is not None and (
+                                    not service_soin.accepte_infirmier()
+                                    or (service_soin.code or '').strip().upper() != 'PRISE_EN_CHARGE'):
+                                return JsonResponse({'error': "L'infirmier(e) responsable ne peut être affecté(e) qu'au service PRISE EN CHARGE."}, status=400)
 
                         # ------------------------------------------------------------
                         # Création d'un épisode, ou rattachement à un épisode ouvert.
@@ -15050,8 +15057,9 @@ def transferts_rapport_page(request):
     """Rapport « Transferts et réquisitions » — écran de filtrage et aperçu."""
     refus = _refus_si_pas_pharmacie(request)
     if refus:
-        messages.error(request, refus)
-        return redirect('gestionstock:home')
+        if not peut_consulter_supervision(request.user, request):
+            messages.error(request, refus)
+            return redirect('gestionstock:home')
     from .transferts_report import construire_rapport
     rapport = construire_rapport(request)
     rapport['query_string'] = request.GET.urlencode()
@@ -15062,7 +15070,7 @@ def transferts_rapport_page(request):
 def transferts_rapport_pdf(request):
     """Version imprimable — mêmes données que l'aperçu."""
     refus = _refus_si_pas_pharmacie(request)
-    if refus:
+    if refus and not peut_consulter_supervision(request.user, request):
         return HttpResponse(refus, status=403)
     from .transferts_report import construire_rapport, generer_rapport_pdf
     rapport = construire_rapport(request)
@@ -15078,8 +15086,9 @@ def consommations_rapport_page(request):
     """Rapport des consommations de produits — écran de filtrage et aperçu."""
     refus = _refus_si_pas_pharmacie(request)
     if refus:
-        messages.error(request, refus)
-        return redirect('gestionstock:home')
+        if not peut_consulter_supervision(request.user, request):
+            messages.error(request, refus)
+            return redirect('gestionstock:home')
     from .consommations_report import construire_rapport
     rapport = construire_rapport(request)
     return render(request, 'consommations_rapport.html', rapport)
@@ -15089,7 +15098,7 @@ def consommations_rapport_page(request):
 def consommations_rapport_pdf(request):
     """Version imprimable — mêmes filtres et mêmes lignes que l'aperçu."""
     refus = _refus_si_pas_pharmacie(request)
-    if refus:
+    if refus and not peut_consulter_supervision(request.user, request):
         return HttpResponse(refus, status=403)
     from .consommations_report import (construire_rapport,
                                        generer_rapport_pdf)
@@ -23691,10 +23700,6 @@ def supervision_services(request):
     cartes et des listes en lecture, dans le périmètre société/succursale du
     superviseur. Accès réservé aux médecins superviseurs.
     """
-    refus = _refus_si_pas_medecin(request)
-    if refus:
-        messages.error(request, refus)
-        return redirect('gestionstock:home')
     medecin = _medecin_connecte(request)
     if not request.user.is_superuser and not (medecin and medecin.superviseur):
         messages.error(request, "La supervision des services est réservée aux "
@@ -23719,6 +23724,8 @@ def supervision_services(request):
     laboratoire = construire_labo_stats(request)
 
     contexte = {
+        'supervision_pharmacie_autorisee': bool(
+            request.user.is_superuser or (medecin and medecin.superviseur)),
         'pharmacie_html': render_to_string(
             'includes/stats_accueil_pharmacie.html', pharmacie, request=request),
         'imagerie_html': render_to_string(

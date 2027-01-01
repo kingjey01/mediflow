@@ -574,10 +574,19 @@ def construire_synthese(request):
         m['par_categorie'] = [m['categories'].get(cat, {'quantite': 0.0, 'valeur_usd': 0.0, 'valeur_cdf': 0.0})
                               for cat in noms_categories]
         matrice_list.append(m)
+    matrice_longue = []
+    for m in matrice_list:
+        for cat in noms_categories:
+            v = m['categories'].get(cat, {'quantite': 0.0, 'valeur_usd': 0.0, 'valeur_cdf': 0.0})
+            if v['quantite'] or v['valeur_usd'] or v['valeur_cdf']:
+                matrice_longue.append({'produit': m['produit'], 'categorie': cat,
+                                       'quantite': v['quantite'], 'valeur_usd': v['valeur_usd'],
+                                       'valeur_cdf': v['valeur_cdf']})
     return {
         'filtres': filtres, 'labels': labels_filtres(filtres, request),
         'produits': lignes_produits, 'categories': categories_list,
-        'matrice': matrice_list, 'noms_categories': noms_categories,
+        'matrice': matrice_list, 'matrice_longue': matrice_longue,
+        'noms_categories': noms_categories,
         'total': {'quantite': total_qte, 'valeur_usd': total_usd, 'valeur_cdf': total_cdf},
         'taux': taux, 'query_string': request.GET.urlencode(),
     }

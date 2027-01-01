@@ -38,6 +38,15 @@
   <div class="card shadow mb-4">
     <div class="card-header py-2"><h6 class="m-0 font-weight-bold text-primary">2. Produits consommés par catégorie de patients</h6></div>
     <div class="card-body table-responsive">
+      {% if noms_categories|length > 20 %}
+      <div class="alert alert-info py-2 small mb-3">
+        Plus de 20 catégories de patients ({{ noms_categories|length }}) : la présentation par produit et catégorie est utilisée pour rester lisible. Utilisez la recherche du tableau pour filtrer.
+      </div>
+      <table class="table table-sm table-bordered dt-conso" id="dtSynthLongue">
+        <thead><tr><th>Produit</th><th>Catégorie de patients</th><th class="text-right">Quantité consommée</th><th class="text-right">Valeur USD</th><th class="text-right">Valeur CDF</th></tr></thead>
+        <tbody>{% for l in matrice_longue %}<tr><td>{{ l.produit }}</td><td>{{ l.categorie }}</td><td class="text-right">{{ l.quantite|floatformat:'-3' }}</td><td class="text-right">{{ l.valeur_usd|floatformat:2 }}</td><td class="text-right">{{ l.valeur_cdf|floatformat:2 }}</td></tr>{% empty %}<tr><td colspan="5" class="text-center text-muted">Aucune donnée.</td></tr>{% endfor %}</tbody>
+      </table>
+      {% else %}
       <h6 class="small font-weight-bold">Quantités consommées</h6>
       <table class="table table-sm table-bordered dt-conso" id="dtSynthQuantites">
         <thead><tr><th>Produit</th>{% for c in noms_categories %}<th class="text-right">{{ c }}</th>{% endfor %}<th class="text-right">Total</th></tr></thead>
@@ -48,6 +57,8 @@
         <thead><tr><th>Produit</th>{% for c in noms_categories %}<th class="text-right">{{ c }} USD</th>{% endfor %}<th class="text-right">Total USD</th></tr></thead>
         <tbody>{% for m in matrice %}<tr><td>{{ m.produit }}</td>{% for v in m.par_categorie %}<td class="text-right">{{ v.valeur_usd|floatformat:2 }}</td>{% endfor %}<td class="text-right font-weight-bold">{{ m.valeur_usd|floatformat:2 }}</td></tr>{% empty %}<tr><td colspan="{{ noms_categories|length|add:2 }}" class="text-center text-muted">Aucune donnée.</td></tr>{% endfor %}</tbody>
       </table>
+      <style>.table-responsive table.dt-conso td:first-child, .table-responsive table.dt-conso th:first-child { position: sticky; left: 0; background: #fff; z-index: 1; }</style>
+      {% endif %}
     </div>
   </div>
 

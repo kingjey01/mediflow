@@ -607,7 +607,7 @@ formulaire ne fait que l'exposer clairement au Triage.{% endcomment %}
             <select class="form-control" id="modAffService">
               <option value="">— Conserver le service actuel —</option>
               {% for s in service_soins %}
-              <option value="{{ s.id }}" data-categories="{{ s.categories_professionnelles|join:',' }}">{{ s.designation }}</option>
+              <option value="{{ s.id }}" data-code="{{ s.code|default:'' }}" data-categories="{{ s.categories_professionnelles|join:',' }}">{{ s.designation }}</option>
               {% endfor %}
             </select>
           </div>
@@ -1815,13 +1815,17 @@ var derniereDemarreeModAff = false;
 function appliquerCompatibiliteModAff() {
     var $sel = $('#modAffService option:selected');
     var cats = String($sel.attr('data-categories') || '').split(',');
-    var medOk = cats.indexOf('MEDECIN') !== -1;
-    var infOk = cats.indexOf('INFIRMIER') !== -1;
+    var code = String($sel.attr('data-code') || '').trim().toUpperCase();
+    var estPec = (code === 'PRISE_EN_CHARGE');
+    var medOk = !estPec && cats.indexOf('MEDECIN') !== -1;
+    // Pour une consultation, seul le médecin est affectable. L'infirmier(e)
+    // n'est proposé(e) que pour le service dédié PRISE EN CHARGE.
+    var infOk = estPec && cats.indexOf('INFIRMIER') !== -1;
     if (derniereDemarreeModAff) { return; }
-    $('#modAffMedecin').prop('disabled', !medOk);
-    $('#modAffInfirmiere').prop('disabled', !infOk);
     if (!medOk) { $('#modAffMedecin').val(''); }
     if (!infOk) { $('#modAffInfirmiere').val(''); }
+    $('#modAffMedecin').prop('disabled', !medOk || !!$('#modAffInfirmiere').val());
+    $('#modAffInfirmiere').prop('disabled', !infOk || !!$('#modAffMedecin').val());
 }
 function remplirModaleAffectation(data) {
     var demarree = String(data.consultation_demarree !== undefined
@@ -1909,10 +1913,16 @@ $(document).on('change', '#modAffService', function(){
     chargerConsultationsModale(modAffPatientId, '');
 });
 $(document).on('change', '#modAffMedecin', function(){
-    if ($(this).val()) { $('#modAffInfirmiere').val(''); }
+    if ($(this).val()) {
+        $('#modAffInfirmiere').val('').prop('disabled', true);
+        $('#modAffMedecin').prop('disabled', false);
+    } else { appliquerCompatibiliteModAff(); }
 });
 $(document).on('change', '#modAffInfirmiere', function(){
-    if ($(this).val()) { $('#modAffMedecin').val(''); }
+    if ($(this).val()) {
+        $('#modAffMedecin').val('').prop('disabled', true);
+        $('#modAffInfirmiere').prop('disabled', false);
+    } else { appliquerCompatibiliteModAff(); }
 });
 
 $(document).on('click', '#btnEnregistrerAffectation', function(){

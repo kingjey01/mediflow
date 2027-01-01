@@ -569,7 +569,7 @@ saisie d'un formulaire qui serait refusé.{% endcomment %}
                     <select class="form-control" id="passageServiceSoin">
                         <option value="">— Aucun —</option>
                         {% for s in service_soins %}
-                            <option value="{{ s.id }}" data-categories="{{ s.categories_professionnelles|join:',' }}">{{ s.designation }}</option>
+                            <option value="{{ s.id }}" data-code="{{ s.code|default:'' }}" data-categories="{{ s.categories_professionnelles|join:',' }}">{{ s.designation }}</option>
                         {% endfor %}
                     </select>
                 </div>
@@ -1133,14 +1133,30 @@ $(document).ready(function () {
         var cats = String($('#passageServiceSoin option:selected').attr('data-categories') || '').split(',');
         var medOk = cats.indexOf('MEDECIN') !== -1;
         var infOk = cats.indexOf('INFIRMIER') !== -1;
-        $('#passageMedecin').prop('disabled', !medOk);
-        $('#passageInfirmiere').prop('disabled', !infOk);
+        var code = String($('#passageServiceSoin option:selected').attr('data-code') || '').trim().toUpperCase();
+        var estPec = (code === 'PRISE_EN_CHARGE');
+        var medOk = !estPec && cats.indexOf('MEDECIN') !== -1;
+        var infOk = estPec && cats.indexOf('INFIRMIER') !== -1;
         if (!medOk) { $('#passageMedecin').val(''); }
         if (!infOk) { $('#passageInfirmiere').val(''); }
+        var medVal = $('#passageMedecin').val();
+        var infVal = $('#passageInfirmiere').val();
+        $('#passageMedecin').prop('disabled', !medOk || !!infVal);
+        $('#passageInfirmiere').prop('disabled', !infOk || !!medVal);
     }
     $(document).on('change', '#passageServiceSoin', function () { passageCompatibiliteProfessionnels(); });
-    $(document).on('change', '#passageMedecin', function () { if ($(this).val()) { $('#passageInfirmiere').val(''); } });
-    $(document).on('change', '#passageInfirmiere', function () { if ($(this).val()) { $('#passageMedecin').val(''); } });
+    $(document).on('change', '#passageMedecin', function () {
+        if ($(this).val()) {
+            $('#passageInfirmiere').val('').prop('disabled', true);
+            $('#passageMedecin').prop('disabled', false);
+        } else { passageCompatibiliteProfessionnels(); }
+    });
+    $(document).on('change', '#passageInfirmiere', function () {
+        if ($(this).val()) {
+            $('#passageMedecin').val('').prop('disabled', true);
+            $('#passageInfirmiere').prop('disabled', false);
+        } else { passageCompatibiliteProfessionnels(); }
+    });
     $(document).on('click', '#passageValider', function () {
         var motif = $('#passageMotif').val();
         var medecin = $('#passageMedecin').val();
@@ -1148,7 +1164,7 @@ $(document).ready(function () {
         var msg = '';
         if (!motif) { msg = 'Le motif du passage est obligatoire.'; }
         else if (!medecin && !infirmiere) { msg = 'Affectez le patient à un médecin ou à un infirmier responsable.'; }
-        else if (medecin && infirmiere) { msg = 'Choisissez un médecin OU un infirmier, pas les deux.'; }
+        else if (medecin && infirmiere) { msg = "Vous ne pouvez pas affecter simultanément cette venue à un médecin et à une infirmière. Veuillez choisir un seul type de prise en charge."; }
         if (msg) {
             $('#passageMsg').html('<div class="alert alert-danger py-1 px-2 mb-0">' + msg + '</div>');
             return;

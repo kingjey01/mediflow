@@ -49,6 +49,16 @@
 
     <div class="tab-content">
         <div class="tab-pane fade {% if not onglet_laboratoire and onglet_courant == 'pharmacie' %}show active{% endif %}" id="sup-pharmacie" role="tabpanel">
+            {% if supervision_pharmacie_autorisee %}
+            <div class="d-flex flex-wrap justify-content-end mb-2 supervision-no-print" style="gap:.5rem;">
+                <a class="btn btn-outline-primary btn-sm" href="{% url 'centremedical:consommations_rapport_page' %}">
+                    <i class="fas fa-file-medical-alt"></i> Rapport de consommation
+                </a>
+                <a class="btn btn-outline-primary btn-sm" href="{% url 'centremedical:transferts_rapport_page' %}">
+                    <i class="fas fa-exchange-alt"></i> Rapport de transfert et réquisition
+                </a>
+            </div>
+            {% endif %}
             {{ pharmacie_html|safe }}
         </div>
         <div class="tab-pane fade {% if onglet_laboratoire %}show active{% endif %}" id="sup-laboratoire" role="tabpanel">
