@@ -31,6 +31,10 @@ Paramètres attendus :
         codé : un type ajouté est coloré sans toucher ici.{% endcomment %}
         <span class="badge {% if g.type_traitement_exige_emplacement %}badge-warning{% else %}badge-info{% endif %} ml-2">{{ g.type_traitement }}</span>
         {% endif %}
+        <button type="button" class="btn btn-outline-info btn-sm float-right btn-actes-medicaux"
+                data-prescription-id="{{ g.prescription.id }}" data-consultation-id="{{ g.prescription.consultation_id|default:'' }}">
+            <i class="fa fa-procedures"></i> Actes médicaux
+        </button>
     </div>
     <div class="card-body py-2">
         {% for l in g.lignes %}

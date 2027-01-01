@@ -91,6 +91,9 @@
                                             <i class="fa fa-eye"></i> Voir plus
                                         </button>
                                         {% if t.infirmiere_id == request.user.id or request.user.is_superuser %}
+                                        <button type="button" class="btn btn-info btn-sm btn-actes-medicaux" data-traitement-id="{{ t.id }}">
+                                            <i class="fa fa-procedures"></i> Actes médicaux
+                                        </button>
                                         <button type="button" class="btn btn-success btn-sm" onclick="obsOpen({{ t.id }})">
                                             <i class="fa fa-pencil-square-o"></i> Observations
                                         </button>
@@ -199,6 +202,20 @@
                 <textarea id="obsRemarque" class="form-control" rows="2" placeholder="Remarque éventuelle"></textarea>
             </div>
             <div class="form-group">
+                <label for="obsActes">Actes médicaux réellement réalisés (recherche multi-sélection)</label>
+                <select id="obsActes" name="acte_ids" class="form-control select2" multiple style="width:100%;">
+                </select>
+                <small class="text-muted">Sélectionnez un ou plusieurs actes effectivement réalisés pendant ce soin.</small>
+            </div>
+            <div class="form-group">
+                <label>Type de traitement applicable</label>
+                <select id="obsTypeTraitement" class="form-control">
+                    <option value="">— Aucun type sélectionné —</option>
+                    {% for tt in types_traitement %}<option value="{{ tt.id }}">{{ tt.designation|default:tt.code }}</option>{% endfor %}
+                </select>
+                <small class="text-muted">Utilisé pour la facturation de la prise en charge directe lorsque le type est facturable.</small>
+            </div>
+            <div class="form-group">
                 <label>Résultat du soin</label>
                 <select id="obsResultat" class="form-control">
                     <option value="REALISE" selected>Réalisé</option>
@@ -213,6 +230,34 @@
         </div>
     </div>
 </div>
+
+<!-- Fenêtre : ordonnance de soins infirmiers (Circuit A) -->
+<div id="ordForm" class="tt-mask" style="display:none;" onclick="if(event.target===this){ordClose();}">
+  <div class="tt-box">
+    <div class="tt-head" style="background:#4e73df;">
+      <span><i class="fa fa-file-medical"></i> Ordonnance de soins infirmiers</span>
+      <button type="button" class="tt-x" onclick="ordClose()" aria-label="Fermer">&times;</button>
+    </div>
+    <div class="tt-body">
+      <input type="hidden" id="ordTraitementId" value="">
+      <div class="form-group">
+        <label>Produits à acheter (recherche et sélection multiple)</label>
+        <select id="ordProduits" class="form-control select2" multiple style="width:100%;"></select>
+        <small class="text-muted">Ordonnance infirmière distincte des consommations réelles. Un produit prescrit n’est pas automatiquement consommé ni facturé par l’établissement.</small>
+      </div>
+      <div class="form-group">
+        <label>Observation / consigne</label>
+        <textarea id="ordObservation" class="form-control" rows="2" placeholder="Consignes pour le patient…"></textarea>
+      </div>
+    </div>
+    <div class="tt-foot">
+      <button type="button" class="btn btn-secondary" onclick="ordClose()">Annuler</button>
+      <button type="button" class="btn btn-primary" onclick="ordSave()"><i class="fa fa-save"></i> Enregistrer l’ordonnance</button>
+    </div>
+  </div>
+</div>
+
+{% include 'includes/modal_actes_medicaux.html' %}
 {% endblock %}
 
 {% block script %}
@@ -239,8 +284,24 @@ function ttOpen(id){
             '<tr><th>Infirmière</th><td>' + (d.infirmiere || '—') + '</td></tr>' +
             '<tr><th>Créé le</th><td>' + (d.date_creation || '—') + '</td></tr>' +
             '<tr><th>Prise en charge</th><td>' + (d.date_prise_en_charge || '—') + '</td></tr>' +
-            '<tr><th>Finalisation</th><td>' + (d.date_finalisation || '—') + '</td></tr></table>';
+            '<tr><th>Finalisation</th><td>' + (d.date_finalisation || '—') + '</td></tr></table>' +
+            '<div class="mb-2"><button type="button" class="btn btn-sm btn-outline-primary" onclick="ordOpen(' + id + ')"><i class="fa fa-file-medical"></i> Ordonnance de soins</button></div>';
 
+        var prescs = d.prescriptions_medicales || [];
+        html += '<h6 class="mt-3"><b><i class="fa fa-prescription"></i> Prescription(s) médicale(s) — ordonnance pharmacie</b></h6>';
+        if (!prescs.length) {
+            html += '<p class="text-muted">Aucune prescription médicale rattachée à cette consultation.</p>';
+        } else {
+            prescs.forEach(function(pr){
+                html += '<div class="border rounded p-2 mb-2">' +
+                    '<div><b>Prescription #' + pr.id + '</b> — ' + (pr.date || '—') + ' — <b>Type :</b> ' + (pr.type_traitement || '—') + ' — <b>Médecin :</b> ' + (pr.medecin || '—') + '</div>';
+                (pr.lignes || []).forEach(function(l){
+                    html += '<div class="small">• ' + (l.designation || '—') + ' — Qté : ' + (l.quantite || '—') + ' — ' + (l.posologie || '—') + ' — ' + (l.frequence || '—') + ' — ' + (l.duree_jours || '—') + ' j</div>';
+                });
+                html += '</div>';
+            });
+            html += '<div class="small text-muted mb-2">Les lignes de cette ordonnance restent dans le dossier médical et le circuit pharmacie ; elles ne sont pas ajoutées à la facture des soins infirmiers.</div>';
+        }
         html += '<h6 class="mt-3"><b><i class="fa fa-list"></i> Observations / soins réalisés</b></h6>';
         var obs = d.observations || [];
         if (!obs.length) {
@@ -252,6 +313,7 @@ function ttOpen(id){
                     '<div><b>Dose :</b> ' + (o.dose || '—') + ' &nbsp;|&nbsp; <b>Date :</b> ' + o.date_soin + ' &nbsp;|&nbsp; <b>Résultat :</b> ' + (o.resultat || '—') + '</div>' +
                     (o.observation ? '<div><b>Observation :</b> ' + o.observation + '</div>' : '') +
                     (o.remarque ? '<div><b>Remarque :</b> ' + o.remarque + '</div>' : '') +
+                    ((o.actes && o.actes.length) ? '<div><b>Actes réalisés :</b> ' + o.actes.map(function(a){ return (a.code ? a.code + ' — ' : '') + a.libelle; }).join(', ') + '</div>' : '') +
                     '</div>';
             });
         }
@@ -259,6 +321,36 @@ function ttOpen(id){
     }).fail(function(){ document.getElementById('ttDetailBody').innerHTML = '<div class="alert alert-danger">Erreur de chargement.</div>'; });
 }
 
+function ordOpen(id){
+    document.getElementById('ordTraitementId').value = id;
+    $('#ordObservation').val('');
+    var $sel = $('#ordProduits'); $sel.html('');
+    $.getJSON('{% url "centremedical:prescription_produits" %}', function(d){
+        $.each(d.produits || [], function(_, p){
+            $sel.append($('<option>').attr('value', p.id).text(p.libelle + (p.emballage ? ' (' + p.emballage + ')' : '')));
+        });
+        if ($.fn.select2) { $sel.select2({placeholder: 'Rechercher un produit…', width: '100%', dropdownParent: $('#ordForm')}); }
+    });
+    var el = document.getElementById('ordForm'); if (el) el.style.display = 'flex';
+}
+function ordClose(){ var el = document.getElementById('ordForm'); if (el) el.style.display = 'none'; }
+function ordSave(){
+    var id = document.getElementById('ordTraitementId').value;
+    var produits = $('#ordProduits').val() || [];
+    if(!id){ swal('Erreur', 'Traitement introuvable.', 'error'); return; }
+    if(!produits.length){ swal('Champ requis', 'Sélectionnez au moins un produit.', 'warning'); return; }
+    var data = { 'traitement_id': id, 'observation': $('#ordObservation').val() || '', 'produits': produits };
+    $.ajax({url: '{% url "centremedical:ordonnance_soins_enregistrer" %}', type: 'POST', data: data,
+        headers: {'X-CSRFToken': document.getElementById('obsCsrf').value},
+        success: function(resp){
+            if(resp.error){ swal('Echec', resp.error, 'error'); return; }
+            ordClose();
+            swal('Enregistré', resp.message || 'Ordonnance enregistrée.', 'success');
+            if (resp.url_impression) { window.open(resp.url_impression, '_blank'); }
+        },
+        error: function(xhr){ swal('Echec', (xhr.responseJSON && xhr.responseJSON.error) || 'Erreur.', 'error'); }
+    });
+}
 function obsOpen(id){
     document.getElementById('obsTraitementId').value = id;
     document.getElementById('obsSoin').value = '';
@@ -267,6 +359,14 @@ function obsOpen(id){
     document.getElementById('obsObs').value = '';
     document.getElementById('obsRemarque').value = '';
     document.getElementById('obsResultat').value = 'REALISE';
+    $('#obsTypeTraitement').val('');
+    var $actes = $('#obsActes'); $actes.html('');
+    $.getJSON('{% url "centremedical:actes_medicaux_liste" %}', function (d) {
+        $.each(d.actes || [], function (_, a) {
+            $actes.append($('<option>').attr('value', a.id).text(a.code + ' — ' + a.libelle + (a.montant_usd ? ' (' + a.montant_usd + ' USD)' : '')));
+        });
+        if ($.fn.select2) { $actes.select2({placeholder: 'Rechercher un acte…', width: '100%', dropdownParent: $('#obsForm')}); }
+    });
     var el = document.getElementById('obsForm');
     if(el) el.style.display = 'flex';
 }
@@ -283,7 +383,9 @@ function obsSave(){
         'observation': document.getElementById('obsObs').value.trim(),
         'remarque': document.getElementById('obsRemarque').value.trim(),
         'resultat': document.getElementById('obsResultat').value,
-        'date_soin': document.getElementById('obsDate').value || ''
+        'date_soin': document.getElementById('obsDate').value || '',
+        'acte_ids': $('#obsActes').val() || [],
+        'type_traitement_id': $('#obsTypeTraitement').val() || ''
     };
     $.ajax({
         url: '{% url "centremedical:observation_enregistrer" %}',

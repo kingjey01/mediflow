@@ -224,7 +224,7 @@ class PlatRecetteAdmin(SirccussalAdminMixin, admin.ModelAdmin):
 # Configuration personnalisée pour l'admin
 class GestionStockAdminConfig:
     """
-    Configuration globale pour l'administration de la Gestion Stock
+    Configuration globale pour l'administration de la Gestion hospitalière
     """
     
     @staticmethod
@@ -232,8 +232,8 @@ class GestionStockAdminConfig:
         """
         Personnaliser le site d'administration
         """
-        admin.site.site_header = "Administration Gestion Stock"
-        admin.site.site_title = "Gestion Stock Admin"
+        admin.site.site_header = "Administration Gestion hospitalière"
+        admin.site.site_title = "Gestion hospitalière Admin"
         admin.site.index_title = "Gestion du Stock"
     
     @staticmethod

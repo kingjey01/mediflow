@@ -176,14 +176,10 @@ def perimetre_aptitude(user, medecin=None, parcours=''):
         if medecin is None:
             return qs.none()
         qs = filtrer_par_medecin_reference(qs, medecin.id)
-    if parcours == 'aptitude':
-        codes = [CODE_SERVICE_APTITUDE]
-    elif parcours == 'travail':
-        codes = [CODE_SERVICE_CONSULTATION_TRAVAIL]
-    else:
-        codes = [CODE_SERVICE_APTITUDE, CODE_SERVICE_CONSULTATION_TRAVAIL]
-    return (qs.filter(Q(service_soin__code__in=codes)
-                      | Q(passages__service_soin__code__in=codes))
+    from .classification_services import ids_services_parcours
+    ids = ids_services_parcours(parcours)
+    return (qs.filter(Q(service_soin_id__in=ids)
+                      | Q(passages__service_soin_id__in=ids))
             .distinct())
 
 
@@ -277,15 +273,11 @@ def passages_aptitude(qs_consultations, filtres):
     les deux services sont acceptés.
     """
     parcours = filtres.get('parcours', '')
-    if parcours == 'aptitude':
-        codes = [CODE_SERVICE_APTITUDE]
-    elif parcours == 'travail':
-        codes = [CODE_SERVICE_CONSULTATION_TRAVAIL]
-    else:
-        codes = [CODE_SERVICE_APTITUDE, CODE_SERVICE_CONSULTATION_TRAVAIL]
+    from .classification_services import ids_services_parcours
+    ids = ids_services_parcours(parcours)
     qs = (Passage.objects
           .filter(consultation__in=qs_consultations,
-                  service_soin__code__in=codes))
+                  service_soin_id__in=ids))
     if filtres['debut']:
         qs = qs.filter(date_arrivee__gte=filtres['debut'])
     if filtres['fin']:
@@ -383,14 +375,10 @@ def _motifs(user, passages, parcours=''):
     `APTITUDE_PHYSIQUE` sont proposés. Un motif générique (sans service) n'est
     plus rattaché à la médecine du travail.
     """
-    if parcours == 'aptitude':
-        codes = [CODE_SERVICE_APTITUDE]
-    elif parcours == 'travail':
-        codes = [CODE_SERVICE_CONSULTATION_TRAVAIL]
-    else:
-        codes = [CODE_SERVICE_APTITUDE, CODE_SERVICE_CONSULTATION_TRAVAIL]
+    from .classification_services import ids_services_parcours
+    ids = ids_services_parcours(parcours)
     catalogue = list(filtrer_par_societe(MotifPassage.objects, user)
-                     .filter(actif=True, services__code__in=codes)
+                     .filter(actif=True, services__id__in=ids)
                      .distinct().order_by('ordre', 'designation'))
     compteurs = {
         (ligne['motif_id'] or 0): ligne
@@ -574,14 +562,10 @@ def options_filtres(user, parcours=''):
         'periode': '', 'debut': None, 'fin': None, 'categorie': None,
         'lieu': None, 'sexe': '', 'age': '', 'profession': '', 'motif': None,
         'decision': '', 'statut': '', 'parcours': parcours})
-    if parcours == 'aptitude':
-        codes = [CODE_SERVICE_APTITUDE]
-    elif parcours == 'travail':
-        codes = [CODE_SERVICE_CONSULTATION_TRAVAIL]
-    else:
-        codes = [CODE_SERVICE_APTITUDE, CODE_SERVICE_CONSULTATION_TRAVAIL]
+    from .classification_services import ids_services_parcours
+    ids = ids_services_parcours(parcours)
     motifs = (filtrer_par_societe(MotifPassage.objects, user)
-              .filter(actif=True, services__code__in=codes)
+              .filter(actif=True, services__id__in=ids)
               .distinct().order_by('ordre', 'designation'))
     professions = sorted({
         p for p in base.values_list('patient__profession', flat=True) if p})

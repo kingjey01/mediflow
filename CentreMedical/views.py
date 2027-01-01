@@ -1710,6 +1710,14 @@ def modifier_affectation_passage(request):
                     return JsonResponse({'error': 'Consultation introuvable pour ce patient.'}, status=400)
                 if request.user.surcu_id and nouvelle_consultation.sirccussal_id not in (None, request.user.surcu_id) and not request.user.is_superuser:
                     return JsonResponse({'error': 'Consultation hors de votre périmètre.'}, status=403)
+                # La compatibilité dépend du service finalement choisi.
+                service_pour_controle = passage.service_soin
+                if 'service_soin' in data and str(data.get('service_soin') or ''):
+                    service_pour_controle = (filtrer_par_societe(ServiceSoin.objects, request.user)
+                                             .filter(id=_id_entier(data.get('service_soin'))).first()) or service_pour_controle
+                if not _services_consultation_compatibles(nouvelle_consultation, service_pour_controle):
+                    return JsonResponse({'error': MESSAGE_RATTACHEMENT_SERVICE_DIFFERENT,
+                                         'consultation_incompatible': True}, status=400)
                 consultation = nouvelle_consultation
             if consultation is None:
                 return JsonResponse({
@@ -1802,6 +1810,13 @@ def modifier_affectation_passage(request):
                     }, status=400)
                 medecin = None
 
+            # --- COMPATIBILITÉ SERVICE / PROFESSIONNEL ---------------------
+            if service is not None:
+                if medecin is not None and not service.accepte_medecin():
+                    return JsonResponse({'error': "Ce service de prise en charge infirmière ne peut pas être affecté à un médecin."}, status=400)
+                if infirmiere is not None and not service.accepte_infirmier():
+                    return JsonResponse({'error': "Ce service de consultation médicale ne peut pas être affecté à un infirmier."}, status=400)
+                    if False: pass
             # --- CONTRÔLE FINANCIER AVANT AFFECTATION MÉDICALE ------------
             assignation = (
                 (medecin.id if medecin else None) != passage.medecin_id
@@ -2829,6 +2844,35 @@ def _date_antecedent_depuis(texte):
         return None
 
 
+def _services_consultation_compatibles(consultation, service_soin):
+    """Le service de la nouvelle venue correspond-il au service de l'épisode ?
+
+    Comparaison sur les identifiants réels des relations ServiceSoin portées
+    par la consultation et ses passages. Aucun rapprochement par libellé.
+    """
+    if consultation is None or service_soin is None:
+        return True
+    services = set()
+    if consultation.service_soin_id:
+        services.add(consultation.service_soin_id)
+    try:
+        for passage in consultation.passages.all():
+            if passage.service_soin_id:
+                services.add(passage.service_soin_id)
+    except Exception:
+        pass
+    if not services:
+        return True
+    return service_soin.id in services
+
+
+MESSAGE_RATTACHEMENT_SERVICE_DIFFERENT = (
+    "Impossible de rattacher cette venue à la consultation sélectionnée. "
+    "Le service demandé est différent du service associé à cette consultation "
+    "précédente. Une nouvelle consultation sera créée pour ce passage."
+)
+
+
 def _consultation_est_medecine_travail(consult):
     """La consultation relève-t-elle de la médecine du travail ?
 
@@ -2837,15 +2881,8 @@ def _consultation_est_medecine_travail(consult):
     d'antécédents précharge les passages, et une requête par ligne serait
     inutile.
     """
-    if consult is None:
-        return False
-    codes = set()
-    if consult.service_soin_id and consult.service_soin:
-        codes.add((consult.service_soin.code or '').strip())
-    for passage in consult.passages.all():
-        if passage.service_soin_id and passage.service_soin:
-            codes.add((passage.service_soin.code or '').strip())
-    return CODE_SERVICE_APTITUDE in codes
+    from .classification_services import est_medecine_travail
+    return est_medecine_travail(consult)
 
 
 def _nom_utilisateur(user):
@@ -3175,25 +3212,45 @@ def antecedent_patient_restaurer(request):
 
 
 def _nom_patient_normalise(valeur):
-    """Nom comparable : majuscules, espaces multiples réduits, bords coupés."""
-    return ' '.join((valeur or '').strip().upper().split())
+    """Nom comparable : sans accents, majuscules, espaces réduits et coupés."""
+    import unicodedata
+    texte = unicodedata.normalize('NFKD', str(valeur or '')).encode(
+        'ascii', 'ignore').decode('ascii')
+    return ' '.join(texte.strip().upper().split())
+
+
+def _scope_patients_societe(user):
+    qs = Patient.objects.all()
+    if getattr(user, 'is_superuser', False):
+        return qs
+    if not getattr(user, 'surcu_id', None):
+        return qs.none()
+    return qs.filter(Q(sirccussal__in=succursales_accessibles(user))
+                     | Q(sirccussal__isnull=True))
 
 
 def _patient_nom_en_doublon(user, nom, exclude_id=None):
-    """Le nom existe-t-il déjà dans une succursale de la société de `user` ?
+    """Un patient portant ce nom existe-t-il déjà dans la société ?
 
-    Le doublon est jugé DANS LA SOCIÉTÉ, pas seulement dans la succursale
-    courante : deux sites du même établissement ne doivent pas créer deux
-    dossiers portant le même nom. La casse et les espaces de bord sont ignorés.
+    Le nom complet normalisé (casse, accents, espaces) est le SEUL critère.
     """
     nom = _nom_patient_normalise(nom)
     if not nom:
         return None
-    qs = Patient.objects.filter(nom__iexact=nom,
-                                sirccussal__in=succursales_accessibles(user))
+    qs = _scope_patients_societe(user)
     if exclude_id is not None:
-        qs = qs.exclude(id=exclude_id)
-    return qs.first()
+        qs = qs.exclude(pk=exclude_id)
+    for candidat in qs.only('id', 'nom', 'sirccussal_id'):
+        if _nom_patient_normalise(candidat.nom) == nom:
+            return candidat
+    return None
+
+
+def _patient_identite_doublon(user, nom, date_nais=None, sexe=None,
+                               telephone=None, exclude_id=None):
+    """Règle métier demandée : le nom complet est l'unique critère d'unicité.
+    Les autres champs ne permettent pas d'autoriser un homonyme."""
+    return _patient_nom_en_doublon(user, nom, exclude_id=exclude_id)
 
 
 @login_required
@@ -3215,7 +3272,7 @@ def CreationPatient(request):
     # le patient évite une requête par ligne.
     pt = (Patient.objects.for_user_sirccussal(request.user)
           .select_related('categorie_malade')
-          .order_by('-created_at'))
+          .order_by('-created_at', '-id'))
     pass
 
     # Numéro de fiche unique (format NNN/AA/XXX) : affiché avant enregistrement
@@ -3278,12 +3335,15 @@ def CreationPatient(request):
                         p = qs.first()
                         if p:
                             nom_normalise = _nom_patient_normalise(request.POST.get('nom'))[:50]
-                            doublon = _patient_nom_en_doublon(
-                                request.user, nom_normalise, exclude_id=p.id)
+                            doublon = _patient_identite_doublon(
+                                request.user, nom_normalise,
+                                date_nais=request.POST.get('date'),
+                                sexe=request.POST.get('sexe'),
+                                telephone=(request.POST.get('telephone') or '').strip(),
+                                exclude_id=p.id)
                             if doublon is not None:
                                 context['error'] = (
-                                    "Un patient portant le nom « %s » existe déjà "
-                                    "dans cette société." % nom_normalise)
+                                    "Un patient portant ce nom existe déjà dans cette société : « %s »." % nom_normalise)
                                 return render(request, 'create_patient.html', context)
                             p.nom = nom_normalise
                             p.sexe = request.POST.get('sexe')
@@ -3313,17 +3373,31 @@ def CreationPatient(request):
                             p.save()
                         else:
                             context['error'] = "Patient introuvable pour la modification"
-                    return redirect('centremedical:createpatient')
+                    return redirect(reverse('centremedical:createpatient') + '?modifie=1')
 
-                # --- MODE CRÉATION : contrôle doublon par nom DANS LA SOCIÉTÉ ---
+                # --- MODE CRÉATION : contrôle atomique d'identité ---
                 nom_normalise = _nom_patient_normalise(request.POST.get('nom'))[:50]
-                pt = _patient_nom_en_doublon(request.user, nom_normalise)
-                if pt is not None:
-                    context['error'] = (
-                        "Un patient portant le nom « %s » existe déjà dans "
-                        "cette société." % nom_normalise)
-                else:
-                        with transaction.atomic():
+                with transaction.atomic():
+                    # Verrouiller les candidats homonymes avant le contrôle.
+                    candidats = (Patient.objects.select_for_update()
+                                 .filter(nom__iexact=nom_normalise).order_by('id'))
+                    list(candidats)  # force le verrou sur PostgreSQL
+                    pt = _patient_identite_doublon(
+                        request.user, nom_normalise,
+                        date_nais=request.POST.get('date'),
+                        sexe=request.POST.get('sexe'),
+                        telephone=(request.POST.get('telephone') or '').strip())
+                    if pt is not None:
+                        context['error'] = (
+                            "Un patient portant ce nom existe déjà dans cette société : "
+                            "« %s » (fiche #%s). Création refusée pour éviter un doublon."
+                            % (pt.nom, pt.id))
+                        context['patient_existant_id'] = pt.id
+                        context['liste'] = (Patient.objects.for_user_sirccussal(request.user)
+                                            .select_related('categorie_malade')
+                                            .order_by('-created_at', '-id'))
+                        return render(request, 'create_patient.html', context)
+                    if True:
                             user_connect = CustomUser.objects.get(id=request.user.id)
                             
                             # Debug: Afficher les données reçues
@@ -3364,6 +3438,7 @@ def CreationPatient(request):
                                     groupe_sanguin = _groupe_sanguin(request.POST.get('groupe_sanguin')),
                                     heure_arrivee = _heure_ou_none(request.POST.get('heure_arrivee')),
                                     email = num_patient[:50],
+                                    sirccussal = request.user.surcu,
                                     user_id = user_connect.id
                                     )
                             pass
@@ -3381,15 +3456,15 @@ def CreationPatient(request):
                             # datejour = datetime.today().date()
                             # )    
                             try:
-                                 location = Flocation.objects.create(
-                                 location = str(obj.id)[:50],   #Tronquer l'ID si trop long
-                                 designation = str(obj.nom).upper()[:50],   #Tronquer le nom si trop long
-                                 typelocation = "A" if obj.statut == "AGENT" else "E",
-                                 datejour = datetime.today().date(),
-                                 
-                                 )        
-                                 pass
-                                 pass
+                                 # Savepoint dédié : un échec de Flocation ne doit
+                                 # jamais annuler l'enregistrement du Patient.
+                                 with transaction.atomic():
+                                     location = Flocation.objects.create(
+                                         location = str(obj.id)[:50],
+                                         designation = str(obj.nom).upper()[:50],
+                                         typelocation = "A" if obj.statut == "AGENT" else "E",
+                                         datejour = datetime.today().date(),
+                                     )
                             except Exception as flocation_error:
                                  pass
                                  # Continuer sans créer la Flocation - ce n'est pas critique pour le patient
@@ -3397,9 +3472,13 @@ def CreationPatient(request):
                             #print(f"Flocation créée avec location: {location.location}")
                             #print(f"Flocation designation: {location.designation} (longueur: {len(location.designation)})")
                             
-                            return redirect('centremedical:createpatient')
+                            return redirect(reverse('centremedical:createpatient') + '?enregistre=1')
             except Exception as e:
-                return JsonResponse({"msg": "Opération non effectuée "+str(e), "id": "0"}, safe=False)
+                context['error'] = "Opération non effectuée : %s" % e
+                context['liste'] = (Patient.objects.for_user_sirccussal(request.user)
+                                    .select_related('categorie_malade')
+                                    .order_by('-created_at', '-id'))
+                return render(request, 'create_patient.html', context)
             
     return render(request,'create_patient.html',context)
 
@@ -3585,6 +3664,9 @@ def passage_reception_creer(request):
                     return JsonResponse({'ok': False, 'error': 'Consultation introuvable pour ce patient.'}, status=400)
                 if request.user.surcu_id and consultation.sirccussal_id not in (None, request.user.surcu_id) and not request.user.is_superuser:
                     return JsonResponse({'ok': False, 'error': 'Consultation hors de votre périmètre.'}, status=403)
+                if not _services_consultation_compatibles(consultation, service):
+                    return JsonResponse({'ok': False, 'consultation_incompatible': True,
+                                         'error': MESSAGE_RATTACHEMENT_SERVICE_DIFFERENT}, status=400)
             else:
                 # Sans rattachement explicitement sélectionné à la réception,
                 # aucune consultation ouverte n'est rattachée automatiquement :
@@ -3812,6 +3894,11 @@ def InsertDate(request):
                             return JsonResponse({
                                 'error': "Ce motif ne relève pas du service de soins choisi."
                             }, status=400)
+                        if service_soin is not None:
+                            if medecin is not None and not service_soin.accepte_medecin():
+                                return JsonResponse({'error': "Ce service de prise en charge infirmière ne peut pas être affecté à un médecin."}, status=400)
+                            if infirmiere is not None and not service_soin.accepte_infirmier():
+                                return JsonResponse({'error': "Ce service de consultation médicale ne peut pas être affecté à un infirmier."}, status=400)
 
                         # ------------------------------------------------------------
                         # Création d'un épisode, ou rattachement à un épisode ouvert.
@@ -3858,27 +3945,19 @@ def InsertDate(request):
                         # appartiennent au MÊME DOMAINE, mais restent des
                         # parcours distincts : un passage de l'un ne se rattache
                         # jamais à une consultation de l'autre.
-                        CODES_MEDECINE = (CODE_SERVICE_APTITUDE,
-                                          CODE_SERVICE_CONSULTATION_TRAVAIL)
-                        type_passage = (service_soin.code
-                                        if service_soin is not None
-                                        and service_soin.code in CODES_MEDECINE
-                                        else 'CLASSIQUE')
+                        from .classification_services import (
+                            classer_service, parcours_consultation)
+                        _classes_passage = {
+                            'APTITUDE': CODE_SERVICE_APTITUDE,
+                            'TRAVAIL': CODE_SERVICE_CONSULTATION_TRAVAIL,
+                        }
+                        type_passage = _classes_passage.get(
+                            classer_service(service_soin), 'CLASSIQUE')
 
                         def type_consultation(consultation):
                             """Type effectif, lu sur l'épisode ET ses venues."""
-                            codes = set()
-                            if (consultation.service_soin_id
-                                    and consultation.service_soin):
-                                codes.add(consultation.service_soin.code)
-                            for pass_ in consultation.passages.all():
-                                if pass_.service_soin_id and pass_.service_soin:
-                                    codes.add(pass_.service_soin.code)
-                            if CODE_SERVICE_CONSULTATION_TRAVAIL in codes:
-                                return CODE_SERVICE_CONSULTATION_TRAVAIL
-                            if CODE_SERVICE_APTITUDE in codes:
-                                return CODE_SERVICE_APTITUDE
-                            return 'CLASSIQUE'
+                            return _classes_passage.get(
+                                parcours_consultation(consultation), 'CLASSIQUE')
 
                         def service_effectif(consultation):
                             """Service de l'épisode, à défaut celui de sa
@@ -3904,6 +3983,9 @@ def InsertDate(request):
                                     'error': "Rattachement refusé : cette consultation n'est pas "
                                              "ouverte, ou n'appartient pas à ce patient."
                                 }, status=400)
+                            if not _services_consultation_compatibles(consultation, service_soin):
+                                return JsonResponse({'error': MESSAGE_RATTACHEMENT_SERVICE_DIFFERENT,
+                                                     'consultation_incompatible': True}, status=400)
                             type_existant = type_consultation(consultation)
                             if type_existant != type_passage:
                                 if type_existant == CODE_SERVICE_CONSULTATION_TRAVAIL:
@@ -4548,49 +4630,18 @@ CODE_SERVICE_CONSULTATION_TRAVAIL = 'CONSULTATION_TRAVAIL'
 
 
 def _consultation_est_aptitude(consult):
-    """Cette consultation relève-t-elle de la médecine du travail ?
-
-    LE SERVICE PEUT ÊTRE PORTÉ PAR L'ÉPISODE OU PAR LA VENUE. À l'ouverture,
-    `Consultation.service_soin` est figé sur le service choisi ; mais si le
-    patient avait déjà une consultation ouverte pour un autre motif,
-    `InsertDate` ajoute une VENUE et c'est `Passage.service_soin` qui porte
-    l'aptitude. On teste donc les deux, sans jamais réécrire l'un pour l'autre.
-    """
-    if consult is None:
-        return False
-    if (consult.service_soin_id
-            and consult.service_soin.code == CODE_SERVICE_APTITUDE):
-        return True
-    return any(p.service_soin_id
-               and p.service_soin.code == CODE_SERVICE_APTITUDE
-               for p in consult.passages.all())
+    from .classification_services import est_aptitude
+    return est_aptitude(consult)
 
 
 def _consultation_est_medecine_travail(consult):
-    """Aptitude physique OU consultation médecine du travail."""
-    if consult is None:
-        return False
-    codes = {CODE_SERVICE_APTITUDE, CODE_SERVICE_CONSULTATION_TRAVAIL}
-    if consult.service_soin_id and consult.service_soin.code in codes:
-        return True
-    return any(p.service_soin_id and p.service_soin.code in codes
-               for p in consult.passages.all())
+    from .classification_services import est_medecine_travail
+    return est_medecine_travail(consult)
 
 
 def _parcours_medecine_travail(consult):
-    """'TRAVAIL' ou 'APTITUDE' pour une consultation de médecine du travail."""
-    if consult is None:
-        return ''
-    codes = set()
-    if consult.service_soin_id:
-        codes.add(consult.service_soin.code)
-    codes.update(p.service_soin.code for p in consult.passages.all()
-                 if p.service_soin_id)
-    if CODE_SERVICE_CONSULTATION_TRAVAIL in codes:
-        return 'TRAVAIL'
-    if CODE_SERVICE_APTITUDE in codes:
-        return 'APTITUDE'
-    return ''
+    from .classification_services import parcours_consultation
+    return parcours_consultation(consult)
 
 
 @login_required
@@ -4690,11 +4741,11 @@ def Consult(request):
             # porté par l'épisode OU par une venue) n'apparaît que dans le
             # module Médecine du travail. Aucune donnée n'est supprimée : seule
             # la liste de travail ordinaire la masque.
-            codes_mt = (CODE_SERVICE_APTITUDE,
-                        CODE_SERVICE_CONSULTATION_TRAVAIL)
+            from .classification_services import ids_services_parcours
+            ids_mt = ids_services_parcours()
             filtre_medecine_travail = (
-                Q(service_soin__code__in=codes_mt)
-                | Q(passages__service_soin__code__in=codes_mt))
+                Q(service_soin_id__in=ids_mt)
+                | Q(passages__service_soin_id__in=ids_mt))
             consultations_directes = consultations_directes.exclude(
                 filtre_medecine_travail).distinct()
             consultations_transferees = consultations_transferees.exclude(
@@ -7352,6 +7403,10 @@ def consultations_ouvertes(request):
     if request.user.surcu:
         qs = qs.filter(sirccussal=request.user.surcu)
 
+    service_id = (request.GET.get('service_id') or '').strip()
+    service_filtre = None
+    if service_id.isdigit():
+        service_filtre = ServiceSoin.objects.filter(pk=int(service_id)).first()
     consultations = []
     for consult in qs:
         dernier = consult.dernier_passage
@@ -7385,6 +7440,9 @@ def consultations_ouvertes(request):
                               if dernier and dernier.motif else ''),
             'plainte': ((dernier.plainte if dernier and dernier.plainte else '')
                         or (consult.patient.plainte if consult.patient else '') or ''),
+            'compatible': _services_consultation_compatibles(consult, service_filtre),
+            'motif_incompatibilite': '' if _services_consultation_compatibles(consult, service_filtre)
+            else MESSAGE_RATTACHEMENT_SERVICE_DIFFERENT,
             'dernier_passage': (dernier.date_arrivee.strftime('%d/%m/%Y')
                                 if dernier and dernier.date_arrivee else ''),
             'dernier_motif': (dernier.motif.designation
@@ -8270,12 +8328,12 @@ def consultations_en_cours(request):
     # Une consultation est d'aptitude si son épisode OU l'une de ses venues
     # porte le service APTITUDE_PHYSIQUE — la même règle que le module.
     if type_consultation:
-        codes_mt = (CODE_SERVICE_APTITUDE,
-                    CODE_SERVICE_CONSULTATION_TRAVAIL)
+        from .classification_services import ids_services_parcours
+        ids_mt = ids_services_parcours()
         medecine_travail_ids = (Consultation.objects
                                 .filter(
-                                    Q(service_soin__code__in=codes_mt)
-                                    | Q(passages__service_soin__code__in=codes_mt))
+                                    Q(service_soin_id__in=ids_mt)
+                                    | Q(passages__service_soin_id__in=ids_mt))
                                 .values('pk'))
         if type_consultation == 'aptitude':
             qs = qs.filter(pk__in=medecine_travail_ids)
@@ -13735,6 +13793,7 @@ def consommation_accessoire_enregistrer(request):
                     consultation=consult,
                     medecin_prescripteur=medecin_prescripteur,
                     motif=ligne['motif'],
+                    facturable=bool(data.get('facturable', True)),
                     statut='EN_ATTENTE',
                     user=request.user,
                     sirccussal=(site or transfert.sirccussal),
@@ -14686,6 +14745,7 @@ def transfert_service_consommer(request):
             quantite=quantite,
             patient=patient,
             motif=(data.get('motif') or '').strip()[:250] or None,
+            facturable=bool(data.get('facturable', True)),
             statut='EN_ATTENTE',
             user=request.user,
             sirccussal=transfert.sirccussal,
@@ -15038,6 +15098,44 @@ def consommations_rapport_pdf(request):
     response = HttpResponse(pdf, content_type='application/pdf')
     response['Content-Disposition'] = (
         'inline; filename="rapport_consommations.pdf"')
+    return response
+
+
+@login_required
+def consommations_synthese_page(request):
+    """Rapport « Synthèse consommation » — mêmes filtres que le rapport détaillé."""
+    refus = _refus_si_pas_pharmacie(request)
+    if refus:
+        if not peut_consulter_supervision(request.user, request):
+            messages.error(request, refus)
+            return redirect('gestionstock:home')
+    from .consommations_report import construire_synthese
+    rapport = construire_synthese(request)
+    return render(request, 'consommations_synthese.html', rapport)
+
+
+@login_required
+def consommations_synthese_pdf(request):
+    refus = _refus_si_pas_pharmacie(request)
+    if refus and not peut_consulter_supervision(request.user, request):
+        return HttpResponse(refus, status=403)
+    from .consommations_report import construire_synthese, generer_synthese_pdf
+    rapport = construire_synthese(request)
+    response = HttpResponse(generer_synthese_pdf(rapport, request), content_type='application/pdf')
+    response['Content-Disposition'] = 'inline; filename="synthese_consommation.pdf"'
+    return response
+
+
+@login_required
+def consommations_synthese_excel(request):
+    refus = _refus_si_pas_pharmacie(request)
+    if refus and not peut_consulter_supervision(request.user, request):
+        return HttpResponse(refus, status=403)
+    from .consommations_report import construire_synthese, generer_synthese_excel
+    rapport = construire_synthese(request)
+    response = HttpResponse(generer_synthese_excel(rapport, request),
+                            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    response['Content-Disposition'] = 'attachment; filename="synthese_consommation.xlsx"'
     return response
 
 

@@ -43,6 +43,7 @@ from .views import (
     # TÂCHE 158 — rapport imprimable des transferts et réquisitions.
     transferts_rapport_page, transferts_rapport_pdf,
     consommations_rapport_page, consommations_rapport_pdf,
+    consommations_synthese_page, consommations_synthese_pdf, consommations_synthese_excel,
     transferer_consultation,
     consultations_ouvertes,
     motifs_passage, consultation_detail,
@@ -127,7 +128,8 @@ from .views_antecedent_options import (
     antecedent_option_enregistrer, antecedent_option_supprimer,
     antecedent_options_liste, antecedent_options_page)
 from .views_traitements import (
-    traitements_infirmiers, traitement_infirmier_detail,
+    traitements_infirmiers, traitement_infirmier_detail, actes_medicaux_liste,
+    ordonnance_soins_enregistrer, ordonnance_soins_imprimer, actes_observation_enregistrer,
     observation_infirmiere_enregistrer,
 )
 from .views_suivi import (suivi_administration_enregistrer, vue_suivi_jour,
@@ -275,6 +277,10 @@ urlpatterns = [
     path('rapport-infirmier/imprimer/<int:rapport_id>/', imprimer_rapport_infirmier, name='imprimer_rapport_infirmier'),
     path('observation/lignes-moment', obs_lignes_moment, name='obs_lignes_moment'),
     path('infirmier/traitements', traitements_infirmiers, name='traitements_infirmiers'),
+    path('infirmier/actes-medicaux', actes_medicaux_liste, name='actes_medicaux_liste'),
+    path('infirmier/actes/observation', actes_observation_enregistrer, name='actes_observation_enregistrer'),
+    path('infirmier/ordonnance/soins', ordonnance_soins_enregistrer, name='ordonnance_soins_enregistrer'),
+    path('infirmier/ordonnance/soins/<int:ordonnance_id>/imprimer', ordonnance_soins_imprimer, name='ordonnance_soins_imprimer'),
     path('infirmier/traitement/detail', traitement_infirmier_detail, name='traitement_infirmier_detail'),
     path('infirmier/observation/enregistrer', observation_infirmiere_enregistrer, name='observation_enregistrer'),
     path('suivi/administration/enregistrer', suivi_administration_enregistrer, name='suivi_administration_enregistrer'),
@@ -539,6 +545,12 @@ urlpatterns = [
          name='consommations_rapport_page'),
     path('pharmacie/rapports/consommations/pdf', consommations_rapport_pdf,
          name='consommations_rapport_pdf'),
+    path('pharmacie/rapports/consommations/synthese', consommations_synthese_page,
+         name='consommations_synthese_page'),
+    path('pharmacie/rapports/consommations/synthese/pdf', consommations_synthese_pdf,
+         name='consommations_synthese_pdf'),
+    path('pharmacie/rapports/consommations/synthese/excel', consommations_synthese_excel,
+         name='consommations_synthese_excel'),
     path('pharmacie/ventes-externes', ventes_externes,
          name='ventes_externes'),
     path('pharmacie/ventes-externes/patients', ventes_externes_patients,

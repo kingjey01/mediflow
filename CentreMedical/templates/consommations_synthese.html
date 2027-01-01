@@ -1,0 +1,81 @@
+{% extends 'main.html' %}
+{% load static %}
+{% block title %}<h3><i class="fas fa-chart-pie text-primary"></i> Synthèse consommation</h3>{% endblock %}
+{% block content %}
+<style>
+  @media print { .no-print, .main-sidebar, .main-header, .main-footer, .topbar { display:none !important; } #content-wrapper { margin-left:0 !important; } }
+</style>
+<div class="container-fluid">
+  <div class="d-flex justify-content-between align-items-start flex-wrap mb-3 no-print">
+    <div>
+      <h4 class="font-weight-bold mb-1">Synthèse consommation</h4>
+      <div class="small text-muted">
+        Période : {{ labels.periode }} — Médecin : {{ labels.medecin }} — Agent : {{ labels.agent }}
+        — Patient : {{ labels.patient }} — Site : {{ labels.site }}
+        — Catégorie : {{ labels.categorie }} — Produit : {{ labels.produit }}
+      </div>
+      <div class="small text-muted">Taux CDF/USD : {{ taux|floatformat:2|default:'non disponible' }} — seules les consommations validées sont comptées.</div>
+    </div>
+    <div class="d-flex flex-wrap" style="gap:.4rem;">
+      <a href="{% url 'centremedical:consommations_rapport_page' %}{% if query_string %}?{{ query_string }}{% endif %}" class="btn btn-outline-secondary btn-sm"><i class="fa fa-arrow-left"></i> Rapport détaillé / filtres</a>
+      <a href="{% url 'centremedical:consommations_synthese_pdf' %}{% if query_string %}?{{ query_string }}{% endif %}" target="_blank" class="btn btn-danger btn-sm"><i class="fa fa-file-pdf"></i> PDF</a>
+      <a href="{% url 'centremedical:consommations_synthese_excel' %}{% if query_string %}?{{ query_string }}{% endif %}" class="btn btn-success btn-sm"><i class="fa fa-file-excel"></i> Excel</a>
+      <button type="button" class="btn btn-outline-primary btn-sm" onclick="window.print()"><i class="fa fa-print"></i> Imprimer</button>
+    </div>
+  </div>
+
+  <div class="card shadow mb-4">
+    <div class="card-header py-2"><h6 class="m-0 font-weight-bold text-primary">1. Synthèse par produit</h6></div>
+    <div class="card-body table-responsive">
+      <table class="table table-sm table-bordered dt-conso" id="dtSynthProduits">
+        <thead><tr><th>N°</th><th>Produit</th><th class="text-right">Prix d'achat unitaire USD</th><th class="text-right">Quantité totale consommée</th><th class="text-right">Valeur totale USD</th><th class="text-right">Valeur totale CDF</th></tr></thead>
+        <tbody>{% for p in produits %}<tr><td>{{ forloop.counter }}</td><td>{{ p.produit }}</td><td class="text-right">{{ p.prix_achat_usd|floatformat:2 }}</td><td class="text-right">{{ p.quantite|floatformat:'-3' }}</td><td class="text-right">{{ p.valeur_usd|floatformat:2 }}</td><td class="text-right">{{ p.valeur_cdf|floatformat:2 }}</td></tr>{% empty %}<tr><td colspan="6" class="text-center text-muted">Aucune consommation validée pour ces filtres.</td></tr>{% endfor %}</tbody>
+        <tfoot><tr class="font-weight-bold"><td colspan="3">TOTAL</td><td class="text-right">{{ total.quantite|floatformat:'-3' }}</td><td class="text-right">{{ total.valeur_usd|floatformat:2 }}</td><td class="text-right">{{ total.valeur_cdf|floatformat:2 }}</td></tr></tfoot>
+      </table>
+    </div>
+  </div>
+
+  <div class="card shadow mb-4">
+    <div class="card-header py-2"><h6 class="m-0 font-weight-bold text-primary">2. Produits consommés par catégorie de patients</h6></div>
+    <div class="card-body table-responsive">
+      <h6 class="small font-weight-bold">Quantités consommées</h6>
+      <table class="table table-sm table-bordered dt-conso" id="dtSynthQuantites">
+        <thead><tr><th>Produit</th>{% for c in noms_categories %}<th class="text-right">{{ c }}</th>{% endfor %}<th class="text-right">Total</th></tr></thead>
+        <tbody>{% for m in matrice %}<tr><td>{{ m.produit }}</td>{% for v in m.par_categorie %}<td class="text-right">{{ v.quantite|floatformat:'-3' }}</td>{% endfor %}<td class="text-right font-weight-bold">{{ m.quantite|floatformat:'-3' }}</td></tr>{% empty %}<tr><td colspan="{{ noms_categories|length|add:2 }}" class="text-center text-muted">Aucune donnée.</td></tr>{% endfor %}</tbody>
+      </table>
+      <h6 class="small font-weight-bold mt-3">Valeurs financières USD par catégorie</h6>
+      <table class="table table-sm table-bordered dt-conso" id="dtSynthValeurs">
+        <thead><tr><th>Produit</th>{% for c in noms_categories %}<th class="text-right">{{ c }} USD</th>{% endfor %}<th class="text-right">Total USD</th></tr></thead>
+        <tbody>{% for m in matrice %}<tr><td>{{ m.produit }}</td>{% for v in m.par_categorie %}<td class="text-right">{{ v.valeur_usd|floatformat:2 }}</td>{% endfor %}<td class="text-right font-weight-bold">{{ m.valeur_usd|floatformat:2 }}</td></tr>{% empty %}<tr><td colspan="{{ noms_categories|length|add:2 }}" class="text-center text-muted">Aucune donnée.</td></tr>{% endfor %}</tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card shadow mb-4">
+    <div class="card-header py-2"><h6 class="m-0 font-weight-bold text-primary">3. Récapitulatif général par catégorie de patients</h6></div>
+    <div class="card-body table-responsive">
+      <table class="table table-sm table-bordered" id="dtSynthCategories">
+        <thead><tr><th>N°</th><th>Catégorie de patients</th><th class="text-right">Quantité totale consommée</th><th class="text-right">Valeur totale USD</th><th class="text-right">Valeur totale CDF</th></tr></thead>
+        <tbody>{% for c in categories %}<tr><td>{{ forloop.counter }}</td><td>{{ c.categorie }}</td><td class="text-right">{{ c.quantite|floatformat:'-3' }}</td><td class="text-right">{{ c.valeur_usd|floatformat:2 }}</td><td class="text-right">{{ c.valeur_cdf|floatformat:2 }}</td></tr>{% empty %}<tr><td colspan="5" class="text-center text-muted">Aucune donnée.</td></tr>{% endfor %}</tbody>
+        <tfoot><tr class="font-weight-bold"><td colspan="2">TOTAL GÉNÉRAL</td><td class="text-right">{{ total.quantite|floatformat:'-3' }}</td><td class="text-right">{{ total.valeur_usd|floatformat:2 }}</td><td class="text-right">{{ total.valeur_cdf|floatformat:2 }}</td></tr></tfoot>
+      </table>
+    </div>
+  </div>
+
+  <div class="alert alert-primary font-weight-bold">
+    4. Total général de toutes les consommations : {{ total.quantite|floatformat:'-3' }} unités — {{ total.valeur_usd|floatformat:2 }} USD — {{ total.valeur_cdf|floatformat:2 }} CDF
+  </div>
+</div>
+<script>
+(function () {
+  function init() {
+    if (!window.jQuery || !jQuery.fn.DataTable) { return; }
+    jQuery('.dt-conso, #dtSynthCategories').each(function () {
+      if (!this.id || jQuery.fn.DataTable.isDataTable(this)) { return; }
+      jQuery(this).DataTable({pageLength: 10, lengthMenu: [[10,25,50,100],[10,25,50,100]], order: [], autoWidth: false});
+    });
+  }
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); } else { setTimeout(init, 80); }
+})();
+</script>
+{% endblock %}

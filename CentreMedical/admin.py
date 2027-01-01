@@ -609,3 +609,31 @@ class PrestationFacturableAdmin(admin.ModelAdmin):
                     'service_destination', 'montant_usd', 'montant_cdf', 'statut')
     list_filter = ('source_type', 'statut')
     search_fields = ('designation', 'patient__nom', 'passage__patient__nom')
+
+
+@admin.register(ActeMedical)
+class ActeMedicalAdmin(admin.ModelAdmin):
+    list_display = ('code', 'libelle', 'categorie', 'actif', 'montant_usd', 'montant_cdf', 'mode_facturation')
+    list_filter = ('actif', 'mode_facturation', 'categorie')
+    list_editable = ('actif',)
+    search_fields = ('code', 'libelle', 'description')
+
+
+@admin.register(ObservationActe)
+class ObservationActeAdmin(admin.ModelAdmin):
+    list_display = ('observation', 'acte', 'patient', 'professionnel', 'date_heure', 'statut')
+    list_filter = ('statut', 'acte')
+    search_fields = ('acte__libelle', 'patient__nom')
+
+
+class OrdonnanceSoinLigneInline(admin.TabularInline):
+    model = OrdonnanceSoinLigne
+    extra = 0
+
+
+@admin.register(OrdonnanceSoins)
+class OrdonnanceSoinsAdmin(admin.ModelAdmin):
+    list_display = ('id', 'patient', 'infirmiere', 'traitement_infirmier', 'date_prescription', 'statut')
+    list_filter = ('statut',)
+    search_fields = ('patient__nom', 'infirmiere__username')
+    inlines = [OrdonnanceSoinLigneInline]

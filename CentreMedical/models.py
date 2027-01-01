@@ -664,17 +664,8 @@ class Consultation(TimespantedModel):
 
         Le service peut être porté par l'ÉPISODE ou par une VENUE.
         """
-        codes = set()
-        if self.service_soin_id and self.service_soin:
-            codes.add(self.service_soin.code)
-        for passage in self.passages.all():
-            if passage.service_soin_id and passage.service_soin:
-                codes.add(passage.service_soin.code)
-        if 'CONSULTATION_TRAVAIL' in codes:
-            return 'TRAVAIL'
-        if 'APTITUDE_PHYSIQUE' in codes:
-            return 'APTITUDE'
-        return ''
+        from .classification_services import parcours_consultation
+        return parcours_consultation(self)
 
     @property
     def medecin_du_jour(self):
@@ -1390,6 +1381,39 @@ class ServiceSoin(TimespantedModel):
     def __str__(self):
         return f"{self.designation or self.code or 'Service de soins'} - {self.sirccussal.designation if self.sirccussal else 'N/A'}"
 
+    @property
+    def categories_professionnelles(self):
+        """Catégories de professionnels autorisées pour ce service.
+
+        S'appuie d'abord sur les orientations réellement configurées dans
+        l'administration (MEDECIN / INFIRMIER), puis sur la nature du service
+        lorsque la relation n'est pas renseignée. Un service de soins/prisse en
+        charge infirmière n'accepte pas un médecin ; une consultation médicale
+        n'accepte pas un infirmier.
+        """
+        locs = {o.location.upper() for o in self.orientations.all()
+                if getattr(o, 'location', None)}
+        cats = set()
+        if 'MEDECIN' in locs:
+            cats.add('MEDECIN')
+        if 'INFIRMIER' in locs:
+            cats.add('INFIRMIER')
+        if cats:
+            return cats
+        texte = ((self.code or '') + ' ' + (self.designation or '')).upper()
+        if any(x in texte for x in ('PRISE_EN_CHARGE', 'SOIN', 'INFIRM', 'TRAITEMENT', 'PANSEMENT')):
+            return {'INFIRMIER'}
+        if any(x in texte for x in ('CONSULT', 'MEDECINE', 'MÉDECINE', 'APTITUDE',
+                                    'URGENCE', 'IMAGERIE', 'LABORATOIRE', 'PHARMACIE')):
+            return {'MEDECIN'}
+        return {'MEDECIN'}
+
+    def accepte_medecin(self):
+        return 'MEDECIN' in self.categories_professionnelles
+
+    def accepte_infirmier(self):
+        return 'INFIRMIER' in self.categories_professionnelles
+
 class EtapeConsultation(TimespantedModel):
     """Référentiel paramétrable des étapes d'une consultation (géré par l'admin)."""
     designation = models.CharField(max_length=150, blank=True, null=True, verbose_name="Désignation")
@@ -2100,6 +2124,9 @@ class ConsommationAccessoire(TimespantedModel):
     # ÉTAT DE VALIDATION (tâche 146) : la déclaration et la sortie physique
     # sont DEUX opérations distinctes, et une consommation validée ne peut
     # jamais produire une seconde sortie.
+    facturable = models.BooleanField(
+        default=True, verbose_name="Consommation facturable",
+        help_text="Décoché : consommation interne du service, sans ligne à payer pour le patient.")
     statut = models.CharField(max_length=12, choices=STATUTS_CONSOMMATION,
                               default='EN_ATTENTE', verbose_name="Statut")
     validee_par = models.ForeignKey(
@@ -3372,6 +3399,9 @@ class TraitementInfirmier(TimespantedModel):
     infirmiere = models.ForeignKey('parametrage.CustomUser', on_delete=models.SET_NULL, null=True, blank=True,
                                    related_name='traitements_infirmiers', verbose_name="Infirmière")
     traitement = models.TextField(blank=True, null=True, verbose_name="Traitement / soin affecté")
+    type_traitement = models.ForeignKey(
+        'TypeTraitement', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='traitements_infirmiers', verbose_name="Type de traitement")
     statut = models.CharField(max_length=10, choices=STATUTS, default='A_FAIRE', verbose_name="Statut")
     date_prise_en_charge = models.DateTimeField(blank=True, null=True, verbose_name="Prise en charge")
     date_finalisation = models.DateTimeField(blank=True, null=True, verbose_name="Finalisation")
@@ -3387,6 +3417,123 @@ class TraitementInfirmier(TimespantedModel):
 
     def __str__(self):
         return f"Traitement #{self.id} - {self.consultation.patient.nom if self.consultation and self.consultation.patient else '-'}"
+
+class OrdonnanceSoins(TimespantedModel):
+    """Ordonnance de soins établie par un infirmier (circuit A, sans médecin)."""
+    patient = models.ForeignKey(Patient, on_delete=models.SET_NULL, null=True, blank=True)
+    passage = models.ForeignKey('Passage', on_delete=models.SET_NULL, null=True, blank=True,
+                                related_name='ordonnances_soins')
+    consultation = models.ForeignKey('Consultation', on_delete=models.SET_NULL, null=True, blank=True,
+                                     related_name='ordonnances_soins')
+    traitement_infirmier = models.ForeignKey(
+        'TraitementInfirmier', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='ordonnances_soins', verbose_name="Prise en charge infirmière")
+    infirmiere = models.ForeignKey('parametrage.CustomUser', on_delete=models.SET_NULL,
+                                   null=True, blank=True, related_name='ordonnances_soins')
+    date_prescription = models.DateTimeField(default=timezone.now)
+    observation = models.TextField(blank=True, null=True, verbose_name="Observation / consigne")
+    statut = models.CharField(max_length=12, choices=(('ACTIVE', 'Active'), ('ANNULEE', 'Annulée')),
+                              default='ACTIVE')
+
+    class Meta:
+        verbose_name = "Ordonnance de soins infirmiers"
+        verbose_name_plural = "Ordonnances de soins infirmiers"
+        ordering = ['-date_prescription', '-id']
+
+    def __str__(self):
+        return 'Ordonnance de soins #%s — %s' % (
+            self.pk, self.patient.nom if self.patient else '—')
+
+
+class OrdonnanceSoinLigne(TimespantedModel):
+    ordonnance = models.ForeignKey(OrdonnanceSoins, on_delete=models.CASCADE,
+                                   related_name='lignes')
+    produit = models.ForeignKey('gestionstock.Farticle', on_delete=models.SET_NULL,
+                                null=True, blank=True, related_name='lignes_ordonnances_soins')
+    designation = models.CharField(max_length=255, verbose_name="Produit / médicament")
+    quantite = models.CharField(max_length=100, blank=True, null=True, verbose_name="Quantité")
+    posologie = models.CharField(max_length=255, blank=True, null=True, verbose_name="Posologie / consigne")
+
+    class Meta:
+        verbose_name = "Ligne d'ordonnance de soins"
+        verbose_name_plural = "Lignes d'ordonnances de soins"
+        ordering = ['id']
+
+
+class ActeMedical(TimespantedModel):
+    """Nomenclature configurable des actes médicaux et infirmiers."""
+    MODES_FACTURATION = (
+        ('SEPAREE', 'Facturé séparément'),
+        ('INCLUSE', 'Inclus dans le type de traitement'),
+        ('NON_FACTURE', 'Non facturable'),
+    )
+    code = models.CharField(max_length=50, verbose_name="Code")
+    libelle = models.CharField(max_length=180, verbose_name="Libellé de l'acte")
+    description = models.TextField(blank=True, null=True, verbose_name="Description")
+    categorie = models.CharField(max_length=100, blank=True, null=True, verbose_name="Catégorie")
+    actif = models.BooleanField(default=True, verbose_name="Actif")
+    montant_usd = models.FloatField(default=0, verbose_name="Tarif USD")
+    montant_cdf = models.FloatField(default=0, verbose_name="Tarif CDF")
+    mode_facturation = models.CharField(
+        max_length=20, choices=MODES_FACTURATION, default='SEPAREE',
+        verbose_name="Mode de facturation")
+    type_traitement = models.ForeignKey(
+        'TypeTraitement', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='actes_medicaux', verbose_name="Type de traitement associé")
+
+    class Meta:
+        verbose_name = "Acte médical"
+        verbose_name_plural = "Actes médicaux"
+        ordering = ['libelle', 'code']
+        constraints = [
+            models.UniqueConstraint(Lower('code'), name='actemedical_code_unique'),
+        ]
+        indexes = [models.Index(fields=['sirccussal', 'actif'])]
+
+    def __str__(self):
+        return '%s — %s' % (self.code, self.libelle)
+
+
+class ObservationActe(TimespantedModel):
+    """Relation plusieurs-à-plusieurs entre une observation et les actes réalisés."""
+    observation = models.ForeignKey(
+        'ObservationInfirmiere', on_delete=models.CASCADE,
+        related_name='actes_realises', verbose_name="Observation infirmière")
+    prescription = models.ForeignKey(
+        'PrescriptionMedicale', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='actes_realises', verbose_name="Prescription médicale (globale)")
+    acte = models.ForeignKey(
+        ActeMedical, on_delete=models.PROTECT,
+        related_name='observations', verbose_name="Acte médical")
+    patient = models.ForeignKey(Patient, on_delete=models.SET_NULL, null=True, blank=True)
+    passage = models.ForeignKey('Passage', on_delete=models.SET_NULL, null=True, blank=True)
+    consultation = models.ForeignKey('Consultation', on_delete=models.SET_NULL, null=True, blank=True)
+    traitement_infirmier = models.ForeignKey(
+        'TraitementInfirmier', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='actes_realises')
+    professionnel = models.ForeignKey(
+        'parametrage.CustomUser', on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='actes_realises')
+    date_heure = models.DateTimeField(default=timezone.now, verbose_name="Date et heure")
+    statut = models.CharField(
+        max_length=12, choices=(('REALISE', 'Réalisé'), ('ANNULE', 'Annulé')),
+        default='REALISE', verbose_name="Statut de réalisation")
+    tarif_usd = models.FloatField(default=0, verbose_name="Tarif USD appliqué")
+    tarif_cdf = models.FloatField(default=0, verbose_name="Tarif CDF appliqué")
+
+    class Meta:
+        verbose_name = "Acte réalisé sur observation"
+        verbose_name_plural = "Actes réalisés sur observations"
+        ordering = ['date_heure', 'id']
+        constraints = [
+            models.UniqueConstraint(fields=['observation', 'acte'],
+                                    name='observation_acte_unique'),
+        ]
+        indexes = [models.Index(fields=['patient', 'consultation'])]
+
+    def __str__(self):
+        return '%s — %s' % (self.observation_id, self.acte.libelle)
+
 
 class ObservationInfirmiere(TimespantedModel):
     """Intervention réellement effectuée par l'infirmière pour un TraitementInfirmier."""
@@ -3405,6 +3552,9 @@ class ObservationInfirmiere(TimespantedModel):
     remarque = models.TextField(blank=True, null=True, verbose_name="Remarque")
     date_soin = models.DateTimeField(default=timezone.now, verbose_name="Date et heure du soin")
     resultat = models.CharField(max_length=10, choices=RESULTATS, blank=True, null=True, verbose_name="Résultat")
+    actes = models.ManyToManyField(
+        'ActeMedical', through='ObservationActe', related_name='observations_infirmieres',
+        blank=True, verbose_name="Actes médicaux réalisés")
 
     class Meta:
         verbose_name = "Observation infirmière"

@@ -569,7 +569,7 @@ saisie d'un formulaire qui serait refusé.{% endcomment %}
                     <select class="form-control" id="passageServiceSoin">
                         <option value="">— Aucun —</option>
                         {% for s in service_soins %}
-                            <option value="{{ s.id }}">{{ s.designation }}</option>
+                            <option value="{{ s.id }}" data-categories="{{ s.categories_professionnelles|join:',' }}">{{ s.designation }}</option>
                         {% endfor %}
                     </select>
                 </div>
@@ -580,6 +580,8 @@ saisie d'un formulaire qui serait refusé.{% endcomment %}
                 automatique, sans fermer la précédente.{% endcomment %}
                 <div class="form-group d-none" id="passageCibleBloc">
                     <label for="passageConsultationCible">Rattacher à une consultation existante</label>
+                    <input type="text" id="passageConsultationSearch" class="form-control form-control-sm mb-1"
+                           autocomplete="off" placeholder="Rechercher : numéro, date, service, type…">
                     <select class="form-control" id="passageConsultationCible">
                         <option value="">— Automatique —</option>
                     </select>
@@ -1068,7 +1070,7 @@ $(document).ready(function () {
         $('#passageUrgence').val($(this).data('urgence') || 'FAIBLE').trigger('change');
         // Pré-remplissage : l'affectation ACTUELLE de la consultation, que la
         // réception peut modifier si le patient voit quelqu'un d'autre.
-        $('#passageMedecin').val($(this).data('medecin') || '');
+        $('#passageMedecin').val($(this).data('medecin') || ''); passageCompatibiliteProfessionnels();
         $('#passageMedecin').prop('disabled', false);
         $('#passageModal').modal('show');
         $('#passageServiceSoin').val(passageServiceActuel);
@@ -1127,6 +1129,18 @@ $(document).ready(function () {
     $(document).on('change', '#passageInfirmiere', function () {
         if ($(this).val()) { $('#passageMedecin').val(''); }
     });
+    function passageCompatibiliteProfessionnels() {
+        var cats = String($('#passageServiceSoin option:selected').attr('data-categories') || '').split(',');
+        var medOk = cats.indexOf('MEDECIN') !== -1;
+        var infOk = cats.indexOf('INFIRMIER') !== -1;
+        $('#passageMedecin').prop('disabled', !medOk);
+        $('#passageInfirmiere').prop('disabled', !infOk);
+        if (!medOk) { $('#passageMedecin').val(''); }
+        if (!infOk) { $('#passageInfirmiere').val(''); }
+    }
+    $(document).on('change', '#passageServiceSoin', function () { passageCompatibiliteProfessionnels(); });
+    $(document).on('change', '#passageMedecin', function () { if ($(this).val()) { $('#passageInfirmiere').val(''); } });
+    $(document).on('change', '#passageInfirmiere', function () { if ($(this).val()) { $('#passageMedecin').val(''); } });
     $(document).on('click', '#passageValider', function () {
         var motif = $('#passageMotif').val();
         var medecin = $('#passageMedecin').val();
@@ -1232,20 +1246,36 @@ $(document).ready(function () {
         var h = '<option value="">— Automatique —</option>';
         $('#passageConsultationCible').html(h);
         if(!patientId){ return; }
+        $('#passageConsultationSearch').val('');
         $.getJSON('{% url "centremedical:consultations_ouvertes" %}',
-                  {patient_id: patientId},
+                  {patient_id: patientId, service_id: $('#passageServiceSoin').val() || ''},
                   function(d){
             var html = '<option value="">— Automatique —</option>';
             $.each(d.consultations || [], function(_, c){
                 var type = c.parcours === 'TRAVAIL' ? 'Consultation médecine du travail'
                     : (c.est_aptitude ? 'Aptitude physique' : 'Classique');
                 var libelle = type + ' #' + c.id
-                    + (c.service_soin ? ' — ' + c.service_soin : '');
-                html += '<option value="' + c.id + '">' + esc(libelle) + '</option>';
+                    + (c.service_soin ? ' — ' + c.service_soin : '')
+                    + (c.debut ? ' — ' + c.debut : '');
+                var ok = c.compatible !== false;
+                if (!ok) { libelle += ' — service différent'; }
+                html += '<option value="' + c.id + '" data-compatible="' + (ok ? '1' : '0') + '"' + (ok ? '' : ' disabled') + '>' + esc(libelle) + '</option>';
             });
             $('#passageConsultationCible').html(html);
+            filtrerConsultationsCibles();
         });
     }
+    function filtrerConsultationsCibles() {
+        var q = String($('#passageConsultationSearch').val() || '').toLowerCase().trim();
+        $('#passageConsultationCible option').each(function () {
+            if (!$(this).val()) { return; }
+            var okSearch = !q || $(this).text().toLowerCase().indexOf(q) !== -1;
+            var compatible = $(this).attr('data-compatible') !== '0';
+            $(this).prop('hidden', !okSearch).prop('disabled', !okSearch || !compatible);
+            if ($(this).prop('selected') && $(this).prop('disabled')) { $('#passageConsultationCible').val(''); }
+        });
+    }
+    $(document).on('input', '#passageConsultationSearch', function () { filtrerConsultationsCibles(); });
 
     $(document).on('click', '.changer-service', function(){
         var $b = $(this);

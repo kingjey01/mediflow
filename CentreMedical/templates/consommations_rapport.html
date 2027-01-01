@@ -130,10 +130,16 @@
             — Site : {{ labels.site }} — Consultation : {{ labels.consultation }}
             — Catégorie : {{ labels.categorie }} — Produit : {{ labels.produit }}
         </div>
-        <a href="{% url 'centremedical:consommations_rapport_pdf' %}{% if query_string %}?{{ query_string }}{% endif %}"
-           target="_blank" class="btn btn-danger btn-sm">
+        <div class="d-flex" style="gap:.4rem;">
+          <a href="{% url 'centremedical:consommations_synthese_page' %}{% if query_string %}?{{ query_string }}{% endif %}"
+             class="btn btn-primary btn-sm">
+            <i class="fas fa-chart-pie"></i> Synthèse consommation
+          </a>
+          <a href="{% url 'centremedical:consommations_rapport_pdf' %}{% if query_string %}?{{ query_string }}{% endif %}"
+             target="_blank" class="btn btn-danger btn-sm">
             <i class="fa fa-print"></i> Imprimer
-        </a>
+          </a>
+        </div>
     </div>
 
     <div class="card shadow mb-4">

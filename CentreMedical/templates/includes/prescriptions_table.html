@@ -112,6 +112,9 @@ qu'un gestionnaire ait à être rebranché.{% endcomment %}
                         <button type="button" class="btn btn-primary btn-sm" onclick="obsOpen({{ p.id }})">
                             <i class="fa fa-stethoscope"></i> Observation
                         </button>
+                        <button type="button" class="btn btn-info btn-sm btn-actes-medicaux" data-consultation-id="{{ p.consultation_id }}" data-prescription-id="{{ p.id }}">
+                            <i class="fa fa-procedures"></i> Actes médicaux
+                        </button>
                     {% endif %}
                     {% comment %}« Imprimer » : un MÉDECIN n'imprime
                     que SES ordonnances (tâche 52). La liste est déjà

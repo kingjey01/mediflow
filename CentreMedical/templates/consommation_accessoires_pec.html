@@ -115,6 +115,10 @@ déduit PAS le stock : la sortie physique est validée ensuite par la pharmacie.
                     <label class="small mb-1" for="pecMotif">Motif / observation</label>
                     <input type="text" id="pecMotif" class="form-control" maxlength="250"
                            placeholder="Ex. : pose de cathéter, pansement…">
+                    <div class="form-check mt-2">
+                        <input type="checkbox" class="form-check-input" id="pecFacturable" checked>
+                        <label class="form-check-label small" for="pecFacturable">Facturable — ajouter à la facture du patient</label>
+                    </div>
                 </div>
                 <div class="col-md-4 mb-2">
                     <button type="button" id="pecAjouter" class="btn btn-success btn-block">
@@ -330,7 +334,8 @@ $(function () {
                 site_id: site,
                 medecin_id: $('#pecMedecin').val(),
                 lignes: lignes,
-                motif: $('#pecMotif').val()
+                motif: $('#pecMotif').val(),
+                facturable: $('#pecFacturable').is(':checked')
             })
         }).done(function (d) {
             if (d && d.error) { pecMsg(d.error, true); return; }

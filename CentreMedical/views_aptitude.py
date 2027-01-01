@@ -142,11 +142,12 @@ def _passage_aptitude(consultation):
     passages = list(consultation.passages
                     .select_related('motif', 'service_soin', 'medecin', 'infirmiere')
                     .order_by('-date_arrivee', '-id'))
+    from .classification_services import est_medecine_travail
     for passage in passages:
-        if (passage.service_soin_id
-                and passage.service_soin.code in (
-                    CODE_SERVICE_APTITUDE, CODE_SERVICE_CONSULTATION_TRAVAIL)):
-            return passage
+        if passage.service_soin_id and passage.service_soin_id and                 est_medecine_travail(consultation):
+            from .classification_services import classer_service
+            if classer_service(passage.service_soin):
+                return passage
     jour = _passage_du_jour(consultation)
     if jour is not None:
         return jour
@@ -155,11 +156,12 @@ def _passage_aptitude(consultation):
 
 def _est_aptitude(consultation, passage):
     """Le service d'aptitude est-il porté par l'épisode ou par la venue ?"""
+    from .classification_services import classer_service
     return bool(
         (consultation.service_soin_id
-         and consultation.service_soin.code == CODE_SERVICE_APTITUDE)
+         and classer_service(consultation.service_soin) == 'APTITUDE')
         or (passage and passage.service_soin_id
-            and passage.service_soin.code == CODE_SERVICE_APTITUDE))
+            and classer_service(passage.service_soin) == 'APTITUDE'))
 
 
 def _parcours_filtre(request):
@@ -175,14 +177,15 @@ def _parcours_filtre(request):
 def _parcours_fiche(consultation, passage):
     """« APTITUDE », « TRAVAIL » ou None — le service porté par l'épisode ou
     par la venue, sans jamais deviner."""
-    codes = set()
+    from .classification_services import classer_service
+    classes = set()
     if consultation is not None and consultation.service_soin_id:
-        codes.add(consultation.service_soin.code)
+        classes.add(classer_service(consultation.service_soin))
     if passage is not None and passage.service_soin_id:
-        codes.add(passage.service_soin.code)
-    if CODE_SERVICE_CONSULTATION_TRAVAIL in codes:
+        classes.add(classer_service(passage.service_soin))
+    if 'TRAVAIL' in classes:
         return 'TRAVAIL'
-    if CODE_SERVICE_APTITUDE in codes:
+    if 'APTITUDE' in classes:
         return 'APTITUDE'
     return None
 
@@ -495,8 +498,11 @@ def _motif_exige_precision(motif):
         return False
     if motif.code == CODE_MOTIF_AUTRE:
         return True
-    return ((motif.designation or '').strip().lower() == 'autre'
-            and motif.services.filter(code=CODE_SERVICE_APTITUDE).exists())
+    from .classification_services import ids_services_parcours
+    if (motif.designation or '').strip().lower() != 'autre':
+        return False
+    ids = set(ids_services_parcours())
+    return any(sid in ids for sid in motif.services.values_list('id', flat=True))
 
 
 def _defauts_professionnels(consultation):
@@ -566,8 +572,10 @@ def _consultations_aptitude_medecin(medecin, ouvertes=None):
     qs = Consultation.objects.filter(
         sirccussal__in=succursales_accessibles(medecin.user))
     qs = filtrer_par_medecin_reference(qs, medecin.id)
-    qs = qs.filter(Q(service_soin__code__in=(CODE_SERVICE_APTITUDE, CODE_SERVICE_CONSULTATION_TRAVAIL))
-                   | Q(passages__service_soin__code__in=(CODE_SERVICE_APTITUDE, CODE_SERVICE_CONSULTATION_TRAVAIL)))
+    from .classification_services import ids_services_parcours
+    ids_mt = ids_services_parcours()
+    qs = qs.filter(Q(service_soin_id__in=ids_mt)
+                   | Q(passages__service_soin_id__in=ids_mt))
     qs = qs.distinct()
     if ouvertes is True:
         qs = qs.exclude(statut='TERMINEE')
@@ -609,11 +617,11 @@ def medecine_travail(request):
     parcours_filtre = _parcours_filtre(request)
     base_consultations = _consultations_aptitude_medecin(medecin)
     if parcours_filtre:
-        code = (CODE_SERVICE_APTITUDE if parcours_filtre == 'aptitude'
-                else CODE_SERVICE_CONSULTATION_TRAVAIL)
+        from .classification_services import ids_services_parcours
+        ids_parcours = ids_services_parcours(parcours_filtre)
         base_consultations = base_consultations.filter(
-            Q(service_soin__code=code)
-            | Q(passages__service_soin__code=code)).distinct()
+            Q(service_soin_id__in=ids_parcours)
+            | Q(passages__service_soin_id__in=ids_parcours)).distinct()
     consultations = (base_consultations.exclude(statut='TERMINEE')
                      .order_by('-created_at'))
     fiches = (FicheAptitudePhysique.objects

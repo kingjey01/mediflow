@@ -63,6 +63,9 @@
           {% endblock %}
 
 {% block content %}
+{% if error %}<div class="alert alert-danger alert-dismissible fade show mx-2" role="alert">{{ error }}</div>{% endif %}
+{% if request.GET.enregistre %}<div class="alert alert-success alert-dismissible fade show mx-2" role="alert">Patient enregistré avec succès.</div>{% endif %}
+{% if request.GET.modifie %}<div class="alert alert-success alert-dismissible fade show mx-2" role="alert">Patient modifié avec succès.</div>{% endif %}
 {% if onglet_patients %}
 <style>.reception-form-block{display:none !important;} #formPage{display:none !important;}</style>
 {% endif %}
@@ -890,17 +893,13 @@ mêmes affectations que le triage. Aucun second jeu de données.{% endcomment %}
                         resetPatientForm();
                         return false;
                     }
-                    // Soumission normale : le serveur crée (patient_id vide) ou
-                    // modifie (patient_id renseigné) puis redirige vers cette page.
-                    $.toast({
-                        heading: 'Centre Medical',
-                        text:"Opération Effectuée",
-                        position: 'top-right',
-                        loaderBg: '#ff6849',
-                        icon: 'success',
-                        hideAfter: 3500,
-                        stack: 6
-                    });
+                    // Le message de succès est affiché par le serveur uniquement
+                    // après confirmation réelle de l'enregistrement (redirection).
+                    var $btn = $(this).find('button[type="submit"], button:not([type])').first();
+                    if ($btn.length) {
+                        $btn.prop('disabled', true).data('texte-original', $btn.html())
+                            .html('<i class="fa fa-spinner fa-spin"></i> Enregistrement…');
+                    }
                 })
 
                 // ============ Âge calculé automatiquement ============
@@ -1986,6 +1985,27 @@ $(document).on('click', '.btn-reinitialiser-vitaux', function () {
 </div>
 <script>
 (function () {
+  window.chargerConsultationsReception = function () {
+    var jq = window.jQuery; if (!jq) { return; }
+    var pid = jq('#vrPatientIdInput').val();
+    var sid = jq('#vrService').val() || '';
+    var $c = jq('#vrConsultationsList'); $c.html('<div class="text-muted">Chargement…</div>');
+    jq.getJSON('{% url "centremedical:consultations_ouvertes" %}', {patient_id: pid, service_id: sid}, function (d) {
+      var liste = d.consultations || [];
+      if (!liste.length) { $c.html('<div class="text-muted">Aucune consultation ouverte.</div>'); return; }
+      var h = '';
+      jq.each(liste, function (i, c) {
+        var texte = (c.numero || ('#' + c.id)) + ' — ' + (c.debut || '') + ' — ' + (c.service_soin || '—') + ' — ' + (c.passage_motif || c.motif_initial || '');
+        var ok = c.compatible !== false;
+        h += '<label class="list-group-item list-group-item-action vr-consult-card' + (ok ? '' : ' text-muted disabled') + '" data-search="' + jq('<div>').text(texte).html().toLowerCase() + '" style="cursor:' + (ok ? 'pointer' : 'not-allowed') + ';opacity:' + (ok ? '1' : '.55') + ';">';
+        h += '<input type="checkbox" value="' + c.id + '"' + (ok ? ' onchange="choisirConsultationReception(this);"' : ' disabled') + ' style="margin-right:6px;"> ';
+        h += '<strong>' + (c.numero || ('#' + c.id)) + '</strong> — ' + (c.debut || '') + ' — ' + (c.service_soin || '—');
+        if (!ok) { h += ' <span class="badge badge-warning">Service différent</span>'; }
+        h += '<div class="small text-muted">' + (c.type_consultation || '') + ' · Motif : ' + (c.passage_motif || c.motif_initial || '—') + '</div></label>';
+      });
+      $c.html(h);
+    });
+  };
   window.choisirConsultationReception = function (input) {
     var jq = window.jQuery;
     if (!jq) { return; }
@@ -2029,20 +2049,7 @@ $(document).on('click', '.btn-reinitialiser-vitaux', function () {
       $('#vrPlainte').val('');
       $('#vrConsultation').val('');
       $('#vrConsultationSearch').val('');
-      var $c = $('#vrConsultationsList'); $c.html('<div class="text-muted">Chargement…</div>');
-      $.getJSON('{% url "centremedical:consultations_ouvertes" %}', {patient_id: b.dataset.patientId}, function (d) {
-        var liste = d.consultations || [];
-        if (!liste.length) { $c.html('<div class="text-muted">Aucune consultation ouverte.</div>'); return; }
-        var h = '';
-        $.each(liste, function (i, c) {
-          var texte = (c.numero || ('#' + c.id)) + ' — ' + (c.debut || '') + ' — ' + (c.service_soin || '—') + ' — ' + (c.passage_motif || c.motif_initial || '');
-          h += '<label class="list-group-item list-group-item-action vr-consult-card" data-search="' + $('<div>').text(texte).html().toLowerCase() + '" style="cursor:pointer;">';
-          h += '<input type="checkbox" value="' + c.id + '" onchange="choisirConsultationReception(this);" style="margin-right:6px;"> ';
-          h += '<strong>' + (c.numero || ('#' + c.id)) + '</strong> — ' + (c.debut || '') + ' — ' + (c.service_soin || '—');
-          h += '<div class="small text-muted">' + (c.type_consultation || '') + ' · Motif : ' + (c.passage_motif || c.motif_initial || '—') + '</div></label>';
-        });
-        $c.html(h);
-      });
+      chargerConsultationsReception();
       $('#vrConsultationSearch').off('input').on('input', function () {
         var q = $(this).val().toLowerCase().trim();
         $('.vr-consult-card').each(function () {
@@ -2051,6 +2058,10 @@ $(document).on('click', '.btn-reinitialiser-vitaux', function () {
         });
       });
       $('#modalVenueReception').modal('show');
+    });
+    $(document).on('change', '#vrService', function () {
+      $('#vrConsultation').val('');
+      if (typeof chargerConsultationsReception === 'function') { chargerConsultationsReception(); }
     });
     $(document).on('change', '#vrService', function () {
       var sid = $(this).val();

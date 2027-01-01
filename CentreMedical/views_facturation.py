@@ -584,6 +584,8 @@ def facturation_page(request):
         'passages_attente': passages_attente,
         'passages_a_orienter': passages_a_orienter,
         'services': services,
+        'motifs': motifs,
+        'type_traitements': type_traitements,
         'prestations': prestations,
         'prestations_examens': [p for p in prestations if p.source_type == 'EXAMEN'],
         'prestations_soins': [p for p in prestations if p.source_type == 'SOIN'],

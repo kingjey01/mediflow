@@ -607,7 +607,7 @@ formulaire ne fait que l'exposer clairement au Triage.{% endcomment %}
             <select class="form-control" id="modAffService">
               <option value="">— Conserver le service actuel —</option>
               {% for s in service_soins %}
-              <option value="{{ s.id }}">{{ s.designation }}</option>
+              <option value="{{ s.id }}" data-categories="{{ s.categories_professionnelles|join:',' }}">{{ s.designation }}</option>
               {% endfor %}
             </select>
           </div>
@@ -619,9 +619,15 @@ formulaire ne fait que l'exposer clairement au Triage.{% endcomment %}
         <input type="hidden" id="modAffConsultation">
         <div class="card card-body bg-light mb-3 py-2">
           <strong class="small mb-2">Rattachement à une consultation ouverte (facultatif)</strong>
+          <input type="text" id="modAffConsultationSearch" class="form-control form-control-sm mb-2"
+                 autocomplete="off" placeholder="Rechercher : numéro, date, service, type de consultation…">
           <div id="modAffConsultations" class="list-group small"><div class="text-muted">Chargement…</div></div>
           <div id="modAffConsultationSelection" class="small text-success mt-1"></div>
         </div>
+        <style>
+          #modAffConsultations.mod-aff-list-scroll { max-height: 210px; overflow-y: auto; padding-right: 3px; }
+          #modAffConsultations .mod-aff-consult { flex: 0 0 auto; }
+        </style>
         <div class="card card-body bg-light mb-3 py-2">
           <strong class="small mb-2">Signes vitaux et informations du passage</strong>
           <div class="form-row">
@@ -1719,25 +1725,43 @@ function chargerMotifsAffectation(serviceId, selection, cb){
     });
 }
 
+var modAffPatientId = '';
 function chargerConsultationsModale(patientId, selection) {
     var $c = $('#modAffConsultations');
+    modAffPatientId = patientId || modAffPatientId;
     $c.html('<div class="text-muted">Chargement…</div>');
-    $('#modAffConsultation').val(selection || '');
+    var sid = $('#modAffService').val() || '';
     if (!patientId) { $c.html('<div class="text-muted">Aucune consultation ouverte.</div>'); return; }
-    $.getJSON('{% url "centremedical:consultations_ouvertes" %}', {patient_id: patientId}, function (d) {
+    $.getJSON('{% url "centremedical:consultations_ouvertes" %}', {patient_id: patientId, service_id: sid}, function (d) {
         var liste = d.consultations || [];
-        if (!liste.length) { $c.html('<div class="text-muted">Aucune consultation ouverte pour ce patient.</div>'); return; }
-        var h = '';
+        if (!liste.length) { $c.html('<div class="text-muted">Aucune consultation ouverte pour ce patient.</div>'); $('#modAffConsultation').val(''); return; }
+        var h = '', selectionIncompatible = false, selectionConservee = false;
+        $('#modAffConsultationSearch').val('');
         $.each(liste, function (i, c) {
-            var actif = String(c.id) === String(selection);
-            h += '<label class="list-group-item list-group-item-action text-left mod-aff-consult' + (actif ? ' active' : '') + '" data-id="' + c.id + '" style="display:block;width:100%;cursor:pointer;pointer-events:auto;margin-bottom:4px;position:relative;z-index:2;">';
-            h += '<input type="checkbox" name="modAffConsultationCheck" value="' + c.id + '"' + (actif ? ' checked' : '') + ' onchange="choisirConsultationModale(this.checked ? this.closest(\'.mod-aff-consult\') : null);" style="margin-right:6px;vertical-align:middle;">';
+            var compatible = c.compatible !== false;
+            var actif = compatible && String(c.id) === String(selection);
+            if (!compatible && String(c.id) === String(selection)) { selectionIncompatible = true; }
+            if (actif) { selectionConservee = true; }
+            var recherche = [c.numero || ('#' + c.id), c.id, c.debut || '', c.service_soin || '',
+                             c.type_consultation || '', c.passage_date || '', c.passage_motif || '',
+                             c.motif_initial || '', c.plainte || ''].join(' ').toLowerCase();
+            h += '<label class="list-group-item list-group-item-action text-left mod-aff-consult' + (actif ? ' active' : '') + (compatible ? '' : ' text-muted disabled') + '" data-id="' + c.id + '" data-compatible="' + (compatible ? '1' : '0') + '" data-search="' + $('<div>').text(recherche).html() + '" style="display:block;width:100%;cursor:' + (compatible ? 'pointer' : 'not-allowed') + ';opacity:' + (compatible ? '1' : '.55') + ';pointer-events:auto;margin-bottom:4px;position:relative;z-index:2;">';
+            h += '<input type="checkbox" name="modAffConsultationCheck" value="' + c.id + '"' + (actif ? ' checked' : '') + (compatible ? ' onchange="choisirConsultationModale(this.checked ? this.closest(\'.mod-aff-consult\') : null);"' : ' disabled') + ' style="margin-right:6px;vertical-align:middle;">';
             h += '<strong>' + (c.numero || ('#' + c.id)) + '</strong> — ' + (c.debut || '') + ' — ' + (c.service_soin || '—');
+            if (!compatible) { h += ' <span class="badge badge-warning">Service différent</span>'; }
             h += '<div class="small">' + (c.type_consultation || 'Consultation') + ' · Passage : ' + (c.passage_date || '—') + ' · Motif : ' + (c.passage_motif || '—') + '</div>';
             if (c.plainte) { h += '<div class="small text-muted">Dernière plainte : ' + $('<div>').text(c.plainte).html() + '</div>'; }
             h += '</label>';
         });
         $c.html(h);
+        $c.toggleClass('mod-aff-list-scroll', liste.length >= 3);
+        filtrerConsultationsModale();
+        if (selectionIncompatible) {
+            $('#modAffConsultation').val('');
+            $('#modAffConsultationSelection').text("Impossible de rattacher cette venue à la consultation sélectionnée. Le service demandé est différent du service associé à cette consultation précédente. Une nouvelle consultation sera créée pour ce passage.");
+        } else if (!selectionConservee && selection) {
+            $('#modAffConsultation').val('');
+        }
         var coche = $c.find('input[name="modAffConsultationCheck"]:checked').first();
         if (coche.length && typeof window.choisirConsultationModale === 'function') {
             window.choisirConsultationModale(coche.closest('.mod-aff-consult')[0]);
@@ -1748,6 +1772,14 @@ function chargerConsultationsModale(patientId, selection) {
         }
     }).fail(function () { $c.html('<div class="text-danger">Consultations indisponibles.</div>'); });
 }
+window.filtrerConsultationsModale = function () {
+    var q = String($('#modAffConsultationSearch').val() || '').toLowerCase().trim();
+    $('#modAffConsultations .mod-aff-consult').each(function () {
+        var ok = !q || String($(this).attr('data-search') || '').indexOf(q) !== -1;
+        $(this).toggleClass('d-none', !ok);
+    });
+};
+$(document).on('input', '#modAffConsultationSearch', function () { filtrerConsultationsModale(); });
 window.choisirConsultationModale = function (el) {
     try {
         var tous = document.querySelectorAll('.mod-aff-consult');
@@ -1779,16 +1811,30 @@ window.choisirConsultationModale = function (el) {
     return false;
 };
 
+var derniereDemarreeModAff = false;
+function appliquerCompatibiliteModAff() {
+    var $sel = $('#modAffService option:selected');
+    var cats = String($sel.attr('data-categories') || '').split(',');
+    var medOk = cats.indexOf('MEDECIN') !== -1;
+    var infOk = cats.indexOf('INFIRMIER') !== -1;
+    if (derniereDemarreeModAff) { return; }
+    $('#modAffMedecin').prop('disabled', !medOk);
+    $('#modAffInfirmiere').prop('disabled', !infOk);
+    if (!medOk) { $('#modAffMedecin').val(''); }
+    if (!infOk) { $('#modAffInfirmiere').val(''); }
+}
 function remplirModaleAffectation(data) {
     var demarree = String(data.consultation_demarree !== undefined
                           ? (data.consultation_demarree ? '1' : '0')
                           : (data.demarree || '0')) === '1';
     if (modeAffectation === 'orientation') { demarree = false; }
+    derniereDemarreeModAff = demarree;
     function attrVal(v) { return (v === undefined || v === null) ? '' : String(v); }
     $('#modAffPassage').val(attrVal(data.id || data.passage_id || $('#modAffPassage').val()));
     var serviceNom = data.service_nom || $('#modAffService option:selected').text() || '';
     $('#modAffService option[value=""]').text(serviceNom || '— Service actuel —');
     $('#modAffService').val(attrVal(data.service)).prop('disabled', demarree);
+    appliquerCompatibiliteModAff();
     chargerConsultationsModale(data.patient_id || '', attrVal(data.consultation_id));
     $('#modAffMotif').prop('disabled', false);
     $('#modAffMedecin').val(attrVal(data.medecin)).prop('disabled', demarree);
@@ -1857,7 +1903,10 @@ $(document).on('click', '.btn-orienter-passage, .btn-modifier-affectation', func
 });
 
 $(document).on('change', '#modAffService', function(){
+    appliquerCompatibiliteModAff();
     chargerMotifsAffectation($(this).val() || '', '');
+    $('#modAffConsultation').val('');
+    chargerConsultationsModale(modAffPatientId, '');
 });
 $(document).on('change', '#modAffMedecin', function(){
     if ($(this).val()) { $('#modAffInfirmiere').val(''); }

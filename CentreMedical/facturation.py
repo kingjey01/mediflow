@@ -36,14 +36,31 @@ def _service_exonere(param, service):
     return param.services_exoneres.filter(pk=service.pk).exists()
 
 
-def _service_facturable(param, service):
+def _service_facturable(param, service, motif=None, date=None, sirccussal=None):
     if service is not None and not getattr(service, 'facturable', True):
         return False
     if param is None:
         return True
     if not param.services_factures.exists():
         return True
-    return service is None or param.services_factures.filter(pk=service.pk).exists()
+    if service is None or param.services_factures.filter(pk=service.pk).exists():
+        return True
+    # Une règle tarifaire FACTURABLE explicitement configurée pour le service
+    # rend la venue facturable même si le service n'a pas été coché dans le
+    # paramètre général de la société (règle métier de la tâche 208).
+    if service is not None:
+        date = date or timezone.localdate()
+        regles = RegleTarifaire.objects.filter(
+            actif=True, type_regle='FACTURABLE', service=service).filter(
+            Q(date_debut__isnull=True) | Q(date_debut__lte=date)).filter(
+            Q(date_fin__isnull=True) | Q(date_fin__gte=date))
+        if sirccussal is not None:
+            regles = regles.filter(Q(sirccussal=sirccussal) | Q(sirccussal__isnull=True))
+        if motif is not None:
+            regles = regles.filter(Q(motif=motif) | Q(motif__isnull=True))
+        if regles.exists():
+            return True
+    return False
 
 
 def trouver_regle_tarifaire(service, motif, date=None, sirccussal=None,
@@ -84,7 +101,9 @@ def creer_facture_venue(passage, user=None, lignes_extra=None, etape='RECEPTION'
     motif = passage.motif
     param = parametre_facturation(passage)
     if ((param is not None and not param.facturation_active)
-            or not _service_facturable(param, service)):
+            or not _service_facturable(param, service, motif=motif,
+                                           date=passage.date_arrivee,
+                                           sirccussal=passage.sirccussal)):
         # Service / type non facturable : aucune ligne à encaisser. S'il existe
         # une orientation (médecin, infirmière ou service de destination), le
         # patient passe directement au service suivant ; sinon la venue reste
@@ -577,6 +596,8 @@ def creer_prestation_consommation(conso, user=None):
     """
     if conso is None or getattr(conso, 'annulee', False):
         return None
+    if not getattr(conso, 'facturable', True):
+        return None
     source_id = str(conso.pk)
     existante = PrestationFacturable.objects.filter(
         source_type='CONSOMMATION', source_id=source_id).first()
@@ -1026,3 +1047,89 @@ def resume_consultation(consultation):
         'non_facturees': list(prestations_non_facturees),
         'financierement_soldee': bool(factures) and reste_usd <= 0.001 and reste_cdf <= 0.001,
     }
+
+def creer_prestation_acte_observation(observation_acte, user=None):
+    """Transmet un acte réellement réalisé à la facturation s'il est séparé.
+
+    Les actes INCLUSE ou NON_FACTURE restent tracés dans l'observation mais ne
+    créent aucune ligne à payer. Les produits d'ordonnance ne passent jamais ici.
+    """
+    if observation_acte is None:
+        return None
+    acte = observation_acte.acte
+    if acte is None or getattr(acte, 'mode_facturation', 'SEPAREE') != 'SEPAREE':
+        return None
+    source_id = 'OBS%s-ACTE%s' % (observation_acte.observation_id, observation_acte.acte_id)
+    existante = PrestationFacturable.objects.filter(
+        source_type='ACTE', source_id=source_id).first()
+    if existante is not None:
+        return existante
+    obs = observation_acte.observation
+    traitement = getattr(obs, 'traitement', None)
+    consultation = getattr(traitement, 'consultation', None) or observation_acte.consultation
+    passage = (observation_acte.passage or (consultation.dernier_passage if consultation else None))
+    patient = (observation_acte.patient
+               or (consultation.patient if consultation else None))
+    if patient is None:
+        return None
+    return PrestationFacturable.objects.create(
+        source_type='ACTE', source_id=source_id,
+        patient=patient, passage=passage, consultation=consultation,
+        service_origine=(consultation.service_soin if consultation else None),
+        service_destination=(consultation.service_soin if consultation else None),
+        designation=('Acte : ' + acte.libelle)[:180],
+        quantite=1,
+        prix_unitaire_usd=float(observation_acte.tarif_usd or 0),
+        prix_unitaire_cdf=float(observation_acte.tarif_cdf or 0),
+        montant_usd=float(observation_acte.tarif_usd or 0),
+        montant_cdf=float(observation_acte.tarif_cdf or 0),
+        statut='A_FACTURER',
+        date_prestation=observation_acte.date_heure or timezone.now(),
+        user=user or observation_acte.professionnel,
+        sirccussal=(observation_acte.sirccussal or getattr(patient, 'sirccussal', None)),
+        observation='Acte réalisé sur observation #%s — code %s' % (
+            observation_acte.observation_id, acte.code),
+    )
+
+def creer_prestation_type_traitement_direct(traitement, user=None):
+    """Prestation SOIN du type de traitement pour une prise en charge directe."""
+    if traitement is None or not getattr(traitement, 'type_traitement_id', None):
+        return None
+    type_traitement = traitement.type_traitement
+    if type_traitement is None or not getattr(type_traitement, 'facturable', True):
+        return None
+    texte = ((type_traitement.code or '') + ' ' + (type_traitement.designation or '')).lower()
+    if 'externe' in texte:
+        return None
+    source_id = 'TRAITEMENT-%s' % traitement.pk
+    existante = PrestationFacturable.objects.filter(
+        source_type='SOIN', source_id=source_id).first()
+    if existante is not None:
+        return existante
+    consultation = getattr(traitement, 'consultation', None)
+    passage = consultation.dernier_passage if consultation is not None else None
+    service = consultation.service_soin if consultation is not None else None
+    param = parametre_facturation(passage) if passage is not None else None
+    if not _service_facturable(param, service):
+        return None
+    patient = consultation.patient if consultation is not None else None
+    if patient is None:
+        return None
+    regle = trouver_regle_tarifaire(
+        service, None, timezone.localdate(), traitement.sirccussal,
+        type_traitement=type_traitement)
+    type_regle = regle.type_regle if regle else 'FACTURABLE'
+    usd = 0.0 if type_regle in ('GRATUITE', 'INCLUSE') else (float(regle.montant_usd or 0) if regle else 0.0)
+    cdf = 0.0 if type_regle in ('GRATUITE', 'INCLUSE') else (float(regle.montant_cdf or 0) if regle else 0.0)
+    return PrestationFacturable.objects.create(
+        source_type='SOIN', source_id=source_id,
+        patient=patient, passage=passage, consultation=consultation,
+        service_origine=service, service_destination=service,
+        designation=('Type de traitement : %s' % (type_traitement.designation or type_traitement.code))[:180],
+        quantite=1, prix_unitaire_usd=usd, prix_unitaire_cdf=cdf,
+        montant_usd=usd, montant_cdf=cdf,
+        statut=('AUTORISEE' if type_regle in ('GRATUITE', 'INCLUSE') else 'A_FACTURER'),
+        date_prestation=timezone.now(),
+        user=user or traitement.user,
+        sirccussal=(traitement.sirccussal or getattr(consultation, 'sirccussal', None)),
+        observation='Prise en charge directe — type de traitement #%s' % traitement.pk)

@@ -1,0 +1,108 @@
+<div class="modal fade" id="modalActesMedicaux" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog modal-lg" role="document"><div class="modal-content">
+    <div class="modal-header">
+      <h5 class="modal-title"><i class="fas fa-procedures"></i> Actes médicaux réalisés</h5>
+      <button type="button" class="close" data-dismiss="modal" aria-label="Fermer"><span>&times;</span></button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="maTraitementId"><input type="hidden" id="maConsultationId">
+      <input type="hidden" id="maLigneId"><input type="hidden" id="maPrescriptionId"><input type="hidden" id="maCsrf" value="{{ csrf_token }}">
+      <div id="maMsg" class="alert alert-danger d-none"></div>
+      <div class="form-group mb-2">
+        <label for="maRecherche">Rechercher un acte médical</label>
+        <div class="input-group">
+          <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-search"></i></span></div>
+          <input type="text" id="maRecherche" class="form-control" autocomplete="off"
+                 placeholder="Nom, code ou catégorie de l’acte…">
+          <div class="input-group-append"><button type="button" class="btn btn-outline-secondary" id="maRechercheEffacer">Effacer</button></div>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="maActes">Actes effectivement réalisés <span class="text-muted small">(sélection multiple)</span></label>
+        <select id="maActes" class="form-control" multiple size="10" style="width:100%;min-height:220px;"></select>
+        <small class="text-muted d-block mt-1">Cliquez ou utilisez Ctrl/Cmd pour sélectionner plusieurs actes. Pour une prescription, les actes sont enregistrés une seule fois pour la prescription entière.</small>
+      </div>
+      <div class="form-group">
+        <label>Observation / précision (facultatif)</label>
+        <textarea id="maObservation" class="form-control" rows="2" placeholder="Précision sur les actes réalisés…"></textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
+      <button type="button" class="btn btn-primary" id="maSave"><i class="fa fa-save"></i> Enregistrer les actes</button>
+    </div>
+  </div></div>
+</div>
+<script>
+(function () {
+  function initActesModal() {
+    var jq = window.jQuery; if (!jq) { return; }
+    function filtrerActes() {
+      var q = String(jq('#maRecherche').val() || '').toLowerCase().trim();
+      jq('#maActes option').each(function () {
+        var opt = jq(this);
+        var selected = opt.prop('selected');
+        var lib = (opt.text() + ' ' + (opt.attr('data-categorie') || '')).toLowerCase();
+        var ok = !q || lib.indexOf(q) !== -1;
+        opt.prop('disabled', !ok && !selected).prop('hidden', !ok && !selected);
+      });
+    }
+    jq(document).on('input', '#maRecherche', filtrerActes);
+    jq(document).on('click', '#maRechercheEffacer', function () {
+      jq('#maRecherche').val(''); filtrerActes();
+    });
+    jq(document).on('click', '.btn-actes-medicaux', function () {
+      var b = this;
+      jq('#maTraitementId').val(b.dataset.traitementId || '');
+      jq('#maConsultationId').val(b.dataset.consultationId || '');
+      jq('#maLigneId').val(b.dataset.ligneId || '');
+      jq('#maPrescriptionId').val(b.dataset.prescriptionId || '');
+      jq('#maObservation').val('');
+      jq('#maRecherche').val('');
+      jq('#maMsg').addClass('d-none').text('');
+      var $sel = jq('#maActes');
+      if (jq.fn.select2 && $sel.data('select2')) { $sel.select2('destroy'); }
+      $sel.html('');
+      jq.getJSON('{% url "centremedical:actes_medicaux_liste" %}', {
+        prescription_id: b.dataset.prescriptionId || '',
+        ligne_id: b.dataset.ligneId || '',
+        consultation_id: b.dataset.consultationId || ''
+      }, function (d) {
+        var selection = (d.selectionnes || []).map(String);
+        jq.each(d.actes || [], function (_, a) {
+          var opt = jq('<option>').attr('value', a.id)
+            .attr('data-categorie', a.categorie || '')
+            .text(a.code + ' — ' + a.libelle + (a.montant_usd ? ' (' + a.montant_usd + ' USD)' : ''));
+          if (selection.indexOf(String(a.id)) !== -1) { opt.prop('selected', true); }
+          $sel.append(opt);
+        });
+        filtrerActes();
+      });
+      jq('#modalActesMedicaux').modal('show');
+    });
+    jq(document).on('click', '#maSave', function () {
+      var ids = jq('#maActes').val() || [];
+      if (!ids.length) { jq('#maMsg').removeClass('d-none').text('Sélectionnez au moins un acte.'); return; }
+      var btn = this; btn.disabled = true;
+      var data = new FormData();
+      data.append('traitement_id', jq('#maTraitementId').val() || '');
+      data.append('consultation_id', jq('#maConsultationId').val() || '');
+      data.append('ligne_id', jq('#maLigneId').val() || '');
+      data.append('prescription_id', jq('#maPrescriptionId').val() || '');
+      data.append('remplacer', jq('#maPrescriptionId').val() ? '1' : '0');
+      data.append('observation', jq('#maObservation').val() || '');
+      ids.forEach(function (id) { data.append('acte_ids', id); });
+      fetch('{% url "centremedical:actes_observation_enregistrer" %}', {
+        method: 'POST', body: data, headers: {'X-CSRFToken': jq('#maCsrf').val(), 'X-Requested-With': 'XMLHttpRequest'}
+      }).then(function (r) { return r.json(); }).then(function (res) {
+        btn.disabled = false;
+        if (!res.ok && res.error) { jq('#maMsg').removeClass('d-none').text(res.error); return; }
+        jq('#modalActesMedicaux').modal('hide');
+        if (window.swal) { swal('Enregistré', res.message || 'Actes enregistrés.', 'success'); }
+        setTimeout(function () { window.location.reload(); }, 800);
+      }).catch(function () { btn.disabled = false; jq('#maMsg').removeClass('d-none').text('Erreur réseau.'); });
+    });
+  }
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', initActesModal); } else { setTimeout(initActesModal, 60); }
+})();
+</script>
