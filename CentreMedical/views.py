@@ -23412,7 +23412,7 @@ def patient_history_api(request):
         for c in consultations:
             data.append({
                 'title': f"Consultation avec Dr. {c.medecin.Nom if c.medecin else 'N/A'}",
-                'subtitle': f"Température: {c.temperature or 'N/A'}°C | Poids: {c.poids or 'N/A'} kg | Tension: {c.tention or 'N/A'}",
+                'subtitle': ('Plainte principale: ' + (' ; '.join([('Venue n°%s: %s' % (p.numero_venue or p.id, p.plainte)) for p in c.passages.all() if p.plainte]) or '—') + ' | Température: %s°C | Poids: %s kg | Tension: %s' % (c.temperature or 'N/A', c.poids or 'N/A', c.tention or 'N/A')),
                 'date': c.created_at.strftime('%d/%m/%Y %H:%M') if c.created_at else 'N/A',
                 'badge': None,
                 'badge_class': None,

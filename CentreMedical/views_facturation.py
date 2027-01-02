@@ -1015,7 +1015,10 @@ def facture_consultation_recap(request, consultation_id):
         raise PermissionDenied('Consultation hors de votre périmètre.')
     recap = resume_consultation(consultation)
     succ = getattr(request.user, 'surcu', None)
-    return render(request, 'facture_consultation_recap.html', {
+    modele = ('facture_consultation_recap_80.html'
+              if str(request.GET.get('format') or '') == '80'
+              else 'facture_consultation_recap.html')
+    return render(request, modele, {
         'consultation': consultation, 'recap': recap,
         'succursale': succ, 'societe': getattr(succ, 'societe', None),
     })

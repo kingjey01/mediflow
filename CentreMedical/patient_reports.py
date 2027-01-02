@@ -29,7 +29,7 @@ from django.db.models import Q
 from .models import (
     Patient, Consultation, Diagnostique, Transfert, historique_Transfert,
     ExamEffectuez, ResultatPatient, historique_diag, Medecin,
-    Passage, ConsultationEtape
+    Passage, ConsultationEtape, PrescriptionMedicale
 )
 from gestionstock.models import etatbesoin, Flocation
 
@@ -389,6 +389,12 @@ class PatientReportGenerator:
         first_consult = consultations.order_by('created_at').first()
         first_consult_date = first_consult.created_at.strftime('%d/%m/%Y') if first_consult and first_consult.created_at else "N/A"
         
+        nb_venues = Passage.objects.filter(patient=self.patient).count()
+        try:
+            nb_prescriptions = PrescriptionMedicale.objects.filter(
+                consultation__patient=self.patient).count()
+        except Exception:
+            nb_prescriptions = 0
         summary_data = [
             [Paragraph("<b>Consultations:</b>", self.styles['Label']),
              Paragraph(str(nb_consultations), self.styles['Value']),
@@ -404,10 +410,10 @@ class PatientReportGenerator:
              Paragraph(first_consult_date, self.styles['DateStyle'])],
             [Paragraph("<b>Dernière consult.:</b>", self.styles['Label']),
              Paragraph(last_consult_date, self.styles['DateStyle']),
-             Paragraph("", self.styles['Label']),
-             Paragraph("", self.styles['Value']),
-             Paragraph("", self.styles['Label']),
-             Paragraph("", self.styles['Value'])],
+             Paragraph("<b>Venues:</b>", self.styles['Label']),
+             Paragraph(str(nb_venues), self.styles['Value']),
+             Paragraph("<b>Prescriptions:</b>", self.styles['Label']),
+             Paragraph(str(nb_prescriptions), self.styles['Value'])],
         ]
         
         summary_table = Table(summary_data, colWidths=[3*cm, 2.5*cm, 3*cm, 2.5*cm, 3.5*cm, 3.5*cm])
@@ -428,11 +434,11 @@ class PatientReportGenerator:
         return elements
         
     def _build_passages_section(self):
-        """Toutes les VENUES du patient, avec service, motif et affectation."""
+        """Toutes les VENUES du patient, chacune distincte et rattachée."""
         passages = (Passage.objects.filter(patient=self.patient)
                     .select_related('consultation', 'service_soin', 'motif',
                                     'medecin', 'infirmiere')
-                    .order_by('date_arrivee', 'heure_arrivee', 'id'))
+                    .order_by('-date_arrivee', '-heure_arrivee', '-id'))
         if not passages.exists():
             return []
         elements = [
@@ -440,49 +446,58 @@ class PatientReportGenerator:
             Spacer(1, 8),
         ]
         header = [
-            Paragraph("<b>Date</b>", self.styles['Label']),
-            Paragraph("<b>Heure</b>", self.styles['Label']),
+            Paragraph("<b>Date / heure</b>", self.styles['Label']),
+            Paragraph("<b>N° venue</b>", self.styles['Label']),
             Paragraph("<b>Consultation</b>", self.styles['Label']),
             Paragraph("<b>Service</b>", self.styles['Label']),
             Paragraph("<b>Motif</b>", self.styles['Label']),
-            Paragraph("<b>Médecin</b>", self.styles['Label']),
-            Paragraph("<b>Infirmière</b>", self.styles['Label']),
+            Paragraph("<b>Plainte principale</b>", self.styles['Label']),
+            Paragraph("<b>Professionnel</b>", self.styles['Label']),
+            Paragraph("<b>Statut</b>", self.styles['Label']),
         ]
         data = [header]
         for passage in passages:
+            if passage.medecin:
+                pro = 'Dr ' + str(passage.medecin.Nom or '')
+            elif passage.infirmiere:
+                pro = (passage.infirmiere.get_full_name()
+                       or passage.infirmiere.username)
+            else:
+                pro = '—'
+            date_heure = ''
+            if passage.date_arrivee:
+                date_heure = passage.date_arrivee.strftime('%d/%m/%Y')
+            if passage.heure_arrivee:
+                date_heure += ' ' + passage.heure_arrivee.strftime('%H:%M')
             data.append([
-                Paragraph(passage.date_arrivee.strftime('%d/%m/%Y')
-                          if passage.date_arrivee else 'N/A',
+                Paragraph(escape(date_heure or '—'), self.styles['SmallText']),
+                Paragraph(escape('Venue n°%s' % (getattr(passage, 'numero_venue', None) or passage.id)),
                           self.styles['SmallText']),
-                Paragraph(passage.heure_arrivee.strftime('%H:%M')
-                          if passage.heure_arrivee else '—',
+                Paragraph(escape('#%s' % (passage.consultation_id or '—')),
                           self.styles['SmallText']),
-                Paragraph('#%s' % (passage.consultation_id or '—'),
+                Paragraph(escape(str(passage.service_soin.designation if passage.service_soin else '—')),
                           self.styles['SmallText']),
-                Paragraph(str(passage.service_soin.designation
-                              if passage.service_soin else '—'),
+                Paragraph(escape(str(passage.motif.designation if passage.motif else '—')),
                           self.styles['SmallText']),
-                Paragraph(str(passage.motif.designation
-                              if passage.motif else '—'),
-                          self.styles['SmallText']),
-                Paragraph(str(passage.medecin.Nom
-                              if passage.medecin else '—'),
-                          self.styles['SmallText']),
-                Paragraph(str(passage.infirmiere.nom_affiche
-                              if passage.infirmiere else '—'),
+                Paragraph(escape(str(passage.plainte or '—')), self.styles['SmallText']),
+                Paragraph(escape(str(pro)), self.styles['SmallText']),
+                Paragraph(escape(str(passage.get_statut_venue_display()
+                                     if hasattr(passage, 'get_statut_venue_display')
+                                     else (getattr(passage, 'statut_venue', None) or '—'))),
                           self.styles['SmallText']),
             ])
-        table = Table(data, colWidths=[2.1*cm, 1.4*cm, 2.3*cm, 3.1*cm,
-                                       3.3*cm, 2.9*cm, 2.9*cm])
+        table = Table(data, colWidths=[1.8*cm, 1.5*cm, 1.7*cm, 2.5*cm, 2.3*cm,
+                                       3.0*cm, 2.2*cm, 2.0*cm], repeatRows=1)
         table.setStyle(TableStyle([
             ('BACKGROUND', (0, 0), (-1, 0), THEME_SECONDARY),
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
             ('BOX', (0, 0), (-1, -1), 0.5, THEME_SECONDARY),
             ('INNERGRID', (0, 0), (-1, -1), 0.5, THEME_LIGHT),
             ('VALIGN', (0, 0), (-1, -1), 'TOP'),
-            ('TOPPADDING', (0, 0), (-1, -1), 3),
-            ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
-            ('LEFTPADDING', (0, 0), (-1, -1), 3),
+            ('TOPPADDING', (0, 0), (-1, -1), 2),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
+            ('LEFTPADDING', (0, 0), (-1, -1), 2),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 2),
             ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, THEME_LIGHT]),
         ]))
         elements.extend([table, Spacer(1, 10)])
@@ -626,6 +641,36 @@ class PatientReportGenerator:
                 ('LEFTPADDING', (0, 0), (-1, -1), 4),
             ]))
             consultation_elements.append(info_table)
+            # Plainte principale : issue des VENUES rattachées, sans la
+            # confondre avec le motif ni écraser les plaintes multiples.
+            passages_consult = list(consultation.passages.all()
+                                    .select_related('service_soin')
+                                    .order_by('date_arrivee', 'id'))
+            plaintes_venues = [p for p in passages_consult if p.plainte]
+            if plaintes_venues:
+                lignes_plaintes = []
+                for p in plaintes_venues:
+                    repere = 'Venue n°%s' % (getattr(p, 'numero_venue', None) or p.id)
+                    if p.date_arrivee:
+                        repere += ' du ' + p.date_arrivee.strftime('%d/%m/%Y')
+                    lignes_plaintes.append(
+                        '<b>%s :</b> %s' % (escape(repere), escape(str(p.plainte))))
+                plainte_para = Paragraph('<br/>'.join(lignes_plaintes),
+                                         self.styles['NormalText'])
+                plainte_table = Table(
+                    [[Paragraph("<b>Plainte principale :</b>", self.styles['Label']),
+                      plainte_para]], colWidths=[3.2*cm, 14.8*cm])
+                plainte_table.setStyle(TableStyle([
+                    ('BACKGROUND', (0, 0), (0, 0), THEME_LIGHT),
+                    ('BOX', (0, 0), (-1, -1), 0.5, THEME_PRIMARY),
+                    ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                    ('TOPPADDING', (0, 0), (-1, -1), 3),
+                    ('BOTTOMPADDING', (0, 0), (-1, -1), 3),
+                    ('LEFTPADDING', (0, 0), (-1, -1), 4),
+                ]))
+                consultation_elements.append(Spacer(1, 3))
+                consultation_elements.append(plainte_table)
+                consultation_elements.append(Spacer(1, 3))
             
             vitals_table = Table(vitals_data, colWidths=[2.5*cm, 3*cm, 2*cm, 3*cm, 2*cm, 5.5*cm])
             vitals_table.setStyle(TableStyle([
